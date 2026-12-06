@@ -34,7 +34,7 @@ export default async function Consent({
             {request.scopes.length ? (
               <ul className="m-0 grid list-none gap-2 p-0">
                 {request.scopes.map((scope) => (
-                  <li key={scope.id}>
+                  <li key={scope.id} className="grid gap-1">
                     <Text type="label">{scope.label}</Text>
                     <Text color="secondary">{scope.description}</Text>
                   </li>
