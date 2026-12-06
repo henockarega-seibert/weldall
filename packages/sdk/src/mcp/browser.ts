@@ -372,7 +372,8 @@ export function mountMcpApp(options: McpAppDisplayOptions = {}): () => void {
       context(message.result.hostContext);
       post({ method: "ui/notifications/initialized" });
       resolveReady();
-      emit({ method: "ui/notifications/host-context-changed", params: { ...host.context } });
+      // Fire-and-forget: `emit` catches every listener error, so it never rejects.
+      void emit({ method: "ui/notifications/host-context-changed", params: { ...host.context } });
       observer.observe(document.body);
       observer.observe(document.documentElement);
       measure();
@@ -414,7 +415,7 @@ export function mountMcpApp(options: McpAppDisplayOptions = {}): () => void {
       else request.resolve(message.result);
     } else if (initialized && message.method === "ui/notifications/host-context-changed") {
       context(message.params);
-      emit({ method: "ui/notifications/host-context-changed", params: { ...host.context } });
+      void emit({ method: "ui/notifications/host-context-changed", params: { ...host.context } });
     } else if (
       initialized &&
       [
@@ -426,7 +427,7 @@ export function mountMcpApp(options: McpAppDisplayOptions = {}): () => void {
     ) {
       if (message.method === "ui/notifications/tool-input")
         latest.delete("ui/notifications/tool-input-partial");
-      emit({ method: message.method, params: message.params ?? {} } as McpAppEvent);
+      void emit({ method: message.method, params: message.params ?? {} } as McpAppEvent);
     } else if (message.method === "ui/resource-teardown" && message.id !== undefined) {
       void emit({ method: "ui/resource-teardown", params: message.params ?? {} }).then(() => {
         post({ id: message.id, result: {} });

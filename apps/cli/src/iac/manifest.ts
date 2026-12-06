@@ -75,7 +75,10 @@ export async function loadWorkspace(
   validateRoot(manifest);
   const merged: Manifest = structuredClone(manifest);
   for (const section of objectSections)
-    if (!secretSections.includes(section as any) || merged[section] !== undefined)
+    if (
+      !secretSections.includes(section as (typeof secretSections)[number]) ||
+      merged[section] !== undefined
+    )
       merged[section] = { ...(merged[section] ?? {}) };
   const includes = manifest.include ?? [];
   if (includes.length > MAX_INCLUDES)
@@ -92,7 +95,7 @@ export async function loadWorkspace(
       throw new CliError("Symbolic-link includes are not allowed");
     const fragment = record(parseYaml(await readFile(path, "utf8"), path));
     for (const field of Object.keys(fragment))
-      if (!objectSections.includes(field as any))
+      if (!objectSections.includes(field as (typeof objectSections)[number]))
         throw new CliError(`Unknown fragment field ${field}`);
     for (const section of objectSections) {
       const additions = fragment[section] === undefined ? {} : record(fragment[section]);
@@ -309,7 +312,7 @@ function validatePrimitive({
   section: (typeof objectSections)[number];
   object: Record<string, unknown>;
 }) {
-  if (secretSections.includes(section as any)) {
+  if (secretSections.includes(section as (typeof secretSections)[number])) {
     if (
       !secretPrimitiveSchemas[section as keyof typeof secretPrimitiveSchemas].safeParse(object)
         .success
