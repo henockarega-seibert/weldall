@@ -74,6 +74,7 @@ export function AdminPageChrome({ children }: { children: ReactNode }) {
     if (pathname.startsWith("/admin/skills")) return "skills";
     if (pathname.startsWith("/admin/agents")) return "agents";
     if (pathname.startsWith("/admin/apps")) return "apps";
+    if (pathname.startsWith("/admin/scopes")) return "scopes";
     return null;
   }, [pathname]);
 
