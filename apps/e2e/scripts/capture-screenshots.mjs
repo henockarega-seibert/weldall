@@ -106,6 +106,23 @@ async function login(page) {
   await page.waitForSelector('nav[aria-label="Browse"]', { timeout: 60_000 });
 }
 
+/**
+ * Paint the whole document before a fullPage capture. Chromium captures beyond the
+ * viewport without scrolling, so cards that were never in view stay unpainted and
+ * the screenshot comes back half blank (/skills holds 101 cards). Scroll one
+ * viewport at a time to the bottom, then back to the top.
+ */
+async function paintFullPage(page) {
+  const viewportHeight = page.viewportSize().height;
+  const scrollHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+  for (let top = 0; top < scrollHeight; top += viewportHeight) {
+    await page.evaluate((y) => window.scrollTo(0, y), top);
+    await page.waitForTimeout(50);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(100);
+}
+
 async function capture(page, route, viewportName) {
   const response = await page.goto(`${baseUrl}${route}`, {
     waitUntil: "domcontentloaded",
@@ -117,6 +134,7 @@ async function capture(page, route, viewportName) {
   const status = response?.status() ?? 0;
   if (status >= 400) throw new Error(`${route} served HTTP ${status}`);
   const file = `${viewportName}-${slug(route)}.png`;
+  await paintFullPage(page);
   await page.screenshot({ path: join(outDir, file), fullPage: true });
   const pathname = new URL(page.url()).pathname;
   log(`${route} -> ${file} (${status}${pathname === route ? "" : `, landed on ${pathname}`})`);
