@@ -8,7 +8,10 @@ import { ZodError } from "zod";
 
 export async function iacRoute(
   request: Request,
-  handler: (body: any, actor: Awaited<ReturnType<typeof requireIacMachine>>) => Promise<unknown>,
+  handler: (
+    body: unknown,
+    actor: Awaited<ReturnType<typeof requireIacMachine>>,
+  ) => Promise<unknown>,
 ): Promise<Response> {
   return await withRequestLogging(new URL(request.url).pathname, (contextualRequest) =>
     executeIacRoute(contextualRequest, handler),
@@ -17,7 +20,10 @@ export async function iacRoute(
 
 async function executeIacRoute(
   request: Request,
-  handler: (body: any, actor: Awaited<ReturnType<typeof requireIacMachine>>) => Promise<unknown>,
+  handler: (
+    body: unknown,
+    actor: Awaited<ReturnType<typeof requireIacMachine>>,
+  ) => Promise<unknown>,
 ): Promise<Response> {
   const identifiers = auditRequestIdentifiers(request);
   const requestId = identifiers.requestId;

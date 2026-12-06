@@ -627,7 +627,7 @@ export async function mutateEmailAssignment(
       include: emailInclude,
     });
   }
-  const after = saved.grants.map(({ scope }: any) => scope.key).sort();
+  const after = saved.grants.map(({ scope }) => scope.key).sort();
   await basicAudit(
     tx,
     actor,
@@ -1248,14 +1248,18 @@ async function basicAudit(
 function contentHash(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
+type SkillRow = Prisma.SkillGetPayload<{ include: typeof skillInclude }>;
+type ScopeRow = Prisma.ScopeGetPayload<{ include: typeof scopeInclude }>;
+type ResourceRow = Prisma.DownstreamResourceGetPayload<{ include: typeof resourceInclude }>;
+type GroupAssignmentRow = Prisma.GroupScopeAssignmentGetPayload<{ include: typeof groupInclude }>;
 async function skillAudit(
   tx: Prisma.TransactionClient,
   actor: MutationActor,
   eventType: "skill.created" | "skill.updated" | "skill.deleted",
-  before: any,
-  after: any,
+  before: SkillRow | null,
+  after: SkillRow | null,
 ) {
-  const snapshot = (item: any) => ({
+  const snapshot = (item: SkillRow) => ({
     title: item.title,
     requiredScopes: [...item.requiredScopes].sort(),
     visibility: item.visibility,
@@ -1267,19 +1271,19 @@ async function skillAudit(
   });
   const metadata =
     eventType === "skill.updated"
-      ? { slug: before.slug, before: snapshot(before), after: snapshot(after) }
-      : { slug: (after ?? before).slug, ...snapshot(after ?? before) };
-  await basicAudit(tx, actor, eventType, "skill", (after ?? before).id, metadata);
+      ? { slug: before!.slug, before: snapshot(before!), after: snapshot(after!) }
+      : { slug: (after ?? before)!.slug, ...snapshot((after ?? before)!) };
+  await basicAudit(tx, actor, eventType, "skill", (after ?? before)!.id, metadata);
 }
 
 async function scopeAudit(
   tx: Prisma.TransactionClient,
   actor: MutationActor,
   eventType: "resource_scopes.created" | "resource_scopes.replaced" | "resource_scopes.deleted",
-  before: any,
-  after: any,
+  before: ScopeRow | null,
+  after: ScopeRow | null,
 ) {
-  const snapshot = (item: any) => ({
+  const snapshot = (item: ScopeRow) => ({
     key: item.key,
     description: item.description,
     isSystem: item.isSystem,
@@ -1287,7 +1291,7 @@ async function scopeAudit(
   });
   const b = before ? snapshot(before) : null;
   const a = after ? snapshot(after) : null;
-  const item = after ?? before;
+  const item = (after ?? before)!;
   await basicAudit(tx, actor, eventType, "scope_definition", item.id, {
     entityType: "scope_definition",
     source: actor.source,
@@ -1304,16 +1308,16 @@ async function resourceAudit(
   tx: Prisma.TransactionClient,
   actor: MutationActor,
   eventType: "resource_scopes.created" | "resource_scopes.replaced" | "resource_scopes.deleted",
-  before: any,
-  after: any,
+  before: ResourceRow | null,
+  after: ResourceRow | null,
 ) {
-  const snapshot = (item: any) => ({
+  const snapshot = (item: ResourceRow) => ({
     key: item.key,
     resourceIdentifier: item.resourceIdentifier,
     authorizationServer: item.authorizationServer,
     downstreamClientId: item.downstreamClientId,
-    scopeKeys: item.scopes.map(({ scope }: any) => scope.key).sort(),
-    requestPrefixes: item.requestPrefixes.map(({ urlPrefix }: any) => urlPrefix).sort(),
+    scopeKeys: item.scopes.map(({ scope }) => scope.key).sort(),
+    requestPrefixes: item.requestPrefixes.map(({ urlPrefix }) => urlPrefix).sort(),
     enabled: item.enabled,
     skillDiscoveryEnabled: item.skillDiscoveryEnabled,
     agentDiscoveryEnabled: item.agentDiscoveryEnabled,
@@ -1323,7 +1327,7 @@ async function resourceAudit(
   });
   const b = before ? snapshot(before) : null;
   const a = after ? snapshot(after) : null;
-  const item = after ?? before;
+  const item = (after ?? before)!;
   const beforeScopes = b?.scopeKeys ?? [];
   const afterScopes = a?.scopeKeys ?? [];
   await basicAudit(tx, actor, eventType, "downstream_resource", item.id, {
@@ -1342,7 +1346,7 @@ async function groupAudit(
   tx: Prisma.TransactionClient,
   actor: MutationActor,
   eventType: "group_scopes.created" | "group_scopes.replaced" | "group_scopes.deleted",
-  assignment: any,
+  assignment: GroupAssignmentRow,
   beforeScopes: string[],
   afterScopes: string[],
   versionBefore: number,
