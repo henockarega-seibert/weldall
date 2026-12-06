@@ -4,7 +4,11 @@ import { auth } from "@/server/auth/auth";
 import { extendOAuthMetadata } from "@/server/oauth/metadata";
 import { withRequestLogging } from "@/server/observability/http";
 
-const providerMetadata = oauthProviderAuthServerMetadata(auth as any);
+// The inferred better-auth type drops plugin endpoints, so it does not satisfy the
+// library's structural requirement; the cast restores exactly that shape.
+type MetadataAuth = Parameters<typeof oauthProviderAuthServerMetadata>[0];
+
+const providerMetadata = oauthProviderAuthServerMetadata(auth as unknown as MetadataAuth);
 
 async function get(request: Request) {
   const response = await providerMetadata(request);
