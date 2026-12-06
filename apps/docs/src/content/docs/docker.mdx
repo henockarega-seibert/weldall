@@ -111,6 +111,12 @@ An upgrade can change the database schema. Before every upgrade:
 2. Change the image tag to the new `X.Y.Z` and restart the container. The new version applies its migrations on start.
 3. Check the log for `All migrations have been successfully applied.` or `No pending migrations to apply.`, followed by the server start.
 
+If the database has not applied `0015_oidc_login_installation` yet, dump the `Account` table before that deploy: the migration deletes the Google account links, and that dump is the only way back.
+
+```sh
+pg_dump --data-only -t '"Account"' "$POSTGRES_URL" > account-backup.sql
+```
+
 :::caution[A rollback does not undo migrations]
 Starting an older image does not remove the migrations a newer version applied. The older version starts without a warning and reports `No pending migrations to apply.`, because it does not know the newer migrations. If the newer version changed or removed a column, the older version fails later, on the first request that touches it.
 
