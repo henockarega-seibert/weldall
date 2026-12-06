@@ -8,9 +8,9 @@ each subfolder is one applied step, replayed in order.
 
 ## Commands
 
-| Command                                   | What it does                                            |
-| ----------------------------------------- | ------------------------------------------------------- |
-| `pnpm db:generate`                        | Regenerate the Prisma client from `prisma/schema.prisma` |
+| Command                                    | What it does                                             |
+| ------------------------------------------ | -------------------------------------------------------- |
+| `pnpm db:generate`                         | Regenerate the Prisma client from `prisma/schema.prisma` |
 | `pnpm --filter @weldall/db migrate:deploy` | Apply pending migrations, using `POSTGRES_URL`           |
 | `pnpm --filter @weldall/db reset:hard`     | Drop and rebuild a local database                        |
 
@@ -36,10 +36,10 @@ repository.
 Two pull requests merged in sequence each added a migration numbered `0015`, and
 both rewrote the same `AuditEvent_event_type` CHECK constraint:
 
-| Folder                       | From                            | What it does                                                                                                  |
-| ---------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `0015_drop_chat`             | #103, removing the chat feature | Drops `ChatMessage`, `ChatThread` and `ChatSettings`, deletes the `chat_*` audit rows, and re-adds the constraint |
-| `0015_oidc_login_installation` | #102, the OIDC login installer  | Creates `LoginInstallation` and `LoginProvider`, and re-adds the constraint                                    |
+| Folder                         | From                            | What it does                                                                                                      |
+| ------------------------------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `0015_drop_chat`               | #103, removing the chat feature | Drops `ChatMessage`, `ChatThread` and `ChatSettings`, deletes the `chat_*` audit rows, and re-adds the constraint |
+| `0015_oidc_login_installation` | #102, the OIDC login installer  | Creates `LoginInstallation` and `LoginProvider`, and re-adds the constraint                                       |
 
 Prisma applies pending migrations in ascending folder-name order, comparing the
 directory names lexicographically, so two folders sharing a number are decided by
