@@ -67,6 +67,7 @@ const publicJwk = z
       return false;
     }
   }, "JWK must be a valid public P-256 key");
+export type PublicJwk = z.output<typeof publicJwk>;
 
 export const desiredStateSchema = z
   .object({

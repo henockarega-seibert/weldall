@@ -1,4 +1,5 @@
 import { db, IAC_SCOPE_KEY, Prisma, SYSTEM_SCOPE_DEFINITIONS } from "@weldall/db";
+import type { IacPrimitiveKind } from "@weldall/db";
 import {
   saveSharedConnectionConfiguration,
   sharedConfigInclude,
@@ -26,6 +27,7 @@ import {
   digest,
   parseDesiredState,
   type DesiredState,
+  type IacKind,
   type IacPlan,
 } from "./contracts";
 import { createPlan, desiredObjects, loadPlanningState, skillMcpState } from "./planner";
@@ -338,7 +340,8 @@ async function executeDesiredState({
       .filter((candidate) => candidate.kind === kind)
       .sort((a, b) =>
         kind === "loginProvider" || kind === "connector"
-          ? Number((b.state as any).enabled) - Number((a.state as any).enabled)
+          ? Number((b.state as { enabled?: boolean }).enabled) -
+            Number((a.state as { enabled?: boolean }).enabled)
           : 0,
       )) {
       if (
@@ -558,7 +561,9 @@ async function stageMcpRemovals(
     const previous = skillMcpDependenciesSchema.parse(current.mcpDependencies);
     const next = desiredByAddress.get(binding.address);
     const desiredDeps = skillMcpDependenciesSchema.parse(
-      next?.kind === "skill" ? ((next.state as any).mcpDependencies ?? []) : [],
+      next?.kind === "skill"
+        ? ((next.state as { mcpDependencies?: unknown }).mcpDependencies ?? [])
+        : [],
     );
     const kept = previous.filter(
       (dep) =>
@@ -865,9 +870,9 @@ export async function importIac(
         data: {
           workspaceId: workspace.id,
           address: input.address,
-          kind: toDbKind(input.kind as any),
+          kind: toDbKind(input.kind),
           naturalIdentity: input.identity,
-          ...bindingTarget({ kind: input.kind as any, id: found.id }),
+          ...bindingTarget({ kind: input.kind, id: found.id }),
         },
       });
       const updated = await tx.iacWorkspace.update({
@@ -1101,7 +1106,7 @@ function lifecycleSummary(priorRevision: number, resultingRevision: number, addr
   return { priorRevision, resultingRevision, actions: [{ address }] };
 }
 
-async function observedVersion(client: typeof db, binding: any): Promise<number> {
+async function observedVersion(client: typeof db, binding: IacBindingRow): Promise<number> {
   if (binding.connectorId)
     return (
       await client.connector.findUniqueOrThrow({
@@ -1359,6 +1364,9 @@ async function assertFinalAdministratorSafe(tx: Prisma.TransactionClient, manife
     throw new IacError("LAST_ADMIN", "The last verified administrator cannot be removed", 409);
 }
 
+/** One persisted IaC binding row, as returned by an unfiltered `iacObjectBinding` query. */
+type IacBindingRow = Prisma.IacObjectBindingGetPayload<object>;
+
 /** Deletes one IaC-bound product object through its domain mutation and audit path. */
 async function deleteBoundObject({
   tx,
@@ -1366,7 +1374,7 @@ async function deleteBoundObject({
   actor,
 }: {
   tx: Prisma.TransactionClient;
-  binding: any;
+  binding: IacBindingRow;
   actor: MutationActor;
 }) {
   if (binding.sharedConnectionId) {
@@ -1449,7 +1457,7 @@ async function deleteBoundObject({
   }
 }
 
-function compareBindingDeletes(left: any, right: any) {
+function compareBindingDeletes(left: IacBindingRow, right: IacBindingRow) {
   const rank: Record<string, number> = {
     GROUP_ASSIGNMENT: 1,
     EMAIL_ASSIGNMENT: 1,
@@ -1482,37 +1490,35 @@ function assertDigest(received: string, expected: string, code: string) {
   if (received !== expected)
     throw new IacError(code, "Digest does not match canonical content", 409, { expected });
 }
-function toDbKind(kind: string): any {
-  return (
-    {
-      scope: "SCOPE",
-      resource: "RESOURCE",
-      machine: "MACHINE",
-      emailAssignment: "EMAIL_ASSIGNMENT",
-      groupAssignment: "GROUP_ASSIGNMENT",
-      skill: "SKILL",
-      connector: "CONNECTOR",
-      sharedConnection: "SHARED_CONNECTION",
-      groupProvider: "GROUP_PROVIDER",
-      loginProvider: "LOGIN_PROVIDER",
-    } as any
-  )[kind];
+function toDbKind(kind: string): IacPrimitiveKind {
+  const kinds: Record<string, IacPrimitiveKind> = {
+    scope: "SCOPE",
+    resource: "RESOURCE",
+    machine: "MACHINE",
+    emailAssignment: "EMAIL_ASSIGNMENT",
+    groupAssignment: "GROUP_ASSIGNMENT",
+    skill: "SKILL",
+    connector: "CONNECTOR",
+    sharedConnection: "SHARED_CONNECTION",
+    groupProvider: "GROUP_PROVIDER",
+    loginProvider: "LOGIN_PROVIDER",
+  };
+  return kinds[kind]!;
 }
-function fromDbKind(kind: string): any {
-  return (
-    {
-      SCOPE: "scope",
-      RESOURCE: "resource",
-      MACHINE: "machine",
-      EMAIL_ASSIGNMENT: "emailAssignment",
-      GROUP_ASSIGNMENT: "groupAssignment",
-      SKILL: "skill",
-      CONNECTOR: "connector",
-      SHARED_CONNECTION: "sharedConnection",
-      GROUP_PROVIDER: "groupProvider",
-      LOGIN_PROVIDER: "loginProvider",
-    } as any
-  )[kind];
+function fromDbKind(kind: string): IacKind {
+  const kinds: Record<string, IacKind> = {
+    SCOPE: "scope",
+    RESOURCE: "resource",
+    MACHINE: "machine",
+    EMAIL_ASSIGNMENT: "emailAssignment",
+    GROUP_ASSIGNMENT: "groupAssignment",
+    SKILL: "skill",
+    CONNECTOR: "connector",
+    SHARED_CONNECTION: "sharedConnection",
+    GROUP_PROVIDER: "groupProvider",
+    LOGIN_PROVIDER: "loginProvider",
+  };
+  return kinds[kind]!;
 }
 /** Builds the polymorphic IaC binding columns for one persisted product object. */
 function bindingTarget({ kind, id }: { kind: string; id: string }) {
