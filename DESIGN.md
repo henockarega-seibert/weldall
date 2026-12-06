@@ -7,7 +7,7 @@ colors:
   background-surface: "#ffffff"
   background-muted: "#f1f1f1"
   text-primary: "#171717"
-  text-secondary: "#737373"
+  text-secondary: "#6b6b6b"
   border: "#ebebeb"
   primary: "#5730cc"
   on-primary: "#ffffff"
@@ -27,6 +27,10 @@ typography:
     fontSize: 1.25rem
     fontWeight: "600"
     lineHeight: "1.4"
+  page-title-compact:
+    fontSize: 1.125rem
+  page-title-hero:
+    fontSize: "clamp(1.5rem, 3vw, 2rem)"
   body:
     fontFamily: Geist, Figtree, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif
     fontSize: 0.875rem
@@ -112,13 +116,13 @@ Use Astryx neutral theme tokens whenever possible.
 - **Muted:** `background-muted` is only for secondary grouping or low-emphasis areas.
 - **Borders:** `border` (`#ebebeb`) is the only allowed border color for UI boundaries in every color mode.
 - **Primary:** the lilac accent (`#5730cc`, `#828be2` in dark mode) fills primary buttons.
-- **Text:** keep primary copy on `text-primary`; use `text-secondary` for metadata, descriptions, labels, and table support text.
+- **Text:** keep primary copy on `text-primary`; use `text-secondary` (`#6b6b6b`, `#a3a3a3` in dark mode) for metadata, descriptions, labels, and table support text.
 
 ## Typography
 
 Typography should be functional and quiet. Use Astryx `Text` styles or equivalent Tailwind sizing. Avoid oversized decorative headings outside marketing/auth screens.
 
-- Page titles use `heading-1`.
+- Page titles use one of three roles: `heading-1` (`1.5rem`, the default), `page-title-compact` (`1.125rem`, for titles inside content such as table and section headings), or `page-title-hero` (`clamp(1.5rem, 3vw, 2rem)`, for directory and detail hero titles).
 - Section titles use `heading-2` or body text with semibold weight.
 - Labels, helper text, metadata, and table captions use `supporting` with `text-secondary`.
 
