@@ -29,7 +29,7 @@ type Dependency = {
   contains?: string;
 };
 
-const dependencies: Dependency[] = [
+const seededDependencies: Dependency[] = [
   {
     name: "weldall authorization server",
     url: "https://weldall.seibert.localdev/.well-known/oauth-authorization-server",
@@ -73,13 +73,25 @@ const dependencies: Dependency[] = [
 ];
 
 /**
+ * The fresh-installation stack (docker-compose.e2e-setup.yml) runs no resource
+ * servers and has no seeded rows, so it proves a smaller surface: the installer.
+ */
+const setupDependencies: Dependency[] = [
+  {
+    name: "weldall first-run installer",
+    url: "https://weldall.seibert.localdev/setup",
+    contains: "Operator setup token",
+  },
+];
+
+/**
  * Routes the suite navigates to. A cold first request to any of these used to be
  * the slowest moment in the run; warming them here means the first Playwright
  * navigation is never the first time the server has rendered the route, and a
  * route that cannot serve at all is reported as the route, not as a missing UI
  * element inside a later test.
  */
-const weldallRoutes = [
+const seededWeldallRoutes = [
   "/access-denied",
   "/admin/assignments",
   "/admin/audit",
@@ -95,6 +107,7 @@ const weldallRoutes = [
   "/admin/users",
   "/consent",
   "/install.md",
+  "/setup",
   "/skill/demo.finance.budget-variance",
   "/skills",
   "/api/me/cli",
@@ -102,6 +115,25 @@ const weldallRoutes = [
   "/api/me/scopes",
   "/api/me/skills",
 ];
+
+/** Routes the installer scenario navigates to; /login redirects to /setup here. */
+const setupWeldallRoutes = ["/login", "/setup"];
+
+/**
+ * Both stacks share the suite but not the same surface: the fresh-installation
+ * stack serves the installer and no seeded content. Selected by env so the gate
+ * stays one file instead of a per-stack fork.
+ */
+const gateProfile = process.env.WELDALL_E2E_GATE_PROFILE === "setup" ? "setup" : "seeded";
+const dependencies = gateProfile === "setup" ? setupDependencies : seededDependencies;
+const weldallRoutes = gateProfile === "setup" ? setupWeldallRoutes : seededWeldallRoutes;
+const browserOrigins =
+  gateProfile === "setup"
+    ? ["https://weldall.seibert.localdev/setup"]
+    : [
+        "https://weldall.seibert.localdev/",
+        "https://expenses.seibert.localdev/.well-known/oauth-authorization-server",
+      ];
 
 const classifyFailure = (error: unknown): string => {
   const message = error instanceof Error ? error.message : String(error);
@@ -151,16 +183,13 @@ const waitForDependency = async (context: APIRequestContext, dependency: Depende
   );
 };
 
-const assertBrowserTrustsCaddyRoot = async () => {
+const assertBrowserTrustsCaddyRoot = async (origins: string[]) => {
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext();
     const page = await context.newPage();
     const problems: string[] = [];
-    for (const origin of [
-      "https://weldall.seibert.localdev/",
-      "https://expenses.seibert.localdev/.well-known/oauth-authorization-server",
-    ]) {
+    for (const origin of origins) {
       let response: Response | null = null;
       try {
         response = await page.goto(origin, {
@@ -246,7 +275,7 @@ export default async function readinessGate(): Promise<void> {
         durationMs: await waitForDependency(context, dependency),
       })),
     );
-    await assertBrowserTrustsCaddyRoot();
+    await assertBrowserTrustsCaddyRoot(browserOrigins);
     await warmWeldallRoutes(context);
     const summary = timings.map((timing) => `${timing.name} ${timing.durationMs}ms`).join(", ");
     console.log(
