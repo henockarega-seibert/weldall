@@ -140,6 +140,9 @@ const credentialStoreHint =
 const macOsLegacyItemHint = `If a session from an older CLI build blocks the keychain, remove it with: security delete-generic-password -s ${SERVICE}`;
 
 const execFileAsync = promisify(execFile);
+// A locked Keychain or an authorization prompt with nowhere to render in SSH/CI would
+// otherwise block `login`/`logout` forever, so the security-tool call is bounded.
+const keychainDeleteTimeoutMs = 10_000;
 const isMacOs = () => process.platform === "darwin";
 const isWindows = () => process.platform === "win32";
 const isBun = () => (globalThis as typeof globalThis & { Bun?: unknown }).Bun !== undefined;
@@ -156,11 +159,16 @@ const deleteMacOsItem = async (service: string, account: string) => {
     await execFileAsync(
       "/usr/bin/security",
       ["delete-generic-password", "-s", service, "-a", account],
-      { encoding: "utf8" },
+      { encoding: "utf8", timeout: keychainDeleteTimeoutMs, killSignal: "SIGTERM" },
     );
   } catch (error) {
     // 44 = errSecItemNotFound: nothing to remove.
     if ((error as { code?: unknown }).code === 44) return;
+    if ((error as { killed?: unknown }).killed)
+      throw new CliError("Timed out removing the Weldall session from the macOS Keychain", {
+        cause: error,
+        hint: `Unlock the login keychain and retry. ${macOsLegacyItemHint}`,
+      });
     throw error;
   }
 };
@@ -256,6 +264,7 @@ export const keychain = {
     try {
       await nativeCredentialStore.set(SERVICE, accountFor(issuer), JSON.stringify(stored), mode);
     } catch (error) {
+      if (error instanceof CliError) throw error;
       throw new CliError("Unable to save the Weldall session in the secure credential store", {
         cause: error,
         hint: mode === "replace" ? writeHint() : credentialStoreHint,
@@ -275,6 +284,7 @@ export const keychain = {
     try {
       await nativeCredentialStore.clear(SERVICE, account);
     } catch (error) {
+      if (error instanceof CliError) throw error;
       throw new CliError("Unable to remove the Weldall session from the secure credential store", {
         cause: error,
         hint: writeHint(),

@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { mkdir } from "node:fs/promises";
+import { dirname } from "node:path";
 import { CliError } from "../errors.js";
+import { atomicWriteFile } from "../storage/atomic-write.js";
 
 export type BrowserOpener = (url: string) => Promise<void>;
 export type BrowserCommandRunner = (executable: string, args: string[]) => Promise<void>;
@@ -46,14 +46,8 @@ const browserCommand = (platform: NodeJS.Platform, url: string): [string, string
 };
 
 const writeBrowserUrl = async (path: string, url: string) => {
-  const temporary = join(dirname(path), `.weldall-browser-${randomUUID()}.tmp`);
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  try {
-    await writeFile(temporary, url, { encoding: "utf8", flag: "wx", mode: 0o600 });
-    await rename(temporary, path);
-  } finally {
-    await rm(temporary, { force: true }).catch(() => undefined);
-  }
+  await atomicWriteFile(path, url);
 };
 
 interface BrowserOpenerOptions {

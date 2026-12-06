@@ -62,7 +62,26 @@ export async function discoverNativeResources(
   input: NativeDiscoveryRequest,
   abort?: AbortSignal,
 ): Promise<NativeDiscoveryResponse> {
-  const request = nativeDiscoveryRequestSchema.parse(input);
+  const parsed = nativeDiscoveryRequestSchema.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = issue && issue.path.length ? issue.path.join(".") : undefined;
+    throw new CliError(
+      field && issue
+        ? `Invalid discovery request: ${field} ${issue.message}`
+        : "Invalid discovery request",
+      {
+        cause: parsed.error,
+        exitCode: 2,
+        ...(field
+          ? {}
+          : {
+              hint: "Pass --query alone, or one or more selectors such as --resource, --skill, or --dependencies.",
+            }),
+      },
+    );
+  }
+  const request = parsed.data;
   const signal = AbortSignal.any([
     AbortSignal.timeout(DISCOVERY_LIMITS.deadlineMs),
     ...(abort ? [abort] : []),
