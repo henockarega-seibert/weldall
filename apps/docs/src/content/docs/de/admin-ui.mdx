@@ -19,7 +19,7 @@ Die Seitenleiste listet die Bereiche in der Reihenfolge dieser Seite. Die Oberfl
 
 Ein Objekt, das ein IaC-Workspace verwaltet, trägt ein **IaC**-Badge mit Schloss. Sein Tooltip nennt den Workspace und die Adresse des Objekts darin. Du kannst das Objekt in der Oberfläche weiterhin bearbeiten, aber die Änderung erscheint im nächsten `weldall plan` als Drift, und das nächste `weldall up` stellt den Stand aus YAML wieder her. Ändere verwaltete Objekte deshalb im Repository.
 
-Das Badge erscheint bei Ressourcen, Scopes, E-Mail- und Gruppenzuweisungen, Group Providern, Machine Clients, Skills, Gruppen-Policies, Managed Connections und Login-Providern. Connectors zeigen ein einfaches **IaC**-Badge ohne Tooltip. Die CLI-Seite zeigt kein Badge, auch wenn der `cli`-Block in YAML verwaltet wird.
+Das Badge erscheint bei Ressourcen, Scopes, E-Mail- und Gruppenzuweisungen, Group Providern, Machine Clients, Skills, Gruppen-Policies, User Connections und Login-Providern. Connectors zeigen ein einfaches **IaC**-Badge ohne Tooltip. Die CLI-Seite zeigt kein Badge, auch wenn der `cli`-Block in YAML verwaltet wird.
 
 ## Resources
 
@@ -93,7 +93,7 @@ Ein Connector erlaubt Weldall, Google Workspace, Atlassian Cloud oder Microsoft 
 
 Client Secrets sind nur schreibbar und nie Teil von IaC. Das Speichern eines Secrets aktiviert keinen Connector. Wer einen Connector löscht, löscht alle seine Verbindungen und gespeicherten Zugangsdaten, widerruft den Zugriff beim Provider aber nicht.
 
-## Managed connections
+## User connections
 
 Diese Seite listet alle Verbindungen: persönliche Verbindungen der Mitarbeitenden und geteilte Verbindungen. Filtere nach Zugriff (**Access**), Status und Connector und öffne eine Verbindung für ihre Scopes, Berechtigungen und Nutzung.
 

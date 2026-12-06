@@ -24,6 +24,7 @@ import {
   type IacBlocker,
   type IacKind,
   type IacPlan,
+  type PublicJwk,
   publicKeySummary,
 } from "./contracts";
 
@@ -164,12 +165,14 @@ export function createPlan(manifest: DesiredState, current: PlanningState): IacP
         else actions.push({ ...actionFor(object, "recreate"), drift: true });
       } else if (canonicalJson(bound.state) !== canonicalJson(object.state)) {
         if (object.kind === "machine") {
-          const before = (bound.state as { publicKeys?: Record<string, any> }).publicKeys ?? {};
-          const after = (object.state as { publicKeys?: Record<string, any> }).publicKeys ?? {};
+          const before =
+            (bound.state as { publicKeys?: Record<string, PublicJwk> }).publicKeys ?? {};
+          const after =
+            (object.state as { publicKeys?: Record<string, PublicJwk> }).publicKeys ?? {};
           for (const kid of Object.keys(after)
             .filter((key) => !(key in before))
             .sort()) {
-            const summary = publicKeySummary(kid, after[kid]);
+            const summary = publicKeySummary(kid, after[kid]!);
             actions.push({
               address: object.address,
               kind: "machine",
@@ -183,7 +186,7 @@ export function createPlan(manifest: DesiredState, current: PlanningState): IacP
           for (const kid of Object.keys(before)
             .filter((key) => !(key in after))
             .sort()) {
-            const summary = publicKeySummary(kid, before[kid]);
+            const summary = publicKeySummary(kid, before[kid]!);
             actions.push({
               address: object.address,
               kind: "machine",
@@ -780,7 +783,9 @@ function mcpGraphBlockers(manifest: DesiredState, current: CurrentObject[]): Iac
     });
   const blockers: IacBlocker[] = [];
   for (const object of final.filter((o) => o.kind === "skill")) {
-    const deps = skillMcpDependenciesSchema.parse((object.state as any).mcpDependencies ?? []);
+    const deps = skillMcpDependenciesSchema.parse(
+      (object.state as { mcpDependencies?: unknown }).mcpDependencies ?? [],
+    );
     for (const dep of deps) {
       const isDesired = desired.includes(object as (typeof desired)[number]);
       if (!resolves(final, dep) && (isDesired || resolves(current, dep)))
@@ -817,7 +822,7 @@ function orderMcpActions(
     if (!object?.state) continue;
     if (action.kind === "skill")
       for (const dep of skillMcpDependenciesSchema.parse(
-        (object.state as any).mcpDependencies ?? [],
+        (object.state as { mcpDependencies?: unknown }).mcpDependencies ?? [],
       )) {
         if ("connectorKey" in dep) edge("connector", dep.connectorKey, action);
         else if (dep.kind === "resource") edge("resource", dep.resourceKey, action);
@@ -830,11 +835,12 @@ function orderMcpActions(
             edge("connector", connector.identity, action);
       }
     if (action.kind === "sharedConnection") {
-      edge("connector", (object.state as any).connectorKey, action);
-      for (const scope of (object.state as any).useScopes) edge("scope", scope, action);
+      const state = object.state as { connectorKey: string; useScopes: string[] };
+      edge("connector", state.connectorKey, action);
+      for (const scope of state.useScopes) edge("scope", scope, action);
     }
     if (action.kind === "groupAssignment")
-      edge("groupProvider", (object.state as any).provider, action);
+      edge("groupProvider", (object.state as { provider: string }).provider, action);
   }
   const ordered: IacAction[] = [];
   const remaining = new Set(actions);

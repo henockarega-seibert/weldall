@@ -19,7 +19,7 @@ The sidebar lists the sections in the order of this page.
 
 An object that an IaC workspace manages shows an **IaC** badge with a lock. Its tooltip names the workspace and the object's address in it. You can still edit the object in the interface, but the change appears as drift in the next `weldall plan`, and the next `weldall up` restores the YAML state. Change managed objects in the repository instead.
 
-The badge appears on resources, scopes, email and group assignments, group providers, machine clients, skills, group client policies, managed connections and login providers. Connectors show a plain **IaC** badge without a tooltip. The CLI page shows no badge, even when the `cli` block is managed in YAML.
+The badge appears on resources, scopes, email and group assignments, group providers, machine clients, skills, group client policies, user connections and login providers. Connectors show a plain **IaC** badge without a tooltip. The CLI page shows no badge, even when the `cli` block is managed in YAML.
 
 ## Resources
 
@@ -93,7 +93,7 @@ A connector lets Weldall call Google Workspace, Atlassian Cloud or Microsoft 365
 
 Client secrets are write-only and never part of IaC. Saving a secret does not enable a connector. Deleting a connector deletes all of its connections and stored credentials, but does not revoke access at the provider.
 
-## Managed connections
+## User connections
 
 This page lists every connection: personal connections that employees created, and shared connections. Filter by access, status and connector, and open a connection for its scopes, permissions and usage.
 

@@ -116,7 +116,7 @@ describe("shared connection form", () => {
     const html = renderToStaticMarkup(<ConnectionsTable />);
     expect(html).toContain("Create shared connection");
     expect(html).toContain("Back to connections");
-    expect(html).not.toContain("Managed connections table");
+    expect(html).not.toContain("User connections table");
     expect(html).not.toContain("Connection filters");
     expect(html).not.toContain("Find connections");
     expect(html).not.toContain("connections shown");
@@ -157,7 +157,7 @@ describe("shared connection form", () => {
 
   it("keeps the table and filters in the normal overview", () => {
     const html = renderToStaticMarkup(<ConnectionsTable />);
-    expect(html).toContain("Managed connections table");
+    expect(html).toContain("User connections table");
     expect(html).toContain("Connection filters");
     expect(html).toContain("Add shared connection");
     expect(html).not.toContain("Create shared connection");

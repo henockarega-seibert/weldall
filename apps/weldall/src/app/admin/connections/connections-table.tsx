@@ -209,6 +209,10 @@ export function ConnectionsTable() {
           />
         </div>
       </HerocrumbsActions>
+      <Text color="secondary">
+        Lists the connections your users authorize. Filter by access, status and connector, and open
+        a connection for its scopes, permissions and usage.
+      </Text>
       <div
         className="flex flex-wrap items-center gap-3"
         role="group"
@@ -280,11 +284,7 @@ export function ConnectionsTable() {
         }}
       >
         <Card>
-          <div
-            className="w-full overflow-x-auto"
-            role="group"
-            aria-label="Managed connections table"
-          >
+          <div className="w-full overflow-x-auto" role="group" aria-label="User connections table">
             <table
               className="admin-resizable-table table-fixed border-collapse text-left"
               style={{ minWidth: "100%", width: table.getTotalSize() }}
@@ -325,7 +325,7 @@ export function ConnectionsTable() {
                       <Text color="secondary">
                         {hasFilters
                           ? "No connections match these filters."
-                          : "No managed connections have been created."}
+                          : "No user connections have been created."}
                       </Text>
                     </TableCell>
                   </TableRow>

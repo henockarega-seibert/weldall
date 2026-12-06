@@ -34,7 +34,7 @@ type AdminRoute =
 
 const adminSectionTitles: Record<AdminRoute, string> = {
   connectors: "Connectors",
-  connections: "Managed connections",
+  connections: "User connections",
   audit: "Audit logs",
   cli: "CLI",
   machines: "Machine clients",
