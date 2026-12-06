@@ -179,7 +179,9 @@ export class IacClient {
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    const value = (await response.json().catch(() => null)) as any;
+    const value = (await response.json().catch(() => null)) as {
+      error?: { message?: string };
+    } | null;
     if (!response.ok)
       throw new CliError(value?.error?.message ?? `IaC API failed with HTTP ${response.status}`);
     return value;
