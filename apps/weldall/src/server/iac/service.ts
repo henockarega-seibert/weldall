@@ -1011,6 +1011,11 @@ export async function moveIacState(
     { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
   );
 }
+/** Reads one workspace and every object it binds, without any per-workspace scoping.
+ * That is only sound while `weldall:iac` is a system scope (held machine-wide, i.e.
+ * admin-equivalent: any holder may already apply to any workspace) and `IacWorkspace` has no
+ * owner column to scope by. Give the workspace an owner first, then filter here.
+ */
 export async function getIacState(workspaceId: string) {
   const workspace = await db.iacWorkspace.findUnique({
     where: { id: workspaceId },
