@@ -17,7 +17,13 @@
     "EXPENSES_SIGNING_PUBLIC_JWK",
     "EXPENSES_SIGNING_KID"
   ],
-  "globalPassThroughEnv": ["NODE_ENV", "NODE_USE_SYSTEM_CA", "CI"],
+  "globalPassThroughEnv": [
+    "NODE_ENV",
+    "NODE_USE_SYSTEM_CA",
+    "CI",
+    "WELDALL_OPENBAO_TEST_TOKEN",
+    "WELDALL_OPENBAO_TEST_HOST"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build", "@weldall/db#generate"],
