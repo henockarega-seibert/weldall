@@ -1,7 +1,7 @@
 import { define } from "gunshi";
+import { parseToolArguments, withAbortSignal } from "./command-execution.js";
 import { nativeMcpCommand } from "./native-mcp-commands.js";
 import { resolveWeldallConfig } from "./config.js";
-import { CliError } from "./errors.js";
 import { terminalDocument, terminalText } from "./output.js";
 import { requestMcp, type McpOperation } from "./services/mcp.js";
 
@@ -19,37 +19,26 @@ async function execute(
   input: Parameters<typeof requestMcp>[2],
   asJson: boolean | undefined,
 ) {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  process.once("SIGINT", abort);
-  process.once("SIGTERM", abort);
-  try {
-    const value = await requestMcp(
-      await resolveWeldallConfig(),
-      operation,
-      input,
-      controller.signal,
-    );
-    if (asJson) {
-      console.log(JSON.stringify(value, null, 2));
-      return;
-    }
-    if (Array.isArray(value))
-      for (const connector of value)
-        console.log(`${terminalText(connector.key)}\t${terminalText(connector.name)}`);
-    else if ("tools" in value)
-      for (const tool of value.tools)
-        console.log(
-          `${terminalText(tool.name)}\t${terminalText(tool.title ?? tool.description ?? "")}`,
-        );
-    else if ("resources" in value)
-      for (const resource of value.resources)
-        console.log(`${terminalText(resource.uri)}\t${terminalText(resource.name)}`);
-    else console.log(terminalDocument(JSON.stringify(value, null, 2)));
-  } finally {
-    process.removeListener("SIGINT", abort);
-    process.removeListener("SIGTERM", abort);
+  const value = await withAbortSignal(async (signal) => {
+    const config = await resolveWeldallConfig();
+    return requestMcp(config, operation, input, signal);
+  });
+  if (asJson) {
+    console.log(JSON.stringify(value, null, 2));
+    return;
   }
+  if (Array.isArray(value))
+    for (const connector of value)
+      console.log(`${terminalText(connector.key)}\t${terminalText(connector.name)}`);
+  else if ("tools" in value)
+    for (const tool of value.tools)
+      console.log(
+        `${terminalText(tool.name)}\t${terminalText(tool.title ?? tool.description ?? "")}`,
+      );
+  else if ("resources" in value)
+    for (const resource of value.resources)
+      console.log(`${terminalText(resource.uri)}\t${terminalText(resource.name)}`);
+  else console.log(terminalDocument(JSON.stringify(value, null, 2)));
 }
 const list = define({
   name: "list",
@@ -105,20 +94,14 @@ const call = define({
     tool: { type: "positional", required: true },
     arguments: { type: "string", default: "{}", description: "JSON object of tool arguments" },
   },
-  run: (context) => {
-    let args: unknown;
-    try {
-      args = JSON.parse(context.values.arguments);
-    } catch {
-      throw new CliError("--arguments must be a JSON object");
-    }
-    return execute(
+  run: (context) =>
+    execute(
       "call",
       {
         connectorKey: context.values.connector,
         connection: context.values.connection,
         name: context.values.tool,
-        arguments: args,
+        arguments: parseToolArguments(context.values.arguments),
         ...(context.values["expected-issuer"]
           ? { expectedIssuer: context.values["expected-issuer"] }
           : {}),
@@ -127,8 +110,7 @@ const call = define({
           : {}),
       },
       context.values.json,
-    );
-  },
+    ),
 });
 const readResource = define({
   name: "read-resource",
