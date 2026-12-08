@@ -9,7 +9,7 @@ import { useEffect, useMemo, type CSSProperties, type SVGProps } from "react";
 import type { VisibleSkill } from "@/server/skills/service";
 import type { SkillAppearanceIconNode } from "./skill-appearance";
 import { SkillIconTile, type SkillTileBrand } from "./skill-icon-tile";
-import { formatTagLabel } from "./format-tag";
+import { formatTagLabel, normalizeTag, uniqueTags } from "./format-tag";
 import {
   DEFAULT_SKILL_DIRECTORY_SORT,
   isSkillDirectorySort,
@@ -80,16 +80,22 @@ export function SkillDirectory({
     () => resourceMatchedSkills.filter((skill) => skillMatchesSearch(skill, searchTerms)),
     [resourceMatchedSkills, searchTerms],
   );
-  const searchTagOptions = useMemo(
+  const searchTagValues = useMemo(
     () =>
-      Array.from(new Set(searchMatchedSkills.flatMap((skill) => skill.meta?.tags ?? []))).sort(),
+      new Set(
+        uniqueTags(searchMatchedSkills.flatMap((skill) => skill.meta?.tags ?? [])).map(
+          normalizeTag,
+        ),
+      ),
     [searchMatchedSkills],
   );
-  const activeTagFilter = searchTagOptions.includes(tagFilter) ? tagFilter : "";
+  const activeTagFilter = searchTagValues.has(tagFilter) ? tagFilter : "";
   const filteredSkills = useMemo(
     () =>
       activeTagFilter
-        ? searchMatchedSkills.filter((skill) => skill.meta?.tags?.includes(activeTagFilter))
+        ? searchMatchedSkills.filter((skill) =>
+            (skill.meta?.tags ?? []).some((tag) => normalizeTag(tag) === activeTagFilter),
+          )
         : searchMatchedSkills,
     [activeTagFilter, searchMatchedSkills],
   );
@@ -99,9 +105,9 @@ export function SkillDirectory({
   );
   const tagOptions = useMemo(() => {
     const tagSourceSkills = searchTerms.length > 0 ? filteredSkills : resourceMatchedSkills;
-    return Array.from(new Set(tagSourceSkills.flatMap((skill) => skill.meta?.tags ?? [])))
+    return uniqueTags(tagSourceSkills.flatMap((skill) => skill.meta?.tags ?? []))
       .sort()
-      .map((tag) => ({ value: tag, label: formatTagLabel(tag) }));
+      .map((tag) => ({ value: normalizeTag(tag), label: formatTagLabel(tag) }));
   }, [filteredSkills, resourceMatchedSkills, searchTerms.length]);
   useEffect(() => {
     if (resourceFilter && !activeResourceFilter) {
@@ -110,10 +116,10 @@ export function SkillDirectory({
   }, [activeResourceFilter, resourceFilter, setDirectoryQuery]);
 
   useEffect(() => {
-    if (tagFilter && !searchTagOptions.includes(tagFilter)) {
+    if (tagFilter && !searchTagValues.has(tagFilter)) {
       void setDirectoryQuery({ tag: null });
     }
-  }, [searchTagOptions, setDirectoryQuery, tagFilter]);
+  }, [searchTagValues, setDirectoryQuery, tagFilter]);
 
   if (skills.length === 0) {
     return (
@@ -256,11 +262,14 @@ function SkillCard({
           </div>
         </div>
         {skill.preview ? <p className="skill-card-preview">{skill.preview}</p> : null}
+        {!skill.available && skill.missingScopes.length ? (
+          <p className="skill-card-missing-scopes">{formatMissingScopes(skill.missingScopes)}</p>
+        ) : null}
         {resourceName || skill.meta?.tags?.length ? (
           <div className="skill-card-tags">
             {resourceName ? <span className="skill-card-resource-tag">{resourceName}</span> : null}
-            {skill.meta?.tags?.map((tag, index) => (
-              <span key={`${index}:${tag}`}>{formatTagLabel(tag)}</span>
+            {uniqueTags(skill.meta?.tags ?? []).map((tag) => (
+              <span key={tag}>{formatTagLabel(tag)}</span>
             ))}
           </div>
         ) : null}
@@ -311,4 +320,12 @@ function LockIcon(props: SVGProps<SVGSVGElement>) {
 
 function formatMissingScopeCount(count: number): string {
   return `Missing ${count} ${count === 1 ? "scope" : "scopes"}`;
+}
+
+function formatMissingScopes(missingScopes: readonly string[]): string {
+  const isSingle = missingScopes.length === 1;
+  const scopeList = missingScopes.join(", ");
+  return `Missing ${isSingle ? "scope" : "scopes"}: ${scopeList}. An administrator must grant ${
+    isSingle ? "it" : "them"
+  }.`;
 }
