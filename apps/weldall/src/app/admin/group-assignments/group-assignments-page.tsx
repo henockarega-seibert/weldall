@@ -131,6 +131,10 @@ export function GroupAssignmentsPage() {
     columnResizeMode: "onChange",
     getCoreRowModel: getCoreRowModel(),
   });
+  const rows = table.getRowModel().rows;
+  // An empty table shows the empty state alone: a header grid over no rows reads as a filter miss.
+  // A search that matches nothing keeps the grid, so the columns stay in view.
+  const isEmpty = !assignmentsQuery.isPending && rows.length === 0 && !q;
 
   return (
     <>
@@ -162,91 +166,107 @@ export function GroupAssignmentsPage() {
           title="Could not load group assignments"
         />
       ) : null}
-      <div>
-        <TableContext.Provider
-          value={{
-            density: "balanced",
-            dividers: "grid",
-            hasHover: false,
-            isStriped: false,
-            textOverflow: "wrap",
-            verticalAlign: "middle",
-          }}
-        >
-          <Card>
-            <div
-              className="w-full overflow-x-auto"
-              role="group"
-              aria-label="Group assignments table"
-            >
-              <table
-                className="admin-resizable-table table-fixed border-collapse text-left"
-                style={{ minWidth: "100%", width: table.getTotalSize() }}
+      {assignmentsQuery.error ? null : isEmpty ? (
+        <Card>
+          <GroupAssignmentsEmptyState />
+        </Card>
+      ) : (
+        <div>
+          <TableContext.Provider
+            value={{
+              density: "balanced",
+              dividers: "grid",
+              hasHover: false,
+              isStriped: false,
+              textOverflow: "wrap",
+              verticalAlign: "middle",
+            }}
+          >
+            <Card>
+              <div
+                className="w-full overflow-x-auto"
+                role="group"
+                aria-label="Group assignments table"
               >
-                <ResizableTableHeader table={table} />
-                <TableBody>
-                  {table.getRowModel().rows.map((row) => {
-                    const href = `/admin/group-assignments/${row.original.id}`;
-                    return (
-                      <TableRow
-                        key={row.id}
-                        aria-label={`Edit ${row.original.groupId}`}
-                        data-clickable="true"
-                        onClick={(event) => {
-                          if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
-                          router.push(href);
-                        }}
-                      >
-                        {row.getVisibleCells().map((cell, index) => (
-                          <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                            {index === 0 ? (
-                              <TableRowAction href={href} label={`Edit ${row.original.groupId}`}>
-                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                              </TableRowAction>
-                            ) : (
-                              flexRender(cell.column.columnDef.cell, cell.getContext())
-                            )}
-                          </TableCell>
-                        ))}
+                <table
+                  className="admin-resizable-table table-fixed border-collapse text-left"
+                  style={{ minWidth: "100%", width: table.getTotalSize() }}
+                >
+                  <ResizableTableHeader table={table} />
+                  <TableBody>
+                    {rows.map((row) => {
+                      const href = `/admin/group-assignments/${row.original.id}`;
+                      return (
+                        <TableRow
+                          key={row.id}
+                          aria-label={`Edit ${row.original.groupId}`}
+                          data-clickable="true"
+                          onClick={(event) => {
+                            if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
+                            router.push(href);
+                          }}
+                        >
+                          {row.getVisibleCells().map((cell, index) => (
+                            <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
+                              {index === 0 ? (
+                                <TableRowAction href={href} label={`Edit ${row.original.groupId}`}>
+                                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                </TableRowAction>
+                              ) : (
+                                flexRender(cell.column.columnDef.cell, cell.getContext())
+                              )}
+                            </TableCell>
+                          ))}
+                        </TableRow>
+                      );
+                    })}
+                    {!assignmentsQuery.isPending && rows.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={columns.length}>
+                          <Text color="secondary">No group assignments match this search.</Text>
+                        </TableCell>
                       </TableRow>
-                    );
-                  })}
-                  {!assignmentsQuery.isPending &&
-                  !assignmentsQuery.error &&
-                  table.getRowModel().rows.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={columns.length}>
-                        <Text color="secondary">
-                          {q
-                            ? "No group assignments match this search."
-                            : "No group assignments have been created."}
-                        </Text>
-                      </TableCell>
-                    </TableRow>
-                  ) : null}
-                  {assignmentsQuery.isPending ? (
-                    <TableRow>
-                      <TableCell colSpan={columns.length}>
-                        <Text color="secondary">Loading group assignments…</Text>
-                      </TableCell>
-                    </TableRow>
-                  ) : null}
-                </TableBody>
-              </table>
-            </div>
-          </Card>
-        </TableContext.Provider>
-        <div className="admin-table-footer">
-          <Pagination
-            label="Group assignment pages"
-            onChange={(nextPage) => void setTableQuery({ page: nextPage })}
-            page={currentPage}
-            pageSize={PAGE_SIZE}
-            totalItems={assignmentsQuery.data?.total ?? 0}
-            variant="count"
-          />
+                    ) : null}
+                    {assignmentsQuery.isPending ? (
+                      <TableRow>
+                        <TableCell colSpan={columns.length}>
+                          <Text color="secondary">Loading group assignments…</Text>
+                        </TableCell>
+                      </TableRow>
+                    ) : null}
+                  </TableBody>
+                </table>
+              </div>
+            </Card>
+          </TableContext.Provider>
+          <div className="admin-table-footer">
+            <Pagination
+              label="Group assignment pages"
+              onChange={(nextPage) => void setTableQuery({ page: nextPage })}
+              page={currentPage}
+              pageSize={PAGE_SIZE}
+              totalItems={assignmentsQuery.data?.total ?? 0}
+              variant="count"
+            />
+          </div>
         </div>
-      </div>
+      )}
     </>
+  );
+}
+
+function GroupAssignmentsEmptyState() {
+  return (
+    <div className="flex flex-col gap-1">
+      <Text>Group assignments need a group provider.</Text>
+      <Text color="secondary">
+        An assignment maps one directory group to scopes, so the provider that reads those groups
+        has to exist first.{" "}
+        <a className="underline" href="/admin/group-providers">
+          Add a group provider
+        </a>
+        .
+      </Text>
+    </div>
   );
 }

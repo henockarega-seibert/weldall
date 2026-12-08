@@ -157,6 +157,9 @@ export function GroupProvidersPage() {
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
   });
+  const rows = table.getRowModel().rows;
+  // With no rows the header grid labels nothing, so the empty state stands alone.
+  const isEmpty = !providersQuery.isPending && rows.length === 0;
 
   return (
     <>
@@ -175,71 +178,68 @@ export function GroupProvidersPage() {
           title="Could not load group providers"
         />
       ) : null}
-      <TableContext.Provider
-        value={{
-          density: "balanced",
-          dividers: "grid",
-          hasHover: false,
-          isStriped: false,
-          textOverflow: "wrap",
-          verticalAlign: "middle",
-        }}
-      >
+      {providersQuery.error ? null : isEmpty ? (
         <Card>
-          <div className="w-full overflow-x-auto" role="group" aria-label="Group providers table">
-            <table
-              className="admin-resizable-table table-fixed border-collapse text-left"
-              style={{ minWidth: "100%", width: table.getTotalSize() }}
-            >
-              <ResizableTableHeader table={table} />
-              <TableBody>
-                {table.getRowModel().rows.map((row) => (
-                  <TableRow
-                    key={row.id}
-                    aria-label={`Edit ${row.original.name}`}
-                    data-clickable="true"
-                    onClick={(event) => {
-                      if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
-                      setEditingProvider(row.original);
-                    }}
-                  >
-                    {row.getVisibleCells().map((cell, index) => (
-                      <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                        {index === 0 ? (
-                          <TableRowAction
-                            label={`Edit ${row.original.name}`}
-                            onActivate={() => setEditingProvider(row.original)}
-                          >
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                          </TableRowAction>
-                        ) : (
-                          flexRender(cell.column.columnDef.cell, cell.getContext())
-                        )}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
-                {!providersQuery.isPending &&
-                !providersQuery.error &&
-                table.getRowModel().rows.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={columns.length}>
-                      <Text color="secondary">No group providers have been configured.</Text>
-                    </TableCell>
-                  </TableRow>
-                ) : null}
-                {providersQuery.isPending ? (
-                  <TableRow>
-                    <TableCell colSpan={columns.length}>
-                      <Text color="secondary">Loading group providers…</Text>
-                    </TableCell>
-                  </TableRow>
-                ) : null}
-              </TableBody>
-            </table>
-          </div>
+          <GroupProvidersEmptyState />
         </Card>
-      </TableContext.Provider>
+      ) : (
+        <TableContext.Provider
+          value={{
+            density: "balanced",
+            dividers: "grid",
+            hasHover: false,
+            isStriped: false,
+            textOverflow: "wrap",
+            verticalAlign: "middle",
+          }}
+        >
+          <Card>
+            <div className="w-full overflow-x-auto" role="group" aria-label="Group providers table">
+              <table
+                className="admin-resizable-table table-fixed border-collapse text-left"
+                style={{ minWidth: "100%", width: table.getTotalSize() }}
+              >
+                <ResizableTableHeader table={table} />
+                <TableBody>
+                  {rows.map((row) => (
+                    <TableRow
+                      key={row.id}
+                      aria-label={`Edit ${row.original.name}`}
+                      data-clickable="true"
+                      onClick={(event) => {
+                        if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
+                        setEditingProvider(row.original);
+                      }}
+                    >
+                      {row.getVisibleCells().map((cell, index) => (
+                        <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
+                          {index === 0 ? (
+                            <TableRowAction
+                              label={`Edit ${row.original.name}`}
+                              onActivate={() => setEditingProvider(row.original)}
+                            >
+                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            </TableRowAction>
+                          ) : (
+                            flexRender(cell.column.columnDef.cell, cell.getContext())
+                          )}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                  {providersQuery.isPending ? (
+                    <TableRow>
+                      <TableCell colSpan={columns.length}>
+                        <Text color="secondary">Loading group providers…</Text>
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
+                </TableBody>
+              </table>
+            </div>
+          </Card>
+        </TableContext.Provider>
+      )}
       <AlertDialog
         actionLabel="Delete provider"
         description={
@@ -281,6 +281,21 @@ export function GroupProvidersPage() {
         />
       ) : null}
     </>
+  );
+}
+
+function GroupProvidersEmptyState() {
+  return (
+    <div className="flex flex-col gap-1">
+      <Text>Group providers come first.</Text>
+      <Text color="secondary">
+        Add the provider that reads groups from the directory, then create a{" "}
+        <a className="underline" href="/admin/group-assignments/new">
+          group assignment
+        </a>{" "}
+        for each group it should grant.
+      </Text>
+    </div>
   );
 }
 
