@@ -11,9 +11,9 @@ Die Administrationsoberfläche ist die Browser-Ansicht einer Weldall-Instanz fü
 
 ## Oberfläche öffnen
 
-Melde dich im Browser bei deiner Weldall-Instanz an, zum Beispiel unter `https://weldall.example.com`. Hast du den Scope `weldall:administer`, über eine E-Mail- oder eine Gruppenzuweisung, zeigt die Navigation den Eintrag **Administration**. Er öffnet die Seite **Resources**. Ohne den Scope zeigt Weldall eine Seite mit verweigertem Zugriff.
+Melde dich im Browser bei deiner Weldall-Instanz an, zum Beispiel unter `https://weldall.example.com`. Hast du den Scope `weldall:administer`, über eine E-Mail- oder eine Gruppenzuweisung, zeigt die Navigation den Eintrag **Administration**. Sein Eintrag **Overview** öffnet `/admin`. Ohne den Scope zeigt Weldall eine Seite mit verweigertem Zugriff.
 
-Die Seitenleiste listet die Bereiche in der Reihenfolge dieser Seite. Die Oberfläche ist englischsprachig, deshalb stehen Bezeichnungen aus ihr hier auf Englisch.
+Die Seitenleiste beginnt mit **Overview** und gruppiert die Seiten unter **Access**, **Identity**, **Content**, **Integrations** und **Audit**. Die Oberfläche ist englischsprachig, deshalb stehen Bezeichnungen aus ihr hier auf Englisch.
 
 ## Mit IaC verwaltete Objekte
 
@@ -33,9 +33,9 @@ Ein Scope ist eine Berechtigung, zum Beispiel `expenses:read`. Lege ihn mit Schl
 
 Scopes mit dem Badge **System**, etwa `weldall:administer` und `weldall:login`, gehören zu Weldall und lassen sich nicht bearbeiten.
 
-## Email assignments
+## Scope assignments
 
-Eine E-Mail-Zuweisung gibt einer Person, erkannt an ihrer E-Mail-Adresse, eine Reihe von Scopes. Suche nach der Adresse, öffne den Eintrag und wähle Scopes aus oder ab. Wer die Zuweisung löscht, entzieht alle ihre Scopes.
+Diese Seite listet die E-Mail-Zuweisungen: eine Person, erkannt an ihrer E-Mail-Adresse, und die Scopes, die sie hält. Suche nach der Adresse, öffne den Eintrag und wähle Scopes aus oder ab. Wer die Zuweisung löscht, entzieht alle ihre Scopes.
 
 Weldall lehnt jede Änderung ab, die den letzten Administrator entfernen würde. Weise `weldall:login` vor dem ersten CLI-Login einer Person zu, denn Weldall vergibt diesen Scope nie automatisch.
 
@@ -83,7 +83,7 @@ Das Audit-Log erfasst ausgestellte und abgelehnte Tokens, Connector-Aufrufe sowi
 
 Eine Client-Policy steuert, wie sich der Desktop-Client für Mitarbeitende verhält: Freigabemodus, Shell, Sandbox, Extensions, Modelle, Home Skills und Anweisungen. Bearbeite die Policy **Default** oder gib einer Gruppenzuweisung über **Add a policy for a group** eine eigene Policy. Jedes Feld ist unter [Client-Policy](../infrastructure-as-code/#client-policy) beschrieben, ebenso wie Weldall die Default-Policy mit Gruppen-Policies zusammenführt.
 
-## CLI
+## CLI branding
 
 Diese Seite legt das Firmenlogo für hellen und dunklen Modus und den CLI-Anhang fest. `weldall` gibt den Anhang aus, wenn es ohne Unterbefehl läuft, sodass Agenten ihn als Anweisungen der Organisation lesen. Gruppenanweisungen aus Client-Policies werden an ihn angehängt.
 
@@ -93,7 +93,7 @@ Ein Connector erlaubt Weldall, Google Workspace, Atlassian Cloud oder Microsoft 
 
 Client Secrets sind nur schreibbar und nie Teil von IaC. Das Speichern eines Secrets aktiviert keinen Connector. Wer einen Connector löscht, löscht alle seine Verbindungen und gespeicherten Zugangsdaten, widerruft den Zugriff beim Provider aber nicht.
 
-## User connections
+## Connections
 
 Diese Seite listet alle Verbindungen: persönliche Verbindungen der Mitarbeitenden und geteilte Verbindungen. Filtere nach Zugriff (**Access**), Status und Connector und öffne eine Verbindung für ihre Scopes, Berechtigungen und Nutzung.
 
