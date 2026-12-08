@@ -26,6 +26,12 @@ import {
 } from "@tanstack/react-table";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { AUDIT_EVENT_TYPES, type AuditEventDto, type AuditEventType } from "@/lib/audit";
+import {
+  auditEventCopy,
+  auditEventRowName,
+  auditResultCountText,
+  formatAuditTimestamp,
+} from "@/lib/audit-event-labels";
 import { useTRPC } from "@/trpc/react";
 import {
   isInteractiveTableTarget,
@@ -39,11 +45,10 @@ const PAGE_SIZE = 200;
 const sortingParser = createSortingParser(new Set(["occurredAt"]), [
   { id: "occurredAt", desc: true },
 ]);
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "medium",
-});
-const eventTypeOptions = AUDIT_EVENT_TYPES.map((value) => ({ value, label: value }));
+const eventTypeOptions = AUDIT_EVENT_TYPES.map((value) => ({
+  value,
+  label: `${auditEventCopy(value).label} (${value})`,
+}));
 const outcomes = ["success", "denied", "failed"] as const;
 const outcomeOptions = outcomes.map((value) => ({ value, label: value }));
 const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -73,6 +78,9 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
     ? (outcome as (typeof outcomes)[number])
     : undefined;
   const dateRange = toDateRange(from, to);
+  const hasFilters = Boolean(
+    dateRange || selectedEventType || selectedOutcome || (!userId && actorEmail),
+  );
   const currentPage = Math.max(1, page);
   const pagination = useMemo<PaginationState>(
     () => ({ pageIndex: currentPage - 1, pageSize: PAGE_SIZE }),
@@ -114,18 +122,28 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         maxSize: 420,
         cell: ({ getValue }) => (
           <time className="inline-block min-w-[14rem] whitespace-nowrap">
-            {dateFormatter.format(new Date(getValue<string>()))}
+            {formatAuditTimestamp(getValue<string>())}
           </time>
         ),
       },
       {
         accessorKey: "eventType",
         header: "Type",
-        size: 260,
-        minSize: 180,
-        maxSize: 420,
+        size: 300,
+        minSize: 220,
+        maxSize: 460,
         enableSorting: false,
-        cell: ({ getValue }) => <Badge label={getValue<string>()} variant="info" />,
+        cell: ({ getValue }) => {
+          const eventType = getValue<string>();
+          return (
+            <div className="grid gap-0.5">
+              <Text type="body">{auditEventCopy(eventType).label}</Text>
+              <Text color="secondary" type="supporting">
+                <code>{eventType}</code>
+              </Text>
+            </div>
+          );
+        },
       },
       {
         id: "actor",
@@ -194,6 +212,15 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
 
   return (
     <>
+      <div aria-live="polite" className="min-h-[1.25rem]" role="status">
+        <Text color="secondary" type="supporting">
+          {auditQuery.isPending
+            ? "Loading audit events…"
+            : auditQuery.error
+              ? "Audit events could not be loaded."
+              : auditResultCountText(auditQuery.data?.total ?? 0, hasFilters)}
+        </Text>
+      </div>
       <div className="admin-audit-filters" aria-label="Audit log filters">
         <DateRangeInput
           hasClear
@@ -273,7 +300,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
                   {table.getRowModel().rows.map((row) => (
                     <TableRow
                       key={row.id}
-                      aria-label={`Show ${row.original.eventType} details`}
+                      aria-label={`Show details for ${auditEventRowName(row.original)}`}
                       data-clickable="true"
                       onClick={(event) => {
                         if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
@@ -284,7 +311,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
                         <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
                           {index === 0 ? (
                             <TableRowAction
-                              label={`Show ${row.original.eventType} details`}
+                              label={`Show details for ${auditEventRowName(row.original)}`}
                               onActivate={() => setSelectedEvent(row.original)}
                             >
                               {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -347,14 +374,20 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
                 onOpenChange={(isOpen) => {
                   if (!isOpen) setSelectedEvent(null);
                 }}
-                title="Audit event details"
+                title={auditEventCopy(selectedEvent.eventType).label}
               />
             }
             content={
               <LayoutContent>
-                <pre className="overflow-auto whitespace-pre-wrap text-xs">
-                  {JSON.stringify(selectedEvent, null, 2)}
-                </pre>
+                <div className="grid gap-2">
+                  <Text>{auditEventCopy(selectedEvent.eventType).description}</Text>
+                  <Text color="secondary" type="supporting">
+                    <code>{selectedEvent.eventType}</code>
+                  </Text>
+                  <pre className="m-0 overflow-auto whitespace-pre-wrap text-xs">
+                    {JSON.stringify(selectedEvent, null, 2)}
+                  </pre>
+                </div>
               </LayoutContent>
             }
             footer={
