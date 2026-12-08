@@ -5,7 +5,6 @@ import type { AnyFieldApi } from "@tanstack/react-form";
 import type { ColumnDef, SortingState, Updater } from "@tanstack/react-table";
 import { Card } from "@astryxdesign/core/Card";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
@@ -76,12 +75,20 @@ export function ScopesTable() {
             <OverflowFade title={key}>
               <div className="flex w-max flex-nowrap items-center gap-2 whitespace-nowrap">
                 <code className="text-sm">{key}</code>
-                {row.original.isSystem ? <Badge label="System" variant="purple" /> : null}
                 <ManagementBadge management={row.original.management} />
               </div>
             </OverflowFade>
           );
         },
+      },
+      {
+        accessorKey: "isSystem",
+        header: "Type",
+        size: 140,
+        minSize: 110,
+        maxSize: 200,
+        enableSorting: false,
+        cell: ({ getValue }) => (getValue<boolean>() ? "System" : "Application"),
       },
       {
         accessorKey: "description",
@@ -118,8 +125,27 @@ export function ScopesTable() {
           </time>
         ),
       },
+      {
+        id: "actions",
+        header: "Actions",
+        size: 130,
+        minSize: 110,
+        maxSize: 200,
+        enableSorting: false,
+        cell: ({ row }) =>
+          row.original.isSystem ? null : (
+            <Button
+              label={`Delete ${row.original.key}`}
+              onClick={() => setDeletingScope(row.original)}
+              size="sm"
+              variant="secondary"
+            >
+              Delete
+            </Button>
+          ),
+      },
     ],
-    [],
+    [setDeletingScope],
   );
 
   // TanStack Table owns its internal row-model memoization.
@@ -434,7 +460,8 @@ function ScopeDialog({
   );
 }
 
-function DeleteScopeDialog({
+/** Exported for the render test: the confirm copy and the delete payload are the contract. */
+export function DeleteScopeDialog({
   scope,
   onClose,
   onDeleted,
