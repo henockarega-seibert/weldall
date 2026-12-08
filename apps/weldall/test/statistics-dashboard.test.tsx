@@ -194,6 +194,10 @@ describe("statistics dashboard", () => {
     const html = render(statistics);
 
     expect(html).toContain("Statistics access required");
+    expect(html).toContain("weldall:statistics");
+    expect(html).toContain("An administrator must grant it");
+    expect(html).not.toContain("bootstrap");
+    expect(html).toContain('href="/skills"');
     expect(html).not.toContain("Person 0");
   });
 });
