@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -13,6 +14,8 @@ import { DirectoryHeader } from "../_components/directory-header";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Apps" };
 
 /**
  * The apps the signed-in person may see: their own, and those shared with a permission they hold
