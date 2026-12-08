@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { after } from "next/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -15,8 +16,11 @@ import { canViewStatistics } from "@/server/statistics/access";
 import { DirectoryHeader } from "../_components/directory-header";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
 import { SkillDirectory } from "../_components/skill-directory";
+import { SkillDirectoryOrientation } from "../_components/skill-directory-orientation";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Skills" };
 
 export default async function SkillsPage() {
   const [logoUrls, session] = await Promise.all([
@@ -59,6 +63,7 @@ export default async function SkillsPage() {
         />
       </DirectoryHeader>
       <main className="skill-directory-main">
+        <SkillDirectoryOrientation skills={directorySkills} />
         <SkillDirectory retrievalCounts={retrievalCounts} skills={directorySkills} />
       </main>
     </div>
