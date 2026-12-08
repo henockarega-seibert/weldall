@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isAdminEmail } from "@/server/admin/service";
@@ -12,6 +13,8 @@ import { ResourceDirectoryTable } from "../_components/directory-table";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Resources" };
 
 export default async function ResourcesPage({
   searchParams,
