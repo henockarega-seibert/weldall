@@ -68,13 +68,13 @@ const heldScopes = [
 
 beforeEach(() => {
   mocks.countScopes.mockReset().mockResolvedValue(9);
-  mocks.effectiveScopesFor
-    .mockReset()
-    .mockResolvedValue(["expenses:read", "expenses:write"]);
+  mocks.effectiveScopesFor.mockReset().mockResolvedValue(["expenses:read", "expenses:write"]);
   mocks.findScopes.mockReset().mockResolvedValue(heldScopes);
-  mocks.findResources.mockReset().mockResolvedValue([
-    { key: "expenses", name: "Expenses", resourceIdentifier: "https://expenses.example/api" },
-  ]);
+  mocks.findResources
+    .mockReset()
+    .mockResolvedValue([
+      { key: "expenses", name: "Expenses", resourceIdentifier: "https://expenses.example/api" },
+    ]);
   mocks.listVisibleSkillsForScopes.mockReset().mockResolvedValue({ items: [], warnings: [] });
   mocks.getLogoUrls.mockReset().mockResolvedValue({ light: "", dark: "" });
   mocks.getSession.mockReset().mockResolvedValue({ user: { email: "user@example.com" } });
