@@ -34,13 +34,13 @@ type AdminRoute =
 
 const adminSectionTitles: Record<AdminRoute, string> = {
   connectors: "Connectors",
-  connections: "User connections",
+  connections: "Connections",
   audit: "Audit logs",
-  cli: "CLI",
+  cli: "CLI branding",
   machines: "Machine clients",
   resources: "Resources",
   scopes: "Scopes",
-  assignments: "Email assignments",
+  assignments: "Scope assignments",
   "group-assignments": "Group assignments",
   "login-providers": "Login providers",
   "group-providers": "Group providers",
@@ -57,7 +57,7 @@ const TitleContext = createContext<Dispatch<SetStateAction<string | null>>>(() =
 export function AdminPageChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(null);
-  const [title, setTitle] = useState<string | null>(null);
+  const [titleOverride, setTitleOverride] = useState<string | null>(null);
   const route = useMemo<AdminRoute | null>(() => {
     if (pathname.startsWith("/admin/connectors")) return "connectors";
     if (pathname.startsWith("/admin/connections")) return "connections";
@@ -77,12 +77,19 @@ export function AdminPageChrome({ children }: { children: ReactNode }) {
     if (pathname.startsWith("/admin/scopes")) return "scopes";
     return null;
   }, [pathname]);
+  const title = titleOverride ?? (route ? adminSectionTitles[route] : null);
+
+  // Admin titles resolve in the client, so the root layout's %s template never
+  // sees them; set the same title here. Without one, leave it to the next route.
+  useEffect(() => {
+    if (title) document.title = `${title}: Weldall`;
+  }, [title]);
 
   return (
-    <TitleContext value={setTitle}>
+    <TitleContext value={setTitleOverride}>
       <ActionsContext value={actionsTarget}>
         <div className="-mx-6 -mt-6 flex flex-col gap-6">
-          <Herocrumbs route={route} setActionsTarget={setActionsTarget} title={title} />
+          <Herocrumbs title={title} setActionsTarget={setActionsTarget} />
           <div className="flex w-full flex-col gap-6 px-6 pb-6">{children}</div>
         </div>
       </ActionsContext>
@@ -107,16 +114,12 @@ export function HerocrumbsTitle({ title }: { title: string }) {
 }
 
 function Herocrumbs({
-  route,
   setActionsTarget,
-  title: titleOverride,
+  title,
 }: {
-  route: AdminRoute | null;
   setActionsTarget: (target: HTMLDivElement | null) => void;
   title: string | null;
 }) {
-  const title = titleOverride ?? (route ? adminSectionTitles[route] : null);
-
   return (
     <section className="relative flex min-h-20 items-center px-6 py-4">
       {/* Actions wrap below the title when they do not fit beside it. */}

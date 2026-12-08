@@ -3,16 +3,63 @@
 import { useState, type ReactNode, type SVGProps } from "react";
 import { usePathname } from "next/navigation";
 import { AppShell } from "@astryxdesign/core/AppShell";
+import { Button } from "@astryxdesign/core/Button";
 import {
   SideNav,
+  SideNavCollapseButton,
   SideNavItem,
   SideNavSection,
   useSideNavCollapse,
 } from "@astryxdesign/core/SideNav";
+import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { authClient } from "@/lib/auth-client";
 import { useThemeMode } from "../providers";
 import { queueOperationSuccess, useOperationToast } from "./use-operation-toast";
 import { WeldallLogo, WeldallMark } from "./weldall-logo";
+
+type NavEntry = { label: string; href: string; icon: (props: IconProps) => ReactNode };
+
+const navGroups: { title: string; items: NavEntry[] }[] = [
+  {
+    title: "Access",
+    items: [
+      { label: "Resources", href: "/admin/resources", icon: ResourceIcon },
+      { label: "Scopes", href: "/admin/scopes", icon: ScopeIcon },
+      { label: "Scope assignments", href: "/admin/assignments", icon: AssignmentIcon },
+      { label: "Group providers", href: "/admin/group-providers", icon: GroupIcon },
+      { label: "Group assignments", href: "/admin/group-assignments", icon: AssignmentIcon },
+      { label: "Client policies", href: "/admin/client-policies", icon: PolicyIcon },
+    ],
+  },
+  {
+    title: "Identity",
+    items: [
+      { label: "Users", href: "/admin/users", icon: UserIcon },
+      { label: "Machine clients", href: "/admin/machines", icon: MachineIcon },
+      { label: "Login providers", href: "/admin/login-providers", icon: GroupIcon },
+    ],
+  },
+  {
+    title: "Content",
+    items: [
+      { label: "Skill registry", href: "/admin/skills", icon: SkillIcon },
+      { label: "Shared agents", href: "/admin/agents", icon: AgentIcon },
+      { label: "Apps", href: "/admin/apps", icon: AppIcon },
+    ],
+  },
+  {
+    title: "Integrations",
+    items: [
+      { label: "Connectors", href: "/admin/connectors", icon: ResourceIcon },
+      { label: "Connections", href: "/admin/connections", icon: UserIcon },
+      { label: "CLI branding", href: "/admin/cli", icon: CliIcon },
+    ],
+  },
+  {
+    title: "Audit",
+    items: [{ label: "Audit logs", href: "/admin/audit", icon: AuditIcon }],
+  },
+];
 
 export function AdminFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -63,145 +110,56 @@ export function AdminFrame({ children }: { children: ReactNode }) {
                 isHeaderHidden
                 className={isCollapsed ? undefined : "admin-footer-nav"}
               >
-                <CollapseNavItem />
-                <SideNavItem
-                  label={mode === "dark" ? "Light mode" : "Dark mode"}
-                  icon={ThemeIcon}
-                  onClick={toggleMode}
+                <SideNavCollapseButton aria-expanded={!isCollapsed} />
+                <ToggleButton
+                  label="Dark mode"
+                  icon={<ThemeIcon />}
+                  isPressed={mode === "dark"}
+                  onPressedChange={() => toggleMode()}
                 />
-                <SideNavItem
-                  label="Log out"
-                  icon={LogoutIcon}
-                  isDisabled={isLoggingOut}
-                  onClick={() => void logOut()}
-                />
+                {/* The wrapper keeps the existing .admin-footer-nav button rule matching. */}
+                <div>
+                  <Button
+                    label="Log out"
+                    variant="ghost"
+                    icon={<LogoutIcon />}
+                    isDisabled={isLoggingOut}
+                    onClick={() => void logOut()}
+                  />
+                </div>
               </SideNavSection>
             }
             style={{ width: "100%" }}
           >
             <SideNavSection
-              title="Administration"
+              title="Overview"
               isHeaderHidden
               className={isCollapsed ? undefined : "admin-section-nav"}
             >
               <SectionNavItem
-                label="Resources"
-                href="/admin/resources"
-                icon={ResourceIcon}
-                isSelected={selected("/admin/resources")}
-              />
-              <SectionNavItem
-                label="Scopes"
-                href="/admin/scopes"
-                icon={ScopeIcon}
-                isSelected={selected("/admin/scopes")}
-              />
-              <SectionNavItem
-                label="Email assignments"
-                href="/admin/assignments"
-                icon={AssignmentIcon}
-                isSelected={selected("/admin/assignments")}
-              />
-              <SectionNavItem
-                label="Group providers"
-                href="/admin/group-providers"
-                icon={GroupIcon}
-                isSelected={selected("/admin/group-providers")}
-              />
-              <SectionNavItem
-                label="Group assignments"
-                href="/admin/group-assignments"
-                icon={AssignmentIcon}
-                isSelected={selected("/admin/group-assignments")}
-              />
-              <SectionNavItem
-                label="Users"
-                href="/admin/users"
-                icon={UserIcon}
-                isSelected={selected("/admin/users")}
-              />
-              <SectionNavItem
-                label="Machine clients"
-                href="/admin/machines"
-                icon={MachineIcon}
-                isSelected={selected("/admin/machines")}
-              />
-              <SectionNavItem
-                label="Skill registry"
-                href="/admin/skills"
-                icon={SkillIcon}
-                isSelected={selected("/admin/skills")}
-              />
-              <SectionNavItem
-                label="Shared agents"
-                href="/admin/agents"
-                icon={AgentIcon}
-                isSelected={selected("/admin/agents")}
-              />
-              <SectionNavItem
-                label="Apps"
-                href="/admin/apps"
-                icon={AppIcon}
-                isSelected={selected("/admin/apps")}
-              />
-              <SectionNavItem
-                label="Audit logs"
-                href="/admin/audit"
-                icon={AuditIcon}
-                isSelected={selected("/admin/audit")}
-              />
-              <SectionNavItem
-                label="Client policies"
-                href="/admin/client-policies"
-                icon={PolicyIcon}
-                isSelected={selected("/admin/client-policies")}
-              />
-              <SectionNavItem
-                label="CLI"
-                href="/admin/cli"
-                icon={CliIcon}
-                isSelected={selected("/admin/cli")}
-              />
-              <SectionNavItem
-                label="Connectors"
-                href="/admin/connectors"
-                icon={ResourceIcon}
-                isSelected={selected("/admin/connectors")}
-              />
-              <SectionNavItem
-                label="User connections"
-                href="/admin/connections"
-                icon={UserIcon}
-                isSelected={selected("/admin/connections")}
-              />
-              <SectionNavItem
-                label="Login providers"
-                href="/admin/login-providers"
-                icon={GroupIcon}
-                isSelected={selected("/admin/login-providers")}
+                label="Overview"
+                href="/admin"
+                icon={OverviewIcon}
+                isSelected={pathname === "/admin"}
               />
             </SideNavSection>
+            {navGroups.map((group) => (
+              <SideNavSection
+                key={group.title}
+                title={group.title}
+                className={isCollapsed ? undefined : "admin-section-nav"}
+              >
+                {group.items.map((item) => (
+                  <SectionNavItem key={item.href} {...item} isSelected={selected(item.href)} />
+                ))}
+              </SideNavSection>
+            ))}
           </SideNav>
         </div>
       }
     >
       <div className="min-h-full p-6">{children}</div>
     </AppShell>
-  );
-}
-
-function CollapseNavItem() {
-  const { isCollapsed, toggle } = useSideNavCollapse();
-
-  return (
-    // SideNavItem drops className on buttons, so the wrapper carries the mobile-menu hook.
-    <div className="admin-collapse-nav-item">
-      <SideNavItem
-        label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-        icon={isCollapsed ? ExpandSidebarIcon : CollapseSidebarIcon}
-        onClick={toggle}
-      />
-    </div>
   );
 }
 
@@ -254,6 +212,17 @@ function IconBase(props: IconProps) {
       strokeLinejoin="round"
       {...props}
     />
+  );
+}
+
+function OverviewIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <rect x="4" y="4" width="7" height="7" rx="1" />
+      <rect x="13" y="4" width="7" height="7" rx="1" />
+      <rect x="4" y="13" width="7" height="7" rx="1" />
+      <rect x="13" y="13" width="7" height="7" rx="1" />
+    </IconBase>
   );
 }
 
@@ -365,24 +334,6 @@ function AppIcon(props: IconProps) {
     <IconBase {...props}>
       <path d="M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" />
       <path d="M4 9h16M8 6.5h.01M11 6.5h.01" />
-    </IconBase>
-  );
-}
-
-function CollapseSidebarIcon(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <path d="M4 4h16v16H4zM9 4v16" />
-      <path d="m16 9-3 3 3 3" />
-    </IconBase>
-  );
-}
-
-function ExpandSidebarIcon(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <path d="M4 4h16v16H4zM9 4v16" />
-      <path d="m13 9 3 3-3 3" />
     </IconBase>
   );
 }

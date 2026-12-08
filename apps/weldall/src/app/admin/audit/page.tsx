@@ -1,5 +1,46 @@
+import { Text } from "@astryxdesign/core/Text";
+import { AUDIT_EVENT_TYPES } from "@/lib/audit";
+import {
+  AUDIT_RECORDED_GROUPS,
+  AUDIT_RETENTION_NOTE,
+  AUDIT_UNRECORDED_GROUPS,
+} from "@/lib/audit-event-labels";
 import { AuditEventsTable } from "./audit-events-table";
 
 export default function AuditPage() {
-  return <AuditEventsTable />;
+  return (
+    <>
+      <section className="grid grid-cols-1 gap-2" aria-labelledby="audit-coverage-title">
+        <div className="grid gap-1">
+          <h2 className="m-0 text-xl font-semibold" id="audit-coverage-title">
+            What this log records
+          </h2>
+          <Text color="secondary">
+            {AUDIT_EVENT_TYPES.length} event types are recorded. Each row names the event in plain
+            language and keeps the raw code underneath it, so a row can be matched against the
+            server source.
+          </Text>
+        </div>
+        <ul className="m-0 grid gap-1 pl-5">
+          {AUDIT_RECORDED_GROUPS.map((group) => (
+            <li key={group}>
+              <Text color="secondary">{group}</Text>
+            </li>
+          ))}
+        </ul>
+        <Text color="secondary">Not recorded here:</Text>
+        <ul className="m-0 grid gap-1 pl-5">
+          {AUDIT_UNRECORDED_GROUPS.map((group) => (
+            <li key={group}>
+              <Text color="secondary">{group}</Text>
+            </li>
+          ))}
+        </ul>
+        <Text color="secondary" type="supporting">
+          {AUDIT_RETENTION_NOTE}
+        </Text>
+      </section>
+      <AuditEventsTable />
+    </>
+  );
 }

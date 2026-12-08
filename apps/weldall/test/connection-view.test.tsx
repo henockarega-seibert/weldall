@@ -1,10 +1,47 @@
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ConnectionsTable } from "../src/app/admin/connections/connections-table";
 import {
   filterConnections,
   type ConnectionRow,
 } from "../src/app/admin/connections/connection-view";
 import { ConnectionSummary } from "../src/app/admin/connections/connection-detail";
+
+const mocks = vi.hoisted(() => ({
+  connections: [] as unknown[],
+  connectors: [] as unknown[],
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("nuqs", () => ({
+  parseAsString: { withDefault: () => ({}) },
+  useQueryStates: () => [{ search: "", status: "", connector: "", access: "" }, vi.fn()],
+}));
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: ({ queryKey }: { queryKey: string[] }) => ({
+    data: queryKey[0] === "configuration" ? { connectors: mocks.connectors } : mocks.connections,
+    isPending: false,
+  }),
+}));
+vi.mock("../src/trpc/react", () => ({
+  useTRPC: () => ({
+    admin: {
+      managed: {
+        configuration: { queryOptions: () => ({ queryKey: ["configuration"] }) },
+        connections: { queryOptions: () => ({ queryKey: ["connections"] }) },
+      },
+    },
+  }),
+}));
+vi.mock("../src/app/_components/herocrumbs", () => ({
+  HerocrumbsActions: ({ children }: { children: ReactNode }) => <>{children}</>,
+}));
+
+afterEach(() => {
+  mocks.connections = [];
+  mocks.connectors = [];
+});
 
 const connection: ConnectionRow = {
   id: "connection-1",
@@ -47,6 +84,33 @@ const second: ConnectionRow = {
   owner: { name: "Bob", email: "bob@example.com" },
 };
 const clear = { search: "", status: "", connector: "", access: "" };
+
+describe("connections table", () => {
+  it("names the owner column, explains every status and states where credentials are stored", () => {
+    mocks.connections = [connection];
+    mocks.connectors = [{ config: { key: "workspace", envelopeProvider: "OPENBAO" } }];
+    const html = renderToStaticMarkup(<ConnectionsTable />);
+    const headers = [...html.matchAll(/<th\b[\s\S]*?<\/th>/g)].map((match) => match[0]);
+    expect(headers.some((header) => header.includes("Owner"))).toBe(true);
+    expect(headers.some((header) => header.includes("Credential manager"))).toBe(false);
+    expect(html).toContain("Connection status legend");
+    expect(html).toContain(
+      "The credential is stored and the provider has not asked for a reconnect.",
+    );
+    expect(html).toContain(
+      "The provider rejected the credential, so the owner has to connect again.",
+    );
+    expect(html).toContain("Access is withdrawn and provider revocation is not confirmed yet.");
+    expect(html).toContain("workspace uses an OpenBao transit key");
+    expect(html).toContain("not where its credential is stored");
+  });
+  it("states the storage without naming a connector when no connector list is loaded", () => {
+    mocks.connections = [connection];
+    const html = renderToStaticMarkup(<ConnectionsTable />);
+    expect(html).toContain("Credentials are stored encrypted at rest in Weldall.");
+    expect(html).toContain("The Owner column names the person responsible for a connection");
+  });
+});
 
 describe("connection overview filters", () => {
   it.each(["  ALICE  ", "alice@example.com", "Work calendar", "workspace"])(

@@ -267,8 +267,8 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   await page.getByRole("button", { name: "Save resource" }).click();
   await expect(page).toHaveURL("https://weldall.seibert.localdev/admin/resources");
 
-  await page.getByRole("link", { name: "Email assignments" }).click();
-  await expect(page.getByRole("heading", { name: "Email assignments" })).toBeVisible();
+  await page.getByRole("link", { name: "Scope assignments" }).click();
+  await expect(page.getByRole("heading", { name: "Scope assignments" })).toBeVisible();
   const aliceRow = page.getByRole("row").filter({ hasText: "alice@example.com" });
   await expect(aliceRow).toBeVisible();
   await aliceRow.click();
@@ -489,8 +489,8 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   await expect(page).toHaveURL("https://weldall.seibert.localdev/admin/resources");
   await expect(page.getByRole("row").filter({ hasText: "reports" })).toHaveCount(0);
 
-  await page.getByRole("link", { name: "CLI", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "CLI", exact: true })).toBeVisible({
+  await page.getByRole("link", { name: "CLI branding", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "CLI branding", exact: true })).toBeVisible({
     timeout: 90_000,
   });
   const appendix = "Gude! Use Weldall for everything related to Seibert.";

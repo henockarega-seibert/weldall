@@ -134,6 +134,7 @@ export function UsersTable() {
           width={280}
         />
       </HerocrumbsActions>
+      <UsersOnboarding />
       {usersQuery.error ? (
         <Banner
           container="card"
@@ -222,6 +223,32 @@ export function UsersTable() {
         </div>
       </div>
     </>
+  );
+}
+
+function UsersOnboarding() {
+  return (
+    <div className="flex flex-col gap-1">
+      <Text color="secondary">
+        People are not created here. An account appears after the first successful sign-in through a{" "}
+        <a className="underline" href="/admin/login-providers">
+          login provider
+        </a>
+        , and it holds no permissions until an{" "}
+        <a className="underline" href="/admin/assignments/new">
+          email assignment
+        </a>{" "}
+        grants scopes to its address.
+      </Text>
+      <Text color="secondary">
+        Administrator rights come from an email assignment that grants{" "}
+        <code>weldall:administer</code>, not from the account itself. Manage them in{" "}
+        <a className="underline" href="/admin/assignments">
+          email assignments
+        </a>
+        .
+      </Text>
+    </div>
   );
 }
 

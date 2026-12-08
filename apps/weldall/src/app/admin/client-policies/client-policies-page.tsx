@@ -27,19 +27,31 @@ export function ClientPoliciesPage() {
   return (
     <>
       <HerocrumbsActions>
-        <Selector
-          isDisabled={withoutPolicy.length === 0}
-          isLabelHidden
-          label="Add a policy for a group"
-          onChange={(id) => router.push(`/admin/client-policies/${id}`)}
-          options={withoutPolicy.map((group) => ({
-            value: group.id,
-            label: `${group.groupId} (${group.providerName})`,
-          }))}
-          placeholder="Add group policy…"
-          value=""
-          width={280}
-        />
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <Selector
+            isDisabled={withoutPolicy.length === 0}
+            isLabelHidden
+            label="Add a policy for a group"
+            onChange={(id) => router.push(`/admin/client-policies/${id}`)}
+            options={withoutPolicy.map((group) => ({
+              value: group.id,
+              label: `${group.groupId} (${group.providerName})`,
+            }))}
+            placeholder="Add group policy…"
+            value=""
+            width={280}
+          />
+          {/* The picker is disabled whenever it has nothing to offer; say why and where to fix that. */}
+          {!groupsQuery.isPending && withoutPolicy.length === 0 ? (
+            <Text color="secondary">
+              No group is waiting for a policy. Add or sync a group in{" "}
+              <a className="underline" href="/admin/group-providers">
+                Group providers
+              </a>
+              .
+            </Text>
+          ) : null}
+        </div>
       </HerocrumbsActions>
       {error ? (
         <Banner
@@ -62,7 +74,13 @@ export function ClientPoliciesPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="grid gap-2">
             <Heading level={2}>Default</Heading>
-            <PolicyFields policy={defaultQuery.data?.policy ?? null} />
+            {defaultQuery.isPending ? (
+              <Text color="secondary">Loading the default policy…</Text>
+            ) : defaultQuery.isError ? null : defaultQuery.data?.policy ? (
+              <PolicyFields policy={defaultQuery.data.policy} />
+            ) : (
+              <Text color="secondary">No default policy: clients use their built-in settings</Text>
+            )}
           </div>
           <Button href="/admin/client-policies/default" label="Edit default" variant="secondary" />
         </div>
