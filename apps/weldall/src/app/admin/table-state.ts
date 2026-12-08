@@ -26,6 +26,27 @@ export function resolveUpdater<T>(updater: Updater<T>, previous: T): T {
   return typeof updater === "function" ? (updater as (value: T) => T)(previous) : updater;
 }
 
-export function sortLabel(label: string, sorted: false | "asc" | "desc") {
-  return sorted === "asc" ? `${label} ↑` : sorted === "desc" ? `${label} ↓` : label;
+export function sortGlyph(sorted: false | "asc" | "desc") {
+  return sorted === "asc" ? "↑" : sorted === "desc" ? "↓" : null;
+}
+
+// Size the resize separator moves to for a key, or null when the key is not a resize key.
+export function resizeColumnByKey(
+  key: string,
+  currentSize: number,
+  shiftKey: boolean,
+  { minSize, maxSize }: { minSize: number; maxSize: number },
+) {
+  const step = shiftKey ? 24 : 8;
+  const nextSize =
+    key === "Home"
+      ? minSize
+      : key === "End"
+        ? maxSize
+        : key === "ArrowLeft"
+          ? currentSize - step
+          : key === "ArrowRight"
+            ? currentSize + step
+            : null;
+  return nextSize === null ? null : Math.min(maxSize, Math.max(minSize, nextSize));
 }

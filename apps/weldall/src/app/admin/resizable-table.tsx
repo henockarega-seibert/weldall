@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Table as TanStackTable } from "@tanstack/react-table";
 import { TableHeader, TableHeaderCell, TableRow } from "@astryxdesign/core/Table";
-import { sortLabel } from "./table-state";
+import { sortGlyph, resizeColumnByKey } from "./table-state";
 
 export function isInteractiveTableTarget(
   target: EventTarget | null,
@@ -43,11 +43,14 @@ export function ResizableTableHeader<T>({ table }: { table: TanStackTable<T> }) 
             const label = String(header.column.columnDef.header ?? "");
             const minSize = header.column.columnDef.minSize ?? 20;
             const maxSize = header.column.columnDef.maxSize ?? Number.MAX_SAFE_INTEGER;
+            const glyph = sortGlyph(sorted);
             return (
               <TableHeaderCell
                 key={header.id}
                 className="relative"
                 scope="col"
+                // The cell is named by its label alone; the resize separator names itself.
+                aria-label={label}
                 aria-sort={sorted ? (sorted === "asc" ? "ascending" : "descending") : undefined}
                 style={{ width: header.getSize() }}
               >
@@ -57,7 +60,8 @@ export function ResizableTableHeader<T>({ table }: { table: TanStackTable<T> }) 
                     onClick={header.column.getToggleSortingHandler()}
                     type="button"
                   >
-                    {sortLabel(label, sorted)}
+                    {label}
+                    {glyph ? <span aria-hidden="true">{` ${glyph}`}</span> : null}
                   </button>
                 ) : (
                   <span className="pr-2">{label}</span>
@@ -73,22 +77,17 @@ export function ResizableTableHeader<T>({ table }: { table: TanStackTable<T> }) 
                     data-resizing={header.column.getIsResizing() ? "true" : undefined}
                     onDoubleClick={() => header.column.resetSize()}
                     onKeyDown={(event) => {
-                      const step = event.shiftKey ? 24 : 8;
-                      const nextSize =
-                        event.key === "Home"
-                          ? minSize
-                          : event.key === "End"
-                            ? maxSize
-                            : event.key === "ArrowLeft"
-                              ? header.getSize() - step
-                              : event.key === "ArrowRight"
-                                ? header.getSize() + step
-                                : null;
+                      const nextSize = resizeColumnByKey(
+                        event.key,
+                        header.getSize(),
+                        event.shiftKey,
+                        { minSize, maxSize },
+                      );
                       if (nextSize === null) return;
                       event.preventDefault();
                       table.setColumnSizing((current) => ({
                         ...current,
-                        [header.column.id]: Math.min(maxSize, Math.max(minSize, nextSize)),
+                        [header.column.id]: nextSize,
                       }));
                     }}
                     onMouseDown={header.getResizeHandler()}

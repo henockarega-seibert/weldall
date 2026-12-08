@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isAdminEmail } from "@/server/admin/service";
@@ -16,6 +17,9 @@ import { DirectoryUserMenu } from "../_components/directory-user-menu";
 import { StatisticsAccessDenied, StatisticsDashboard } from "../_components/statistics-dashboard";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Statistics",
+};
 
 export default async function StatisticsPage({
   searchParams,
