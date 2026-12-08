@@ -97,9 +97,13 @@ describe("CLI branding", () => {
     pageMocks.isAdminEmail.mockResolvedValue(true);
 
     const html = renderToStaticMarkup(createElement(NuqsTestingAdapter, null, await SkillsPage()));
+    // /admin is the admin area's overview landing; the directory entry opens one of its sections.
+    const administrationHref = html.match(
+      /<a[^>]*href="(\/admin[^"]*)"[^>]*aria-label="Administration"/,
+    )?.[1];
 
     expect(pageMocks.isAdminEmail).toHaveBeenCalledWith("admin@example.com");
-    expect(html).toContain('href="/admin/resources"');
+    expect(administrationHref).toBe("/admin/resources");
     expect(html).toContain("Administration");
     expect(html).not.toContain("Your organization");
   });
@@ -183,6 +187,8 @@ describe("CLI branding", () => {
     expect(html).toContain('class="skill-card-resource-tag"');
     expect(html).not.toContain("⚡️");
     expect(regularTagIndex).toBeGreaterThan(resourceTagIndex);
-    expect(html).not.toContain("Review an expense");
+    // The resource filter narrows the card list; the orientation band above it still lists
+    // every skill the person can open, so only the list must lose the filtered-out skill.
+    expect(html.slice(cardTagsIndex)).not.toContain("Review an expense");
   });
 });
