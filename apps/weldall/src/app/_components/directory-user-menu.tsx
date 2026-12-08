@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, type ReactNode, type SVGProps } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { authClient } from "@/lib/auth-client";
+import { useThemeMode } from "../providers";
 import { DirectoryPrimitiveSearch } from "./directory-primitive-search";
 
 type SectionKey =
@@ -26,6 +27,8 @@ export function DirectoryUserMenu({
   showApps?: boolean;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { mode, toggleMode } = useThemeMode();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const activeSection = getActiveSection(pathname);
 
@@ -106,6 +109,16 @@ export function DirectoryUserMenu({
             type: "section",
             title: email,
             items: [
+              {
+                label: "Your scopes",
+                icon: <ScopeIcon />,
+                onClick: () => router.push("/scopes"),
+              },
+              {
+                label: mode === "dark" ? "Dark mode, on" : "Dark mode, off",
+                icon: <ThemeIcon />,
+                onClick: toggleMode,
+              },
               {
                 label: "Log out",
                 icon: <LogoutIcon />,
@@ -241,6 +254,15 @@ function AdministrationIcon(props: IconProps) {
     <IconBase {...props}>
       <path d="M4 21v-8h6v8M14 21V3h6v18" />
       <path d="M2 21h20M16.5 7h1M16.5 11h1M16.5 15h1" />
+    </IconBase>
+  );
+}
+
+function ThemeIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
     </IconBase>
   );
 }
