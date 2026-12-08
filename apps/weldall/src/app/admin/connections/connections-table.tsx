@@ -46,6 +46,37 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
 });
+/** Explains every badge the status column can show; labels come from the same function as the cells. */
+const statusLegend = [
+  [
+    connectionBadge({ enabled: true, hasCredential: true, status: "READY" }),
+    "The credential is stored and the provider has not asked for a reconnect.",
+  ],
+  [
+    connectionBadge({ enabled: true, hasCredential: false, status: "READY" }),
+    "Weldall stores no credential for this connection.",
+  ],
+  [
+    connectionBadge({ enabled: false, hasCredential: true, status: "READY" }),
+    "Turned off by an administrator or the owner.",
+  ],
+  [
+    connectionBadge({ enabled: true, hasCredential: true, status: "REFRESHING" }),
+    "Weldall is renewing the provider token.",
+  ],
+  [
+    connectionBadge({ enabled: true, hasCredential: true, status: "RECONNECT_REQUIRED" }),
+    "The provider rejected the credential, so the owner has to connect again.",
+  ],
+  [
+    connectionBadge({ enabled: true, hasCredential: true, status: "REVOCATION_PENDING" }),
+    "Access is withdrawn and provider revocation is not confirmed yet.",
+  ],
+] as const;
+const envelopeProviderNames = {
+  LOCAL_ENV: "the deployment's local environment key",
+  OPENBAO: "an OpenBao transit key",
+} as const;
 
 /** Compact connection overview; inspection and destructive actions live on the detail page. */
 export function ConnectionsTable() {
@@ -53,6 +84,7 @@ export function ConnectionsTable() {
   const [adding, setAdding] = useState(false);
   const trpc = useTRPC();
   const connectionsQuery = useQuery(trpc.admin.managed.connections.queryOptions());
+  const configurationQuery = useQuery(trpc.admin.managed.configuration.queryOptions());
   const data = connectionsQuery.data ?? emptyConnections;
   const [filters, setFilters] = useQueryStates(
     {
@@ -72,6 +104,18 @@ export function ConnectionsTable() {
         .map((value) => ({ value, label: value })),
     [data],
   );
+  const credentialStorage = useMemo(() => {
+    const providers = new Map(
+      (configurationQuery.data?.connectors ?? []).map(
+        (connector) => [connector.config.key, connector.config.envelopeProvider] as const,
+      ),
+    );
+    const named = [...new Set(data.map((row) => row.connectorKey))].flatMap((key) => {
+      const provider = providers.get(key);
+      return provider ? [`${key} uses ${envelopeProviderNames[provider]}`] : [];
+    });
+    return `Credentials are stored encrypted at rest in Weldall${named.length ? `: ${named.join(", ")}` : ""}. The Owner column names the person responsible for a connection, not where its credential is stored.`;
+  }, [configurationQuery.data, data]);
   const hasFilters = Boolean(
     filters.search || filters.status || filters.connector || filters.access,
   );
@@ -110,7 +154,7 @@ export function ConnectionsTable() {
       {
         id: "owner",
         accessorFn: (row) => row.owner.name ?? row.owner.email,
-        header: "Credential manager",
+        header: "Owner",
         size: 250,
         minSize: 170,
         maxSize: 360,
@@ -210,9 +254,25 @@ export function ConnectionsTable() {
         </div>
       </HerocrumbsActions>
       <Text color="secondary">
-        Lists the connections your users authorize. Filter by access, status and connector, and open
-        a connection for its scopes, permissions and usage.
+        Each row is one connection: a stored credential for one provider account. The Connector
+        column names the provider integration it belongs to. Open a connection for its scopes,
+        permissions and usage.
       </Text>
+      <div
+        aria-label="Connection status legend"
+        className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
+        role="group"
+      >
+        {statusLegend.map(([badge, meaning]) => (
+          <div className="flex flex-wrap items-center gap-2" key={badge.label}>
+            <Badge {...badge} />
+            <Text color="secondary" type="supporting">
+              {meaning}
+            </Text>
+          </div>
+        ))}
+      </div>
+      <Text color="secondary">{credentialStorage}</Text>
       <div
         className="flex flex-wrap items-center gap-3"
         role="group"

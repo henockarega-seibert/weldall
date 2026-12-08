@@ -30,6 +30,9 @@ import type { ConnectorConfigInput } from "@/server/connectors/contracts";
 import type { listManagedConnectorConfiguration } from "@/server/connectors/configuration";
 import type { listScopeOptions } from "@/server/admin/service";
 import { scopeCatalog } from "@/server/connectors/providers/google/setup";
+import { scopeCatalog as atlassianScopeCatalog } from "@/server/connectors/providers/atlassian/config";
+import { scopeCatalog as microsoftScopeCatalog } from "@/server/connectors/providers/microsoft/setup";
+import { ATLASSIAN_MCP_SCOPES } from "@weldall/sdk/mcp";
 import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
@@ -45,6 +48,22 @@ type ConnectorRow = Configuration["connectors"][number];
 type ScopeOption = Awaited<ReturnType<typeof listScopeOptions>>[number];
 type ConnectorAction = { connector: ConnectorRow };
 const emptyConnectors: ConnectorRow[] = [];
+
+/** Names each allowed provider permission, keeping ids the provider catalog does not describe. */
+function allowedPermissionLabels(config: ConnectorRow["config"]): string[] {
+  const labels = new Map<string, string>();
+  if (config.type === "google") {
+    for (const scope of scopeCatalog) labels.set(scope.id, scope.label);
+  } else if (config.type === "microsoft") {
+    for (const scope of microsoftScopeCatalog) labels.set(scope.id, scope.label);
+  } else if (config.type === "atlassian") {
+    for (const scope of atlassianScopeCatalog)
+      labels.set(scope.id, scope.mode === "granular" ? `${scope.id} (granular)` : scope.label);
+  } else {
+    for (const scope of ATLASSIAN_MCP_SCOPES) labels.set(scope, scope);
+  }
+  return config.provider.allowedScopes.map((id) => labels.get(id) ?? id);
+}
 
 /** Coordinates connector administration, filtering, editing, and lifecycle mutations. */
 export function ManagedConfiguration() {
@@ -113,12 +132,22 @@ export function ManagedConfiguration() {
       },
       {
         id: "permissions",
-        accessorFn: (row) => row.config.provider.allowedScopes.length,
+        accessorFn: (row) => allowedPermissionLabels(row.config),
         header: "Permissions",
-        size: 150,
-        minSize: 120,
-        maxSize: 190,
-        cell: ({ getValue }) => `${getValue<number>().toLocaleString()} allowed`,
+        size: 320,
+        minSize: 200,
+        maxSize: 460,
+        cell: ({ getValue }) => {
+          const labels = getValue<string[]>();
+          if (!labels.length) return <Text color="secondary">None allowed</Text>;
+          return (
+            <div className="flex flex-wrap gap-1">
+              {labels.map((label) => (
+                <Badge key={label} label={label} variant="neutral" />
+              ))}
+            </div>
+          );
+        },
       },
       {
         id: "access",
@@ -209,8 +238,9 @@ export function ManagedConfiguration() {
         </div>
       </HerocrumbsActions>
       <Text color="secondary">
-        Configure provider clients and the permissions users may grant. Client secrets are
-        write-only.
+        A connector is one provider integration; each connection under it is one account's stored
+        credential. Configure provider clients and the permissions users may grant. Client secrets
+        are write-only.
       </Text>
       {configurationQuery.error ? (
         <Banner
