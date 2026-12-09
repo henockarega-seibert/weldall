@@ -30,13 +30,14 @@ export default async function SkillsPage() {
   if (!session?.user.email) redirect("/login");
 
   after(() => refreshDueCatalogs());
-  const [{ items: skills }, isAdmin, canSeeStatistics, showAgents, showApps] = await Promise.all([
-    listVisibleSkills(session.user.email),
-    isAdminEmail(session.user.email),
-    canViewStatistics(session.user.email),
-    agentsOffered(),
-    appsOffered(),
-  ]);
+  const [{ items: skills, counts }, isAdmin, canSeeStatistics, showAgents, showApps] =
+    await Promise.all([
+      listVisibleSkills(session.user.email),
+      isAdminEmail(session.user.email),
+      canViewStatistics(session.user.email),
+      agentsOffered(),
+      appsOffered(),
+    ]);
   const retrievalCounts = await getSkillRetrievalCountsBySlugs(skills.map(({ slug }) => slug));
 
   const directorySkills = await Promise.all(
@@ -63,7 +64,7 @@ export default async function SkillsPage() {
         />
       </DirectoryHeader>
       <main className="skill-directory-main">
-        <SkillDirectoryOrientation skills={directorySkills} />
+        <SkillDirectoryOrientation counts={counts} skills={directorySkills} />
         <SkillDirectory retrievalCounts={retrievalCounts} skills={directorySkills} />
       </main>
     </div>
