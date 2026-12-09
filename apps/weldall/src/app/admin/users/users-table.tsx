@@ -303,8 +303,8 @@ function UsersOnboarding() {
       </Text>
       <Text color="secondary">
         Direct scopes are what this person&apos;s own email scope assignment grants. Group
-        membership assignments grant scopes as well, and the person&apos;s page lists the two
-        together.
+        membership assignments grant scopes as well. The person&apos;s page lists the two together
+        in its Access section, on the Scopes tab.
       </Text>
       <Text color="secondary">
         Weldall records the first successful sign-in and not the latest, so there is no last sign-in
