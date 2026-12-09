@@ -25,6 +25,7 @@ import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
   isInteractiveTableTarget,
   OverflowFade,
+  ResizableTable,
   ResizableTableHeader,
   TableRowAction,
 } from "../resizable-table";
@@ -117,6 +118,13 @@ export function ConnectionsTable() {
   const hasFilters = Boolean(
     filters.search || filters.status || filters.connector || filters.access,
   );
+  // The count keeps the two figures a reader needs: how many rows survived the filters and how many
+  // the page was read with, because the filters only ever see the most recent page.
+  const status = connectionsQuery.isPending
+    ? "Loading connections…"
+    : connectionsQuery.error
+      ? "Connections could not be loaded."
+      : `${connections.length} of ${data.length} connections shown. Filters apply to the 200 most recent connections.`;
   const columns = useMemo<ColumnDef<ConnectionRow>[]>(
     () => [
       {
@@ -339,10 +347,6 @@ export function ConnectionsTable() {
           />
         ) : null}
       </div>
-      <Text color="secondary">
-        {connections.length} of {data.length} connections shown. Filters apply to the 200 most
-        recent connections.
-      </Text>
       {connectionsQuery.error ? (
         <Banner
           container="card"
@@ -362,63 +366,67 @@ export function ConnectionsTable() {
         }}
       >
         <Card>
-          <div className="w-full overflow-x-auto" role="group" aria-label="User connections table">
-            <table
-              className="admin-resizable-table table-fixed border-collapse text-left"
-              style={{ minWidth: "100%", width: table.getTotalSize() }}
-            >
-              <ResizableTableHeader table={table} />
-              <TableBody>
-                {table.getRowModel().rows.map((row) => {
-                  const href = `/admin/connections/${encodeURIComponent(row.original.id)}`;
-                  const label = connectionLinkLabel(row.original);
-                  return (
-                    <TableRow
-                      key={row.id}
-                      aria-label={label}
-                      data-clickable="true"
-                      onClick={(event) => {
-                        if (!isInteractiveTableTarget(event.target, event.currentTarget))
-                          router.push(href);
-                      }}
-                    >
-                      {row.getVisibleCells().map((cell, index) => (
-                        <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                          {index === 0 ? (
-                            <TableRowAction href={href} label={label}>
-                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                            </TableRowAction>
-                          ) : (
-                            flexRender(cell.column.columnDef.cell, cell.getContext())
-                          )}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  );
-                })}
-                {!connectionsQuery.isPending &&
-                !connectionsQuery.error &&
-                table.getRowModel().rows.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={columns.length}>
-                      <Text color="secondary">
-                        {hasFilters
-                          ? "No connections match these filters."
-                          : "No user connections have been created."}
-                      </Text>
-                    </TableCell>
+          <ResizableTable
+            className="admin-resizable-table table-fixed border-collapse text-left"
+            name="User connections table"
+            status={
+              <Text color="secondary" type="supporting">
+                {status}
+              </Text>
+            }
+            style={{ minWidth: "100%", width: table.getTotalSize() }}
+          >
+            <ResizableTableHeader table={table} />
+            <TableBody>
+              {table.getRowModel().rows.map((row) => {
+                const href = `/admin/connections/${encodeURIComponent(row.original.id)}`;
+                const label = connectionLinkLabel(row.original);
+                return (
+                  <TableRow
+                    key={row.id}
+                    aria-label={label}
+                    data-clickable="true"
+                    onClick={(event) => {
+                      if (!isInteractiveTableTarget(event.target, event.currentTarget))
+                        router.push(href);
+                    }}
+                  >
+                    {row.getVisibleCells().map((cell, index) => (
+                      <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
+                        {index === 0 ? (
+                          <TableRowAction href={href} label={label}>
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableRowAction>
+                        ) : (
+                          flexRender(cell.column.columnDef.cell, cell.getContext())
+                        )}
+                      </TableCell>
+                    ))}
                   </TableRow>
-                ) : null}
-                {connectionsQuery.isPending ? (
-                  <TableRow>
-                    <TableCell colSpan={columns.length}>
-                      <Text color="secondary">Loading connections…</Text>
-                    </TableCell>
-                  </TableRow>
-                ) : null}
-              </TableBody>
-            </table>
-          </div>
+                );
+              })}
+              {!connectionsQuery.isPending &&
+              !connectionsQuery.error &&
+              table.getRowModel().rows.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={columns.length}>
+                    <Text color="secondary">
+                      {hasFilters
+                        ? "No connections match these filters."
+                        : "No user connections have been created."}
+                    </Text>
+                  </TableCell>
+                </TableRow>
+              ) : null}
+              {connectionsQuery.isPending ? (
+                <TableRow>
+                  <TableCell colSpan={columns.length}>
+                    <Text color="secondary">Loading connections…</Text>
+                  </TableCell>
+                </TableRow>
+              ) : null}
+            </TableBody>
+          </ResizableTable>
         </Card>
       </TableContext.Provider>
     </>
