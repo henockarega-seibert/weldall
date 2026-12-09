@@ -42,7 +42,7 @@ export function ConnectButton({
     <>
       <Button
         type="button"
-        label="Connect"
+        label="Connect your account"
         size="sm"
         variant="secondary"
         isLoading={isStarting}
