@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import type { Table as TanStackTable } from "@tanstack/react-table";
 import { TableHeader, TableHeaderCell, TableRow } from "@astryxdesign/core/Table";
 import { sortGlyph, resizeColumnByKey } from "./table-state";
@@ -30,6 +30,20 @@ export function TableRowAction(props: TableRowActionProps) {
     <button aria-label={props.label} className={className} onClick={props.onActivate} type="button">
       {props.children}
     </button>
+  );
+}
+
+type ResizableTableProps = Omit<ComponentPropsWithoutRef<"table">, "aria-label"> & {
+  name: string;
+};
+
+// The name goes on the table element itself, so entering the table announces
+// which table it is. A label on a wrapping element would not.
+export function ResizableTable({ children, name, ...props }: ResizableTableProps) {
+  return (
+    <table aria-label={name} {...props}>
+      {children}
+    </table>
   );
 }
 
