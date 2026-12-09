@@ -7,7 +7,6 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Card } from "@astryxdesign/core/Card";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Divider } from "@astryxdesign/core/Divider";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -38,6 +37,22 @@ const catalogStatuses = {
 const formatTime = (value: string | null, missing = "never") =>
   value ? new Date(value).toLocaleString() : missing;
 
+type ResourceFormValues = {
+  key: string;
+  name: string;
+  resourceIdentifier: string;
+  authorizationServer: string;
+  downstreamClientId: string;
+  requestPrefixes: string;
+  scopeIds: string[];
+  enabled: boolean;
+  skillDiscoveryEnabled: boolean;
+  agentDiscoveryEnabled: boolean;
+  appDiscoveryEnabled: boolean;
+};
+
+type RepointRequest = { description: string; value: ResourceFormValues };
+
 export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
   const trpc = useTRPC();
   const router = useRouter();
@@ -45,6 +60,8 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
   const formId = useId();
   const isNew = resourceId === null;
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  // A repoint asks in a dialog first; the submitted values wait here until it is confirmed.
+  const [repoint, setRepoint] = useState<RepointRequest | null>(null);
   const resourceQuery = useQuery({
     ...trpc.admin.resources.get.queryOptions({ id: resourceId ?? "new" }),
     enabled: !isNew,
@@ -122,6 +139,40 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
     }),
   );
   const mutation = isNew ? createMutation : updateMutation;
+  const save = async (value: ResourceFormValues) => {
+    const requestPrefixes = parsePrefixLines(value.requestPrefixes);
+    if (resourceQuery.data) {
+      await updateMutation.mutateAsync({
+        id: resourceQuery.data.id,
+        name: value.name.trim(),
+        authorizationServer: value.authorizationServer.trim(),
+        downstreamClientId: value.downstreamClientId.trim(),
+        requestPrefixes,
+        scopeIds: value.scopeIds,
+        enabled: value.enabled,
+        skillDiscoveryEnabled: value.skillDiscoveryEnabled,
+        agentDiscoveryEnabled: value.agentDiscoveryEnabled,
+        appDiscoveryEnabled: value.appDiscoveryEnabled,
+        expectedVersion: resourceQuery.data.version,
+      });
+    } else {
+      await createMutation.mutateAsync({
+        key: value.key.trim(),
+        name: value.name.trim(),
+        resourceIdentifier: value.resourceIdentifier.trim(),
+        authorizationServer: value.authorizationServer.trim(),
+        downstreamClientId: value.downstreamClientId.trim(),
+        requestPrefixes,
+        scopeIds: value.scopeIds,
+        enabled: value.enabled,
+        skillDiscoveryEnabled: value.skillDiscoveryEnabled,
+        agentDiscoveryEnabled: value.agentDiscoveryEnabled,
+        appDiscoveryEnabled: value.appDiscoveryEnabled,
+      });
+    }
+    await queryClient.invalidateQueries();
+    router.push("/admin/resources");
+  };
   const form = useForm({
     defaultValues: {
       key: "",
@@ -135,43 +186,15 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
       skillDiscoveryEnabled: false,
       agentDiscoveryEnabled: false,
       appDiscoveryEnabled: false,
-      repointConfirmed: false,
     },
     onSubmit: async ({ value }) => {
-      // Save is disabled until a repoint is confirmed; only a stray Enter reaches this guard.
-      if (repointWarning(resourceQuery.data, value) && !value.repointConfirmed) return;
-      const requestPrefixes = parsePrefixLines(value.requestPrefixes);
-      if (resourceQuery.data) {
-        await updateMutation.mutateAsync({
-          id: resourceQuery.data.id,
-          name: value.name.trim(),
-          authorizationServer: value.authorizationServer.trim(),
-          downstreamClientId: value.downstreamClientId.trim(),
-          requestPrefixes,
-          scopeIds: value.scopeIds,
-          enabled: value.enabled,
-          skillDiscoveryEnabled: value.skillDiscoveryEnabled,
-          agentDiscoveryEnabled: value.agentDiscoveryEnabled,
-          appDiscoveryEnabled: value.appDiscoveryEnabled,
-          expectedVersion: resourceQuery.data.version,
-        });
-      } else {
-        await createMutation.mutateAsync({
-          key: value.key.trim(),
-          name: value.name.trim(),
-          resourceIdentifier: value.resourceIdentifier.trim(),
-          authorizationServer: value.authorizationServer.trim(),
-          downstreamClientId: value.downstreamClientId.trim(),
-          requestPrefixes,
-          scopeIds: value.scopeIds,
-          enabled: value.enabled,
-          skillDiscoveryEnabled: value.skillDiscoveryEnabled,
-          agentDiscoveryEnabled: value.agentDiscoveryEnabled,
-          appDiscoveryEnabled: value.appDiscoveryEnabled,
-        });
+      // Nothing is saved until the dialog names what the repoint breaks and it is confirmed.
+      const description = repointChange(resourceQuery.data, value);
+      if (description) {
+        setRepoint({ description, value });
+        return;
       }
-      await queryClient.invalidateQueries();
-      router.push("/admin/resources");
+      await save(value);
     },
   });
 
@@ -189,7 +212,6 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
       skillDiscoveryEnabled: resourceQuery.data.skillDiscoveryEnabled,
       agentDiscoveryEnabled: resourceQuery.data.agentDiscoveryEnabled,
       appDiscoveryEnabled: resourceQuery.data.appDiscoveryEnabled,
-      repointConfirmed: false,
     });
   }, [form, resourceQuery.data]);
 
@@ -442,7 +464,7 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
               >
                 {(field) => (
                   <TextInput
-                    description="Where this resource's tokens are minted. Repointing it breaks every client that is configured against the current server."
+                    description="Where this resource's tokens are minted, and where the downstream client below is registered. That server's administrator owns the client; changing the server here breaks every client configured against the current one."
                     isRequired
                     label="Authorization server"
                     onBlur={field.handleBlur}
@@ -462,7 +484,7 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
               >
                 {(field) => (
                   <TextInput
-                    description="The client the CLI and machine clients authenticate as at the authorization server. Repointing it breaks every client that still presents the current one."
+                    description="The OAuth client that tokens for this resource are minted for. It is registered at the authorization server above, so that server's administrator owns it and its settings. A machine client ID is a different object: it is owned by this deployment, registered here under Machine clients, and names the machine that authenticates to Weldall with its own key."
                     isRequired
                     label="Downstream client ID"
                     onBlur={field.handleBlur}
@@ -474,30 +496,6 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
                   />
                 )}
               </form.Field>
-              <form.Subscribe selector={(state) => repointWarning(current, state.values)}>
-                {(warning) =>
-                  warning ? (
-                    <>
-                      <Banner
-                        container="card"
-                        description={warning}
-                        status="warning"
-                        title="Repointing breaks every existing client"
-                      />
-                      <form.Field name="repointConfirmed">
-                        {(field) => (
-                          <CheckboxInput
-                            description="Each connection and each token issued against the old values keeps failing until the client is reconfigured and reconnected."
-                            label="I understand that repointing this resource breaks its existing clients"
-                            onChange={field.handleChange}
-                            value={Boolean(field.state.value)}
-                          />
-                        )}
-                      </form.Field>
-                    </>
-                  ) : null
-                }
-              </form.Subscribe>
               <form.Field
                 name="requestPrefixes"
                 validators={{ onSubmit: ({ value }) => validatePrefixes(value) }}
@@ -593,28 +591,16 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
         <HStack gap={2} justify="end" vAlign="center">
           <form.Subscribe selector={(state) => state.canSubmit}>
             {(canSubmit) => (
-              <form.Subscribe
-                selector={(state) =>
-                  repointWarning(current, state.values) !== undefined &&
-                  !state.values.repointConfirmed
+              <Button
+                form={formId}
+                isDisabled={
+                  !canSubmit || deleteMutation.isPending || refreshSkillsMutation.isPending
                 }
-              >
-                {(needsConfirmation) => (
-                  <Button
-                    form={formId}
-                    isDisabled={
-                      !canSubmit ||
-                      needsConfirmation ||
-                      deleteMutation.isPending ||
-                      refreshSkillsMutation.isPending
-                    }
-                    isLoading={mutation.isPending}
-                    label={isNew ? "Create resource" : "Save resource"}
-                    type="submit"
-                    variant="primary"
-                  />
-                )}
-              </form.Subscribe>
+                isLoading={mutation.isPending}
+                label={isNew ? "Create resource" : "Save resource"}
+                type="submit"
+                variant="primary"
+              />
             )}
           </form.Subscribe>
           <Button href="/admin/resources" label="Cancel" variant="secondary" />
@@ -661,26 +647,67 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
         }}
         title="Delete resource?"
       />
+      <RepointDialog
+        isSaving={mutation.isPending}
+        onCancel={() => setRepoint(null)}
+        onConfirm={() => {
+          const pending = repoint;
+          setRepoint(null);
+          // The mutation's own onError reports the failure, so nothing here has to handle it.
+          if (pending) void save(pending.value).catch(() => {});
+        }}
+        request={repoint}
+      />
     </>
   );
 }
 
-// What a change to the two fields that decide where tokens are minted and exchanged breaks.
-function repointWarning(
+/** The repoint confirmation, in the dialog shape the delete path uses. */
+export function RepointDialog({
+  isSaving,
+  onCancel,
+  onConfirm,
+  request,
+}: {
+  isSaving: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+  request: RepointRequest | null;
+}) {
+  return (
+    <AlertDialog
+      actionLabel="Repoint resource"
+      description={request?.description ?? ""}
+      isActionLoading={isSaving}
+      isOpen={request !== null}
+      onAction={onConfirm}
+      onOpenChange={(open) => {
+        if (!open && !isSaving) onCancel();
+      }}
+      title="Repoint resource?"
+    />
+  );
+}
+
+/**
+ * What a change to the two fields that decide where tokens are minted and exchanged breaks, as
+ * the confirmation dialog names it. Undefined while both still match the saved resource.
+ */
+export function repointChange(
   current: { authorizationServer: string; downstreamClientId: string; name: string } | undefined,
   next: { authorizationServer: string; downstreamClientId: string },
-) {
+): string | undefined {
   if (!current) return undefined;
   const changed = [
     next.authorizationServer.trim() === current.authorizationServer
       ? undefined
-      : "authorization server",
+      : `the authorization server from ${current.authorizationServer} to ${next.authorizationServer.trim()}`,
     next.downstreamClientId.trim() === current.downstreamClientId
       ? undefined
-      : "downstream client ID",
+      : `the downstream client ID from ${current.downstreamClientId} to ${next.downstreamClientId.trim()}`,
   ].filter((field): field is string => Boolean(field));
   if (!changed.length) return undefined;
-  return `Changing the ${listing(changed)} changes where tokens are minted and exchanged. Every connection and every token already issued against ${current.name} stops working until each client is reconfigured and reconnected.`;
+  return `Changing ${listing(changed)} changes where tokens are minted and exchanged. Every connection and every token already issued against ${current.name} stops working until each client is reconfigured and reconnected.`;
 }
 
 const parsePrefixLines = (value: string) => [
