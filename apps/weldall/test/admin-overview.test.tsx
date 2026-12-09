@@ -12,6 +12,13 @@ const pageMocks = vi.hoisted(() => ({
   listAuditEvents: vi.fn(),
 }));
 
+const dbMocks = vi.hoisted(() => ({
+  loginProviderCount: vi.fn(),
+  groupProviderCount: vi.fn(),
+  groupScopeAssignmentCount: vi.fn(),
+  emailScopeAssignmentCount: vi.fn(),
+}));
+
 vi.mock("../src/server/admin/service", () => ({
   listUsers: pageMocks.listUsers,
   listResources: pageMocks.listResources,
@@ -25,8 +32,27 @@ vi.mock("../src/server/connectors/core/connections", () => ({
 vi.mock("../src/server/audit/service", () => ({
   listAuditEvents: pageMocks.listAuditEvents,
 }));
+vi.mock("@weldall/db", () => ({
+  db: {
+    loginProvider: { count: dbMocks.loginProviderCount },
+    groupProvider: { count: dbMocks.groupProviderCount },
+    groupScopeAssignment: { count: dbMocks.groupScopeAssignmentCount },
+    emailScopeAssignment: { count: dbMocks.emailScopeAssignmentCount },
+  },
+}));
+// The group assignments table is a client page with its own query client; the gate is what this
+// file checks, so the list stands in as a marker.
+vi.mock("../src/app/admin/group-assignments/group-assignments-page", () => ({
+  GroupAssignmentsPage: () => <p>Group assignments table</p>,
+}));
+vi.mock("../src/app/admin/login-providers/providers-page", () => ({
+  LoginProvidersPage: () => <p>Login providers table</p>,
+}));
 
 import AdminIndex, * as adminPage from "../src/app/admin/page";
+import { AdminOverview } from "../src/app/admin/admin-overview";
+import GroupAssignmentsRoute from "../src/app/admin/group-assignments/page";
+import LoginProvidersRoute from "../src/app/admin/login-providers/page";
 
 const eventTypes: AuditEventType[] = [
   "login.installation.completed",
@@ -58,8 +84,14 @@ function auditEvent(index: number): AuditEventDto {
   };
 }
 
-function render() {
-  return AdminIndex().then((page) => renderToStaticMarkup(page));
+/**
+ * The page loads the four volume counts and hands them to the overview, which resolves its own
+ * read-only access counts. Rendering the page element alone would leave that async child pending,
+ * so the test awaits the overview with the props the page built.
+ */
+async function render() {
+  const page = await AdminIndex();
+  return renderToStaticMarkup(await AdminOverview(page.props));
 }
 
 beforeEach(() => {
@@ -70,6 +102,10 @@ beforeEach(() => {
     .mockResolvedValue([{ id: "machine-1" }, { id: "machine-2" }]);
   pageMocks.listConnections.mockReset().mockResolvedValue([{ id: "connection-1" }]);
   pageMocks.listAuditEvents.mockReset().mockResolvedValue({ items: [auditEvent(1)], total: 1 });
+  dbMocks.loginProviderCount.mockReset().mockResolvedValue(1);
+  dbMocks.groupProviderCount.mockReset().mockResolvedValue(2);
+  dbMocks.groupScopeAssignmentCount.mockReset().mockResolvedValue(3);
+  dbMocks.emailScopeAssignmentCount.mockReset().mockResolvedValue(4);
 });
 
 describe("admin overview", () => {
@@ -135,6 +171,49 @@ describe("admin overview", () => {
     expect(await render()).toContain(">200+<");
   });
 
+  it("states the access chain, one line per access object", async () => {
+    const html = await render();
+
+    for (const [label, href, state] of [
+      ["Login providers", "/admin/login-providers", "1 configured"],
+      ["Group providers", "/admin/group-providers", "2 configured"],
+      ["Group assignments", "/admin/group-assignments", "3 configured"],
+      ["Scope assignments", "/admin/assignments", "4 configured"],
+    ] as const) {
+      expect(html).toContain(`href="${href}"`);
+      expect(html).toContain(`aria-label="${label}, ${state}"`);
+      expect(html).toContain(`>${label}<`);
+      expect(html).toContain(`>${state}<`);
+    }
+    expect(html).toContain(">Access chain<");
+  });
+
+  it("says an access object is not configured instead of counting zero", async () => {
+    dbMocks.loginProviderCount.mockResolvedValue(0);
+    dbMocks.groupScopeAssignmentCount.mockResolvedValue(0);
+
+    const html = await render();
+
+    expect(html).toContain('aria-label="Login providers, Not configured"');
+    expect(html).toContain('aria-label="Group assignments, Not configured"');
+    expect(html).not.toContain("0 configured");
+  });
+
+  it("counts scope assignments the same way the scope assignments list does", async () => {
+    await render();
+
+    expect(dbMocks.emailScopeAssignmentCount).toHaveBeenCalledWith({
+      where: { grants: { some: {} } },
+    });
+  });
+
+  it("reads each volume list and each access count once, and nothing else", async () => {
+    await render();
+
+    for (const list of Object.values(pageMocks)) expect(list).toHaveBeenCalledTimes(1);
+    for (const count of Object.values(dbMocks)) expect(count).toHaveBeenCalledTimes(1);
+  });
+
   it("lists at most five recent audit events, each linking to the audit log", async () => {
     pageMocks.listAuditEvents.mockResolvedValue({
       items: [1, 2, 3, 4, 5, 6, 7].map(auditEvent),
@@ -148,7 +227,7 @@ describe("admin overview", () => {
       pageSize: 5,
       sort: "occurredAt.desc",
     });
-    expect(html.match(/<li>/g)).toHaveLength(5);
+    expect(html.match(/<li>(?:(?!<\/li>).)*<time /g)).toHaveLength(5);
     expect(html).toContain(">skill.created<");
     expect(html).not.toContain("skill.updated");
     expect(html).not.toContain("skill.deleted");
@@ -202,12 +281,6 @@ describe("admin overview", () => {
     expect(await render()).toContain("No audit events have been recorded yet.");
   });
 
-  it("adds no query beyond the five list calls the page already loads", async () => {
-    await render();
-
-    for (const list of Object.values(pageMocks)) expect(list).toHaveBeenCalledTimes(1);
-  });
-
   it("adds no server action, route handler or other page export of its own", () => {
     const source = readFileSync(
       new URL("../src/app/admin/admin-overview.tsx", import.meta.url),
@@ -216,5 +289,38 @@ describe("admin overview", () => {
 
     expect(Object.keys(adminPage).sort()).toEqual(["default", "metadata"]);
     expect(source).not.toContain('"use server"');
+  });
+});
+
+describe("login providers access statement", () => {
+  it("states that a provider asserts identity and grants no Weldall permissions", () => {
+    const html = renderToStaticMarkup(<LoginProvidersRoute />);
+
+    expect(html).toContain("A provider asserts identity and grants no Weldall permissions.");
+    expect(html).toContain('href="/admin/assignments"');
+    expect(html).toContain('href="/admin/group-assignments"');
+    expect(html).toContain("Login providers table");
+  });
+});
+
+describe("group assignments access gate", () => {
+  it("disables Create group assignment with a stated reason and a link until a provider exists", async () => {
+    dbMocks.groupProviderCount.mockResolvedValue(0);
+
+    const html = renderToStaticMarkup(await GroupAssignmentsRoute());
+
+    expect(html).toContain("Create group assignment");
+    expect(html).toMatch(/disabled/i);
+    expect(html).toContain("a group provider has to exist first");
+    expect(html).toContain('href="/admin/group-providers"');
+    expect(html).toContain("Add a group provider");
+    expect(html).not.toContain("Group assignments table");
+  });
+
+  it("offers the group assignments list once a group provider exists", async () => {
+    const html = renderToStaticMarkup(await GroupAssignmentsRoute());
+
+    expect(html).toContain("Group assignments table");
+    expect(html).not.toContain("a group provider has to exist first");
   });
 });
