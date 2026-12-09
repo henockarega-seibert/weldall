@@ -1,14 +1,16 @@
 import type { VisibleSkill } from "@/server/skills/service";
+import { SkillDirectorySearch } from "./skill-directory";
 
-const RECENT_SKILL_LIMIT = 5;
+const RECENT_SKILL_LIMIT = 3;
 
 /**
- * Orientation band above the skill directory: what the directory holds, how much of it the
- * signed-in person can open, and the most recently updated skills they can open.
+ * Orientation band above the skill directory: the page title, what the directory holds, how much
+ * of it the signed-in person can open, the search box, and the three most recently updated
+ * skills with the lock state of the ones their scopes do not unlock.
  */
 export function SkillDirectoryOrientation({ skills }: { skills: readonly VisibleSkill[] }) {
   const available = skills.filter((skill) => skill.available);
-  const recent = [...available]
+  const recent = [...skills]
     .sort(
       (left, right) =>
         Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
@@ -19,6 +21,7 @@ export function SkillDirectoryOrientation({ skills }: { skills: readonly Visible
   return (
     <section className="skill-directory-intro" aria-label="About the skill directory">
       <div>
+        <h1>Skills</h1>
         <p>
           This directory lists the agent skills this deployment publishes, with a lock on the ones
           your scopes do not unlock yet.
@@ -26,6 +29,7 @@ export function SkillDirectoryOrientation({ skills }: { skills: readonly Visible
         <p>
           {available.length} of {skills.length} skills available to you
         </p>
+        <SkillDirectorySearch />
         {available.length === 0 ? (
           <p>
             No skill is available to you yet: an administrator grants the scopes a skill requires.
@@ -48,6 +52,9 @@ export function SkillDirectoryOrientation({ skills }: { skills: readonly Visible
                   >
                     {skill.title}
                   </a>
+                  {skill.available ? null : (
+                    <span className="skill-card-lock">{formatLockState(skill)}</span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -56,4 +63,10 @@ export function SkillDirectoryOrientation({ skills }: { skills: readonly Visible
       </div>
     </section>
   );
+}
+
+function formatLockState(skill: VisibleSkill): string {
+  const missing = skill.missingScopes.length;
+  if (missing === 0) return "Locked";
+  return `Locked · missing ${missing} ${missing === 1 ? "scope" : "scopes"}`;
 }

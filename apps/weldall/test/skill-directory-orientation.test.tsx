@@ -1,3 +1,5 @@
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { VisibleSkill } from "../src/server/skills/service";
@@ -50,9 +52,6 @@ vi.mock("../src/server/apps/service", () => ({
 vi.mock("../src/server/statistics/access", () => ({
   canViewStatistics: vi.fn().mockResolvedValue(false),
 }));
-vi.mock("../src/app/_components/skill-directory", () => ({
-  SkillDirectory: () => <div data-testid="skill-directory" />,
-}));
 vi.mock("../src/app/_components/agent-directory", () => ({
   AgentDirectory: () => <div data-testid="agent-directory" />,
 }));
@@ -69,22 +68,41 @@ import AppsPage, { metadata as appsMetadata } from "../src/app/apps/page";
 import SkillsPage, { metadata as skillsMetadata } from "../src/app/skills/page";
 import { SkillDirectoryOrientation } from "../src/app/_components/skill-directory-orientation";
 
-const skill = (slug: string, updatedAt: string, available = true): VisibleSkill => ({
+const DESCRIPTION =
+  "This directory lists the agent skills this deployment publishes, with a lock on the ones your scopes do not unlock yet.";
+
+const skill = (
+  slug: string,
+  updatedAt: string,
+  available = true,
+  missingScopes: string[] = ["reports:read"],
+): VisibleSkill => ({
   slug,
   title: `Title ${slug}`,
   preview: `${slug} preview`,
-  requiredScopes: available ? [] : ["reports:read"],
+  requiredScopes: available ? [] : missingScopes,
   visibility: "DEFAULT",
   available,
-  missingScopes: available ? [] : ["reports:read"],
+  missingScopes: available ? [] : missingScopes,
   updatedAt,
   source: { type: "admin" },
 });
 
-const renderBand = (skills: readonly VisibleSkill[]) =>
-  renderToStaticMarkup(<SkillDirectoryOrientation skills={skills} />);
+/** Both the band and the grid read the directory query from the URL. */
+const withDirectoryQuery = (element: React.ReactElement) =>
+  createElement(NuqsTestingAdapter, null, element);
 
-const renderSkillsPage = async () => renderToStaticMarkup(await SkillsPage());
+const renderBand = (skills: readonly VisibleSkill[]) =>
+  renderToStaticMarkup(withDirectoryQuery(<SkillDirectoryOrientation skills={skills} />));
+
+const renderSkillsPage = async () => renderToStaticMarkup(withDirectoryQuery(await SkillsPage()));
+
+/** Every heading level in document order. */
+const headingLevels = (html: string) =>
+  [...html.matchAll(/<h([1-6])[\s>]/gu)].map((match) => Number(match[1]));
+
+const recentLinks = (html: string) =>
+  [...html.matchAll(/href="\/skill\/([^"]+)"/gu)].map((match) => match[1]);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -94,7 +112,53 @@ beforeEach(() => {
 });
 
 describe("skill directory orientation band", () => {
-  it("renders above the directory with the count of skills available to the reader", async () => {
+  it("gives the page its only level-1 heading, with no level-2 heading before it", async () => {
+    mocks.listVisibleSkills.mockResolvedValue({
+      items: [
+        skill("alpha", "2026-01-01T00:00:00.000Z"),
+        skill("beta", "2026-01-02T00:00:00.000Z"),
+      ],
+      warnings: [],
+    });
+
+    const html = await renderSkillsPage();
+    const levels = headingLevels(html);
+    const bandStart = html.indexOf('class="skill-directory-intro"');
+    const titleIndex = html.indexOf("<h1>Skills</h1>");
+
+    expect(titleIndex).toBeGreaterThan(bandStart);
+    expect(titleIndex).toBeLessThan(html.indexOf("</section>", bandStart));
+    expect(levels.filter((level) => level === 1)).toHaveLength(1);
+    expect(levels.indexOf(1)).toBe(0);
+    expect(levels.indexOf(2)).toBeGreaterThan(levels.indexOf(1));
+  });
+
+  it("renders the search box directly under the availability sentence and above the grid", async () => {
+    mocks.listVisibleSkills.mockResolvedValue({
+      items: [
+        skill("alpha", "2026-01-01T00:00:00.000Z"),
+        skill("beta", "2026-01-02T00:00:00.000Z"),
+      ],
+      warnings: [],
+    });
+
+    const html = await renderSkillsPage();
+    const sentenceEnd =
+      html.indexOf("2 of 2 skills available to you") + "2 of 2 skills available to you".length;
+    const searchIndex = html.indexOf("<input");
+    const gridIndex = html.indexOf('class="skill-directory-list"');
+
+    expect(sentenceEnd).toBeGreaterThan(-1);
+    expect(searchIndex).toBeGreaterThan(sentenceEnd);
+    expect(html.slice(searchIndex, searchIndex + 120)).toContain('placeholder="Search skills"');
+    // Inside the band, and above the grid.
+    expect(searchIndex).toBeLessThan(html.indexOf('class="skill-directory-layout"'));
+    expect(gridIndex).toBeGreaterThan(searchIndex);
+    // Nothing but closing tags may sit between the sentence and the search box.
+    expect(html.slice(sentenceEnd, searchIndex)).not.toMatch(/<(p|h[1-6]|ul|a|section)\b/u);
+  });
+
+  it("keeps the directory description and the availability count", async () => {
     mocks.listVisibleSkills.mockResolvedValue({
       items: [
         skill("alpha", "2026-01-01T00:00:00.000Z"),
@@ -106,14 +170,39 @@ describe("skill directory orientation band", () => {
 
     const html = await renderSkillsPage();
 
-    expect(html).toContain(
-      "This directory lists the agent skills this deployment publishes, with a lock on the ones your scopes do not unlock yet.",
-    );
+    expect(html).toContain(DESCRIPTION);
     expect(html).toContain("2 of 3 skills available to you");
     expect(html.indexOf("skill-directory-intro")).toBeLessThan(
-      html.indexOf('data-testid="skill-directory"'),
+      html.indexOf('class="skill-directory-list"'),
     );
-    expect(html.indexOf("skill-directory-intro")).toBeGreaterThan(-1);
+  });
+
+  it("lists at most three recently updated skills and marks the locked ones with their lock state", () => {
+    const html = renderBand([
+      skill("a", "2026-01-01T00:00:00.000Z"),
+      skill("b", "2026-01-02T00:00:00.000Z"),
+      skill("c", "2026-01-03T00:00:00.000Z"),
+      skill("d", "2026-01-04T00:00:00.000Z", false),
+      skill("e", "2026-01-05T00:00:00.000Z", false, ["reports:read", "reports:write"]),
+      skill("f", "2026-01-06T00:00:00.000Z"),
+    ]);
+
+    expect(html).toContain("Recently updated");
+    expect(recentLinks(html)).toEqual(["f", "e", "d"]);
+    // The mark belongs to the entry it describes, not to the strip as a whole.
+    expect(html.indexOf('href="/skill/e"')).toBeLessThan(html.indexOf("Locked · missing 2 scopes"));
+    expect(html.indexOf("Locked · missing 2 scopes")).toBeLessThan(html.indexOf('href="/skill/d"'));
+    expect(html.indexOf('href="/skill/d"')).toBeLessThan(html.indexOf("Locked · missing 1 scope"));
+    expect(html).not.toContain("Locked · missing 3 scopes");
+  });
+
+  it("still marks a locked skill when the reader can open nothing", () => {
+    const html = renderBand([skill("locked", "2026-01-07T00:00:00.000Z", false)]);
+
+    expect(html).toContain("0 of 1 skills available to you");
+    expect(html).toContain("Recently updated");
+    expect(recentLinks(html)).toEqual(["locked"]);
+    expect(html).toContain("Locked · missing 1 scope");
   });
 
   it("says no skill is available and links the next action", async () => {
@@ -127,32 +216,6 @@ describe("skill directory orientation band", () => {
     expect(html).toContain("0 of 1 skills available to you");
     expect(html).toContain("No skill is available to you yet");
     expect(html).toContain('href="/scopes"');
-    expect(html).not.toContain("Recently updated");
-  });
-
-  it("lists up to five available skills, newest first, each linking to its page", () => {
-    const html = renderBand([
-      skill("a", "2026-01-01T00:00:00.000Z"),
-      skill("b", "2026-01-02T00:00:00.000Z"),
-      skill("c", "2026-01-03T00:00:00.000Z"),
-      skill("d", "2026-01-04T00:00:00.000Z"),
-      skill("e", "2026-01-05T00:00:00.000Z"),
-      skill("f", "2026-01-06T00:00:00.000Z"),
-      skill("locked", "2026-01-07T00:00:00.000Z", false),
-    ]);
-
-    expect(html).toContain("Recently updated");
-    const links = [...html.matchAll(/href="\/skill\/([^"]+)"/gu)].map((match) => match[1]);
-    expect(links).toEqual(["f", "e", "d", "c", "b"]);
-    expect(html).not.toContain('href="/skill/locked"');
-    expect(html).not.toContain('href="/skill/a"');
-  });
-
-  it("hides the recently updated list when the reader has nothing to open", () => {
-    const html = renderBand([skill("locked", "2026-01-07T00:00:00.000Z", false)]);
-
-    expect(html).not.toContain("Recently updated");
-    expect(html).not.toContain('href="/skill/');
   });
 });
 
