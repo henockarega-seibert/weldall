@@ -37,10 +37,33 @@ import { DirectoryHeader } from "../src/app/_components/directory-header";
 const viewer = "sam@example.com";
 const administrator = "admin@example.com";
 
+const google = "https://www.googleapis.com/auth/";
+const calendarScopes = [`${google}calendar.events`, `${google}calendar.readonly`];
+const mailScopes = [`${google}gmail.readonly`, "weldall:custom-scope"];
+
+/** Two connectors: one enabled with a known permission pair, one disabled with an unknown id. */
 const connectorList = [
-  { key: "google", name: "Google Workspace", enabled: true },
-  { key: "atlassian", name: "Atlassian", enabled: false },
+  {
+    key: "calendar",
+    name: "Calendar sandbox",
+    type: "google",
+    enabled: true,
+    requiredScopes: [],
+    provider: { allowedScopes: calendarScopes },
+  },
+  {
+    key: "mail",
+    name: "Mail sandbox",
+    type: "google",
+    enabled: false,
+    requiredScopes: [],
+    provider: { allowedScopes: mailScopes },
+  },
 ];
+
+/** The words the admin table prints for those permission ids; the public rows must reuse them. */
+const calendarLabels = ["Read and edit events", "View calendars"];
+const mailLabels = ["Read your mail", "weldall:custom-scope"];
 
 const commands = [
   "weldall connectors",
@@ -68,6 +91,22 @@ function copyableCommands(html: string): string[] {
       .replace(/&gt;/g, ">")
       .replace(/&amp;/g, "&"),
   );
+}
+
+/** The rendered rows, one per connector, so a row's words can be read on their own. */
+function rowsOf(html: string): string[] {
+  return html.match(/<li[^>]*>.*?<\/li>/g) ?? [];
+}
+
+/** The visible text of a row, with the tags stripped and entities decoded. */
+function textOf(row: string): string {
+  return row
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 beforeEach(() => {
@@ -110,23 +149,80 @@ describe("/connectors explanation page", () => {
     expect(copyableCommands(html)).toEqual(commands);
   });
 
+  it("asks the reader to list connectors, not to connect one", async () => {
+    const html = await render();
+
+    expect(html).toContain("List the connectors available to you");
+    expect(html).not.toContain("connectors you can connect to");
+  });
+
   it("sets the tab title", () => {
     expect(metadata.title).toBe("Connectors");
+  });
+
+  it("names each row's permissions in the words the admin table uses", async () => {
+    mocks.isAdminEmail.mockResolvedValue(true);
+    const html = await render();
+    const rows = rowsOf(html);
+
+    expect(textOf(rows[0])).toContain("Calendar sandbox");
+    for (const label of calendarLabels) expect(textOf(rows[0])).toContain(label);
+    for (const id of calendarScopes) expect(textOf(rows[0])).not.toContain(id);
+
+    expect(textOf(rows[1])).toContain("Mail sandbox");
+    for (const label of mailLabels) expect(textOf(rows[1])).toContain(label);
+  });
+
+  it("shows permissions to a reader who cannot administer", async () => {
+    const html = await render();
+    const rows = rowsOf(html);
+
+    expect(rows).toHaveLength(1);
+    expect(textOf(rows[0])).toContain("Calendar sandbox");
+    for (const label of calendarLabels) expect(textOf(rows[0])).toContain(label);
+    expect(html).not.toContain("Disabled");
+  });
+
+  it("states an empty permission set instead of an empty row", async () => {
+    mocks.isAdminEmail.mockResolvedValue(true);
+    mocks.listConnectors.mockResolvedValue({
+      connectors: [{ config: { ...connectorList[0], provider: { allowedScopes: [] } } }],
+    });
+    const html = await render();
+
+    expect(textOf(rowsOf(html)[0])).toContain("None allowed");
+  });
+
+  it("states who can use a connector and where the CLI is explained", async () => {
+    const reader = await render();
+    mocks.isAdminEmail.mockResolvedValue(true);
+    const admin = await render();
+
+    for (const html of [reader, admin]) {
+      expect(html).toContain("Everyone signed in here can use a connector");
+      expect(html).toContain(
+        "requires permissions is available only to people holding all of them",
+      );
+      expect(html).toContain("a connection you create is yours alone");
+      expect(html).toContain('href="/install.md"');
+      expect(html).toContain("CLI install guide");
+    }
   });
 
   it("shows an administrator the connector list and its enable state", async () => {
     mocks.isAdminEmail.mockResolvedValue(true);
     const html = await render();
-    const rows = html.match(/<li[^>]*>.*?<\/li>/g) ?? [];
+    const rows = rowsOf(html);
 
     expect(mocks.listConnectors).toHaveBeenCalledOnce();
     expect(html).toContain("Connector list");
     expect(html).toContain("1 of 2 connectors enabled");
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toContain("Google Workspace");
+    expect(rows[0]).toContain("Calendar sandbox");
     expect(rows[0]).toContain("Enabled");
-    expect(rows[1]).toContain("Atlassian");
+    expect(rows[1]).toContain("Mail sandbox");
     expect(rows[1]).toContain("Disabled");
+    expect(html).not.toContain("Ask an administrator");
   });
 
   it("links an administrator to the administration page", async () => {
@@ -142,23 +238,25 @@ describe("/connectors explanation page", () => {
     mocks.listConnectors.mockResolvedValue({ connectors: [] });
     const html = await render();
 
-    expect(html).toContain("No connector is configured yet");
+    expect(html).toContain("No connector is available yet");
     expect(html).toContain('href="/admin/connectors"');
   });
 
-  it("hides the administration link from everyone else", async () => {
+  it("keeps the administration link and the enable state from everyone else", async () => {
     const html = await render();
 
     expect(mocks.isAdminEmail).toHaveBeenCalledWith(viewer);
     expect(html).not.toContain("/admin/connectors");
+    expect(html).not.toContain("connectors enabled");
     expect(html).toContain("Ask an administrator");
   });
 
-  it("does not read the connector list for a reader without the capability", async () => {
+  it("reads the list for every reader, because the permissions are the point of the page", async () => {
     const html = await render();
 
-    expect(mocks.listConnectors).not.toHaveBeenCalled();
-    expect(html).not.toContain("Connector list");
+    expect(mocks.listConnectors).toHaveBeenCalledOnce();
+    expect(html).toContain("Connector list");
+    expect(html).toContain("Calendar sandbox");
   });
 
   it("reads the session server-side and names no administrator", async () => {
