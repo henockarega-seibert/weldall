@@ -34,7 +34,12 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
 });
+/** Reserved documentation domain: the login fixture seeds its accounts under it, so a row under it is test data. */
+const TEST_EMAIL_DOMAIN = "example.com";
 const emptyUsers: UserDto[] = [];
+
+const emailKey = (email: string) => email.trim().toLowerCase();
+const isTestAccount = (email: string) => emailKey(email).endsWith(`@${TEST_EMAIL_DOMAIN}`);
 
 export function UsersTable() {
   const router = useRouter();
@@ -55,6 +60,21 @@ export function UsersTable() {
       sort: sortingToUserSort(sorting),
     }),
   );
+  // One request for the whole page instead of a scope query per person. A tRPC client that does not
+  // expose the assignment router leaves the column unstated rather than failing the table.
+  const assignmentsQuery = useQuery(
+    trpc.admin.assignments?.list.queryOptions({ page: 1, pageSize: PAGE_SIZE }) ?? {
+      enabled: false,
+      queryFn: () => Promise.resolve(null),
+      queryKey: ["admin", "assignments", "unavailable"],
+    },
+  );
+  const scopesByEmail = useMemo(() => {
+    const items = assignmentsQuery.data?.items;
+    return items ? new Map(items.map((item) => [emailKey(item.email), item.scopes])) : null;
+  }, [assignmentsQuery.data]);
+  const scopesCoverEveryAssignment =
+    (assignmentsQuery.data?.items.length ?? 0) >= (assignmentsQuery.data?.total ?? 0);
   const users = usersQuery.data?.items ?? emptyUsers;
   const status = usersQuery.isPending
     ? "Loading people…"
@@ -89,17 +109,36 @@ export function UsersTable() {
         },
       },
       {
+        id: "scopes",
+        header: "Scopes",
+        size: 320,
+        minSize: 200,
+        maxSize: 520,
+        enableSorting: false,
+        cell: ({ row }) => (
+          <ScopesCell
+            coversEveryAssignment={scopesCoverEveryAssignment}
+            hasError={assignmentsQuery.isError}
+            scopes={scopesByEmail?.get(emailKey(row.original.email))}
+            scopesLoaded={scopesByEmail !== null}
+          />
+        ),
+      },
+      {
         accessorKey: "emailVerified",
         header: "Identity",
-        size: 200,
-        minSize: 140,
-        maxSize: 260,
+        size: 240,
+        minSize: 160,
+        maxSize: 300,
         enableSorting: false,
-        cell: ({ getValue }) => (
-          <Badge
-            label={getValue<boolean>() ? "Verified" : "Unverified"}
-            variant={getValue<boolean>() ? "success" : "warning"}
-          />
+        cell: ({ getValue, row }) => (
+          <div className="flex flex-wrap items-center gap-1">
+            <Badge
+              label={getValue<boolean>() ? "Verified" : "Unverified"}
+              variant={getValue<boolean>() ? "success" : "warning"}
+            />
+            {isTestAccount(row.original.email) ? <Badge label="Test" variant="neutral" /> : null}
+          </div>
         ),
       },
       {
@@ -115,7 +154,7 @@ export function UsersTable() {
         ),
       },
     ],
-    [],
+    [scopesByEmail, scopesCoverEveryAssignment],
   );
   const table = useReactTable({
     data: users,
@@ -262,6 +301,52 @@ function UsersOnboarding() {
         </a>
         .
       </Text>
+      <Text color="secondary">
+        Scopes lists what this person&apos;s own scope assignment grants. Scopes that come from
+        group membership are added on the person&apos;s page, under Effective access.
+      </Text>
+      <Text color="secondary">
+        Weldall records the first successful sign-in and not the latest, so there is no last sign-in
+        to show. A row marked Test is a fixture account: the development stack seeds it under{" "}
+        <code>example.com</code> and signs it in through the development login provider.
+      </Text>
+    </div>
+  );
+}
+
+/** The scopes a person holds, or why this row does not state them. */
+function ScopesCell({
+  scopes,
+  scopesLoaded,
+  coversEveryAssignment,
+  hasError,
+}: {
+  scopes: string[] | undefined;
+  scopesLoaded: boolean;
+  coversEveryAssignment: boolean;
+  hasError: boolean;
+}) {
+  if (hasError) return <Text color="secondary">Not available</Text>;
+  if (!scopesLoaded) return null;
+  if (!scopes) {
+    return (
+      <Text color="secondary">
+        {coversEveryAssignment ? "No direct scopes" : "See the person page"}
+      </Text>
+    );
+  }
+  return (
+    <div className="grid gap-1">
+      <Text color="secondary" type="supporting">
+        {scopes.length === 1 ? "1 scope" : `${scopes.length} scopes`}
+      </Text>
+      <span className="flex flex-wrap gap-1">
+        {scopes.map((key) => (
+          <code className="text-sm" key={key}>
+            {key}
+          </code>
+        ))}
+      </span>
     </div>
   );
 }

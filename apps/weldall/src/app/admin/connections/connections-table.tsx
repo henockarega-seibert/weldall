@@ -78,7 +78,7 @@ const statusLegend: readonly LegendEntry[] = [
 const accessLegend: readonly LegendEntry[] = [
   [
     { label: "Personal", variant: "info" },
-    "Personal: the person who connects a provider account is the only one who can use it.",
+    "Personal: only the owner can use it from Weldall. The provider account it reaches can still be a mailbox or calendar that other people read outside Weldall.",
   ],
   [
     { label: "Shared", variant: "info" },
@@ -147,6 +147,35 @@ export function ConnectionsTable() {
         size: 120,
         minSize: 100,
         maxSize: 180,
+      },
+      {
+        id: "reaches",
+        accessorFn: (row) => connectionScopeLabels(row).join(", "),
+        header: "Reaches",
+        size: 260,
+        minSize: 180,
+        maxSize: 420,
+        cell: ({ row }) => {
+          const labels = connectionScopeLabels(row.original);
+          return labels.length ? (
+            <OverflowFade title={labels.join(", ")}>{labels.join(", ")}</OverflowFade>
+          ) : (
+            <Text color="secondary">No permissions recorded</Text>
+          );
+        },
+      },
+      {
+        id: "audience",
+        accessorFn: (row) => connectionAudience(row),
+        header: "Audience",
+        size: 260,
+        minSize: 180,
+        maxSize: 380,
+        cell: ({ row }) => (
+          <OverflowFade title={connectionAudience(row.original)}>
+            {connectionAudience(row.original)}
+          </OverflowFade>
+        ),
       },
       {
         id: "owner",
@@ -252,8 +281,9 @@ export function ConnectionsTable() {
       </HerocrumbsActions>
       <Text color="secondary">
         Each row is one connection: a stored credential for one provider account. The Connector
-        column names the provider integration it belongs to. Open a connection for its scopes,
-        permissions and usage.
+        column names the provider integration it belongs to. The Reaches column names the
+        permissions the provider actually granted, and the Audience column names who can use the
+        connection from Weldall.
       </Text>
       <Legend entries={statusLegend} label="Connection status legend" />
       <Legend entries={accessLegend} label="Connection type legend" />
@@ -409,6 +439,22 @@ function Legend({ label, entries }: { label: string; entries: readonly LegendEnt
       ))}
     </div>
   );
+}
+
+/** What the stored credential can reach, in the provider's own words, never the raw scope IDs alone. */
+function connectionScopeLabels(row: ConnectionRow) {
+  const labels = row.scopeLabels ?? {};
+  return (row.grantedScopes ?? []).map((scope) => labels[scope] ?? scope);
+}
+
+/** Who the access policy lets use the connection, stated as a sentence rather than a label. */
+function connectionAudience(row: ConnectionRow) {
+  if (row.accessMode === "OWNER_ONLY")
+    return `Only ${row.owner.name ?? row.owner.email} can use it.`;
+  const useScopes = row.useScopes ?? [];
+  return useScopes.length
+    ? `Anyone holding ${useScopes.join(", ")} can use it.`
+    : "Anyone holding all of its Weldall use scopes can use it.";
 }
 
 /** Second line of the Connection cell: the provider account for personal rows, the key for shared ones. */

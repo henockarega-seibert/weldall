@@ -121,8 +121,9 @@ describe("connections table", () => {
       "Turned off: an administrator or the owner switched this connection off.",
     );
     expect(text).toContain(
-      "Personal: the person who connects a provider account is the only one who can use it.",
+      "Personal: only the owner can use it from Weldall. The provider account it reaches can still be a mailbox or calendar that other people read outside Weldall.",
     );
+    expect(text).not.toContain("the person who connects a provider account is the only one");
     expect(text).toContain("Shared: an administrator creates it with a stable identifier");
     expect(text).toContain("anyone holding all of its Weldall use scopes can use it.");
     expect(text).toContain("not where its credential is stored");
@@ -152,6 +153,59 @@ describe("connections table", () => {
     const html = renderToStaticMarkup(<ConnectionsTable />);
     expect(html).toContain('aria-label="Open Work calendar (account@example.com)"');
     expect(html).toContain('aria-label="Open Production bot (production-bot)"');
+  });
+  it("states what each row reaches and who can use it, so a shared mailbox cannot read as one person's", () => {
+    const supportInbox: ConnectionRow = {
+      ...connection,
+      id: "dev-connection-omar-support",
+      name: "support-inbox",
+      accountName: "support@example.com",
+      connectorKey: "google-mail",
+      owner: { name: "Omar Haddad", email: "omar@example.com" },
+      selectedScopes: ["identity", "mail:read", "mail:send"],
+      grantedScopes: ["identity", "mail:read", "mail:send"],
+      scopeLabels: {
+        identity: "Identify your account",
+        "mail:read": "Read team mail",
+        "mail:send": "Send mail as you",
+      },
+    };
+    const scoped: ConnectionRow = {
+      ...connection,
+      id: "connection-3",
+      accessMode: "SCOPED",
+      key: "production-bot",
+      name: "Production bot",
+      useScopes: ["jira:shared", "mail:shared"],
+    };
+    mocks.connections = [supportInbox, scoped];
+    const html = renderToStaticMarkup(<ConnectionsTable />);
+    const headers = [...html.matchAll(/<th\b[\s\S]*?<\/th>/g)].map((match) => match[0]);
+    expect(headers.some((header) => header.includes("Reaches"))).toBe(true);
+    expect(headers.some((header) => header.includes("Audience"))).toBe(true);
+    const text = readableText(html);
+    expect(text).toContain("support@example.com");
+    expect(text).toContain("Identify your account, Read team mail, Send mail as you");
+    expect(text).toContain("Only Omar Haddad can use it.");
+    expect(text).toContain("Anyone holding jira:shared, mail:shared can use it.");
+  });
+  it("keeps the scope ID when the provider supplies no label and says when no permission is held", () => {
+    const unlabeled: ConnectionRow = {
+      ...connection,
+      grantedScopes: ["custom:permission"],
+      scopeLabels: {},
+    };
+    const credentialless: ConnectionRow = {
+      ...connection,
+      id: "connection-4",
+      hasCredential: false,
+      grantedScopes: [],
+      scopeLabels: {},
+    };
+    mocks.connections = [unlabeled, credentialless];
+    const text = readableText(renderToStaticMarkup(<ConnectionsTable />));
+    expect(text).toContain("custom:permission");
+    expect(text).toContain("No permissions recorded");
   });
 });
 

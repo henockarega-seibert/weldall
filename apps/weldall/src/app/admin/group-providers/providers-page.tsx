@@ -295,6 +295,10 @@ function GroupProvidersEmptyState() {
         </a>{" "}
         for each group it should grant.
       </Text>
+      <Text color="secondary">
+        The group path is optional. An email assignment grants the same scopes to one person by
+        address, so group providers and group assignments can wait.
+      </Text>
     </div>
   );
 }

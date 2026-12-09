@@ -41,6 +41,8 @@ const accessChain: Array<{
   label: string;
   href: string;
   supplies: string;
+  /** A step nobody has to take, because an email assignment covers the same job. */
+  optional?: boolean;
 }> = [
   {
     key: "loginProviders",
@@ -53,12 +55,14 @@ const accessChain: Array<{
     label: "Group providers",
     href: "/admin/group-providers",
     supplies: "which groups exist",
+    optional: true,
   },
   {
     key: "groupAssignments",
     label: "Group assignments",
     href: "/admin/group-assignments",
     supplies: "which scopes a group holds",
+    optional: true,
   },
   {
     key: "scopeAssignments",
@@ -83,8 +87,14 @@ export async function readAccessChain(): Promise<AccessChainCounts> {
   return { loginProviders, groupProviders, groupAssignments, scopeAssignments };
 }
 
-function accessState(count: number): string {
-  return count === 0 ? "Not configured" : `${count} configured`;
+/** The state of a chain step in words, so the chain reads as posture and not as a count. */
+function accessState(optional: boolean, count: number): string {
+  if (count > 0) return "Done";
+  return optional ? "Optional" : "Needs action";
+}
+
+function accessDetail(count: number): string {
+  return count > 0 ? `${count} configured` : "none configured";
 }
 
 export async function AdminOverview({
@@ -124,13 +134,15 @@ export async function AdminOverview({
             Providers supply identities and groups. The two assignment lists grant scopes.
           </Text>
           <ul className="flex flex-col gap-2">
-            {accessChain.map(({ key, label, href, supplies }) => {
-              const state = accessState(access[key]);
+            {accessChain.map(({ key, label, href, supplies, optional }) => {
+              const count = access[key];
+              const state = accessState(Boolean(optional), count);
+              const detail = accessDetail(count);
               return (
                 <li key={key}>
                   <Link
                     href={href}
-                    label={`${label}, ${state}`}
+                    label={`${label}, ${state}, ${detail}`}
                     className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
                   >
                     <Text>{label}</Text>
@@ -138,11 +150,18 @@ export async function AdminOverview({
                       {supplies}
                     </Text>
                     <Text size="sm">{state}</Text>
+                    <Text color="secondary" size="sm">
+                      {detail}
+                    </Text>
                   </Link>
                 </li>
               );
             })}
           </ul>
+          <Text color="secondary">
+            The group path is optional. An email assignment grants the same scopes to a person by
+            address, so group providers and group assignments can wait.
+          </Text>
         </VStack>
       </Card>
       <Card padding={5}>

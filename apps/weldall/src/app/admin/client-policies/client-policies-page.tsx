@@ -64,8 +64,11 @@ export function ClientPoliciesPage() {
       <Text color="secondary">
         A client policy sets how the Weldall desktop client behaves: approval mode, sandbox, shell,
         extensions, models and home skills. The default applies to everyone; a group&apos;s policy
-        replaces the fields it sets for that group&apos;s members. A person&apos;s page shows the
-        result.{" "}
+        replaces the fields it sets for that group&apos;s members.{" "}
+        <a className="underline" href="/admin/users">
+          A person&apos;s page
+        </a>{" "}
+        shows the result.{" "}
         <a className="underline" href={CLIENT_POLICY_DOCS_URL} rel="noreferrer" target="_blank">
           How client policies work
         </a>
@@ -116,26 +119,48 @@ export function ClientPoliciesPage() {
 }
 
 /**
- * What the client does with each of the six settings when no policy sets it. Every line repeats the
- * client policy reference in the docs, so nothing here is a guess about a client's own defaults.
+ * What each of the six settings comes to when no policy sets it. Every line repeats the client policy
+ * reference in the IaC docs, which is the only place the settings and their platform rules are
+ * written down, so nothing here is a guess about a client's own defaults.
  */
-const BUILT_IN_VALUES = [
-  ["Approval mode", "The app decides."],
-  [
-    "Sandbox",
-    "The app decides; a client whose build offers a sandbox applies it on macOS and on Windows 11.",
-  ],
-  [
-    "Shell",
-    "The app decides; a client turns the shell off where its sandbox check fails, as on Windows 10, and on Linux.",
-  ],
-  [
-    "Extensions",
-    "The app decides; a policy can turn an extension that ships with the client on or off, and any other only off.",
-  ],
-  ["Models", "The app decides."],
-  ["Home skills", "The app decides; no pins are sent."],
-] as const;
+const BUILT_IN_VALUES: readonly { setting: string; value: string; clientDecides: boolean }[] = [
+  {
+    setting: "Approval mode",
+    value:
+      "Weldall sends no value, so the app keeps its own. The reference names four modes (auto, smart_approve, approve, chat) and no default.",
+    clientDecides: false,
+  },
+  {
+    setting: "Sandbox",
+    value:
+      "Weldall sends no value, so the app keeps its own. A client whose build offers a sandbox applies it on macOS and on Windows 11; where its system check fails it turns the shell off and keeps the file tools in the project folder.",
+    clientDecides: true,
+  },
+  {
+    setting: "Shell",
+    value:
+      "Weldall sends no value, so the app keeps its own. A client that applies the sandbox turns the shell off where its system check fails, as on Windows 10, and on Linux.",
+    clientDecides: true,
+  },
+  {
+    setting: "Extensions",
+    value:
+      "Weldall sends no value, so every extension stays as the client ships it. A policy can turn an extension that ships with the client on or off, and any other extension only off.",
+    clientDecides: true,
+  },
+  {
+    setting: "Models",
+    value:
+      "Weldall sends no value, so the app offers its own. A policy names one model provider and the models from it that an employee may pick.",
+    clientDecides: false,
+  },
+  {
+    setting: "Home skills",
+    value:
+      "Weldall sends no pins, and an empty list means no pins. The client skips any slug the employee does not have.",
+    clientDecides: true,
+  },
+];
 
 /** The unset default, stated with the documented values instead of a bare "not set". */
 function BuiltInValues() {
@@ -148,26 +173,40 @@ function BuiltInValues() {
         settings.
       </Text>
       <Heading level={3}>Built-in values</Heading>
-      <dl className="grid gap-2">
-        {BUILT_IN_VALUES.map(([setting, value]) => (
-          <div key={setting}>
-            <dt className="font-medium">{setting}</dt>
-            <dd>
+      <Text color="secondary">
+        Each row states what the client ends up with when no policy sets that field. The marker says
+        whether the client can change what Weldall sends: approval mode and models reach the app as
+        set, the other four are the client&apos;s to apply.
+      </Text>
+      <dl className="grid gap-3">
+        {BUILT_IN_VALUES.map(({ setting, value, clientDecides }) => (
+          <div className="grid gap-1" key={setting}>
+            <dt className="flex flex-wrap items-center gap-2 font-medium">
+              {setting}{" "}
+              <Badge
+                label={clientDecides ? "The client decides" : "Reaches the app as set"}
+                variant={clientDecides ? "neutral" : "info"}
+              />
+            </dt>
+            <dd className="m-0">
               <Text color="secondary">{value}</Text>
             </dd>
           </div>
         ))}
       </dl>
       <Text color="secondary">
-        The client has the final say on four of the six: it applies the sandbox only where its build
-        offers one, turns the shell off where the sandbox check fails, allows an extension that does
-        not ship with it only off, and skips home-skill pins the employee does not have. Approval
-        mode and models reach the app as set.
-      </Text>
-      <Text color="secondary">
         Source: the{" "}
         <a className="underline" href={CLIENT_POLICY_DOCS_URL} rel="noreferrer" target="_blank">
-          client policy reference in the CLI docs
+          client policy reference in the IaC docs
+        </a>
+        , which is where the four approval modes and the platform rules for the sandbox and the
+        shell are written down. The docs do not name the app&apos;s own approval mode or model list,
+        so this page prints neither.
+      </Text>
+      <Text color="secondary">
+        The result for one person is on their page:{" "}
+        <a className="underline" href="/admin/users">
+          People
         </a>
         .
       </Text>

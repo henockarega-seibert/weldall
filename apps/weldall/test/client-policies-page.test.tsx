@@ -111,20 +111,48 @@ describe("client policies overview", () => {
 });
 
 describe("built-in default values", () => {
-  it("names all six settings and what the client does with each when nothing is set", () => {
+  it("prints a value and a marker for each of the six settings", () => {
     const html = render();
     expect(html).toContain("Built-in values");
-    for (const setting of [
+    const rows = settingRows(html);
+    expect(rows).toHaveLength(6);
+    expect(rows.map((row) => row.split(/\s(?:Reaches|The client)/)[0])).toEqual([
       "Approval mode",
       "Sandbox",
       "Shell",
       "Extensions",
       "Models",
       "Home skills",
-    ])
-      expect(html).toContain(`<dt class="font-medium">${setting}</dt>`);
-    expect(html.match(/The app decides/g)).toHaveLength(6);
-    expect(html).toContain("no pins are sent");
+    ]);
+    expect(readableText(html).match(/Weldall sends no value/g)).toHaveLength(6);
+    const values = valueRows(html);
+    expect(values).toHaveLength(6);
+    expect(values.filter((value) => value.includes("Weldall sends no value"))).toHaveLength(5);
+    expect(values[5]).toContain("Weldall sends no pins, and an empty list means no pins");
+  });
+
+  it("states which two settings a client cannot override and which four it applies", () => {
+    const rows = settingRows(render());
+    const asSet = rows
+      .filter((row) => row.includes("Reaches the app as set"))
+      .map((row) => row.split("Reaches")[0]?.trim());
+    expect(asSet).toEqual(["Approval mode", "Models"]);
+    expect(rows.filter((row) => row.includes("The client decides"))).toHaveLength(4);
+    expect(readableText(render())).toContain(
+      "approval mode and models reach the app as set, the other four are the client's to apply",
+    );
+  });
+
+  it("states what the docs say each setting comes to", () => {
+    const text = readableText(render());
+    expect(text).toContain("The reference names four modes (auto, smart_approve, approve, chat)");
+    expect(text).toContain(
+      "applies it on macOS and on Windows 11; where its system check fails it turns the shell off",
+    );
+    expect(text).toContain("turns the shell off where its system check fails, as on Windows 10");
+    expect(text).toContain("any other extension only off");
+    expect(text).toContain("A policy names one model provider");
+    expect(text).toContain("The client skips any slug the employee does not have");
   });
 
   it("says the merged policy carries only the version", () => {
@@ -133,29 +161,34 @@ describe("built-in default values", () => {
     expect(html).toContain("version: 1");
   });
 
-  it("points the source note at the CLI docs", () => {
+  it("points the source note at the client policy reference and admits what it does not state", () => {
     const html = render();
     expect(html).toContain("Source: the");
-    expect(html).toContain("client policy reference in the CLI docs");
+    expect(html).toContain("client policy reference in the IaC docs");
     expect(html).toContain('href="https://docs.weldall.ai/infrastructure-as-code/#client-policy"');
+    expect(readableText(html)).toContain(
+      "The docs do not name the app's own approval mode or model list, so this page prints neither.",
+    );
   });
 
-  it("states which settings the client decides and which reach the app as set", () => {
+  it("links the person page that shows the result", () => {
     const html = render();
-    expect(html).toContain("The client has the final say on four of the six");
-    expect(html).toContain("Approval mode and models reach the app as set");
-    expect(html).toContain(
-      "a client whose build offers a sandbox applies it on macOS and on Windows 11",
-    );
-    expect(html).toContain("turns the shell off where its sandbox check fails");
-    expect(html).toContain("any other only off");
-    expect(html).toContain("skips home-skill pins the employee does not have");
+    expect(readableText(html)).toContain("A person's page shows the result.");
+    expect(html).toMatch(/<a[^>]*href="\/admin\/users"[^>]*>A person&#x27;s page<\/a>/);
+    expect(readableText(html)).toContain("The result for one person is on their page: People.");
   });
 
   it("prints no value that the docs do not state", () => {
-    const html = render();
-    for (const invented of ["smart_approve", "approvalMode:", "sandbox:", "developer:", "Not set"])
-      expect(html).not.toContain(invented);
+    const text = readableText(render());
+    for (const invented of [
+      "The app decides.",
+      "Not set",
+      "approvalMode:",
+      "sandbox:",
+      "smart_approve is the default",
+      "defaults to",
+    ])
+      expect(text).not.toContain(invented);
   });
 
   it("drops the block once the default sets a policy", () => {
@@ -165,3 +198,28 @@ describe("built-in default values", () => {
     expect(html).toContain("approvalMode: approve");
   });
 });
+
+/** The term of each built-in value row, with its override marker. */
+function settingRows(html: string): string[] {
+  return [...html.matchAll(/<dt\b[^>]*>([\s\S]*?)<\/dt>/g)].map((match) =>
+    readableText(match[1] ?? ""),
+  );
+}
+
+/** The value stated for each built-in value row. */
+function valueRows(html: string): string[] {
+  return [...html.matchAll(/<dd\b[^>]*>([\s\S]*?)<\/dd>/g)].map((match) =>
+    readableText(match[1] ?? ""),
+  );
+}
+
+/** Text as a reader sees it: tags removed, entities decoded, whitespace collapsed. */
+function readableText(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, "")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
