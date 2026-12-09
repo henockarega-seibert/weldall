@@ -110,7 +110,7 @@ export function UsersTable() {
       },
       {
         id: "scopes",
-        header: "Scopes",
+        header: "Direct scopes",
         size: 320,
         minSize: 200,
         maxSize: 520,
@@ -302,8 +302,9 @@ function UsersOnboarding() {
         .
       </Text>
       <Text color="secondary">
-        Scopes lists what this person&apos;s own scope assignment grants. Scopes that come from
-        group membership are added on the person&apos;s page, under Effective access.
+        Direct scopes are what this person&apos;s own email scope assignment grants. Group
+        membership assignments grant scopes as well, and the person&apos;s page lists the two
+        together.
       </Text>
       <Text color="secondary">
         Weldall records the first successful sign-in and not the latest, so there is no last sign-in
