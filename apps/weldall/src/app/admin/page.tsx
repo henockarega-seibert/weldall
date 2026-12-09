@@ -61,6 +61,16 @@ function auditEventFilterHref(event: AuditEventRecord): string {
 }
 
 /**
+ * The filter link is named by the value it filters to, so two rows in one card never read alike.
+ * It reads the same three fields auditEventFilterHref writes.
+ */
+function auditEventFilterName(event: AuditEventRecord): string {
+  if (event.subjectLabel) return `Filtered log: ${event.subjectLabel}`;
+  if (event.actorEmail) return `Filtered log: events by ${event.actorEmail}`;
+  return `Filtered log: ${auditEventCopy(event.eventType).label} events`;
+}
+
+/**
  * A login provider signs people in only while it is switched on and holds a client secret, so the
  * step counts the providers that can serve a sign-in rather than the rows that exist. A development
  * fixture is marked as test data for the same reason /admin/users marks its fixture rows.
@@ -270,50 +280,48 @@ export default async function AdminIndex() {
       <Card padding={5}>
         <VStack gap={3} hAlign="stretch">
           <Heading level={2}>Recent audit events</Heading>
-          <Text color="secondary">The newest five events, with no date limit.</Text>
+          <Text color="secondary">
+            The newest five events, with no date limit. Each link opens the log filtered to that
+            row's event type and the object or actor it names.
+          </Text>
           {showsIdJag ? <Text color="secondary">{ID_JAG_DEFINITION}</Text> : null}
           {events.length === 0 ? (
             <Text color="secondary">No audit events have been recorded yet.</Text>
           ) : (
             <ul className="flex flex-col gap-2">
-              {events.map((event) => {
-                // The filter narrows the log to the object the row names, or to the event itself
-                // when it names no object, so the visible link says which one it opens.
-                const filterObject = event.subjectLabel ?? auditEventCopy(event.eventType).label;
-                return (
-                  <li key={event.id}>
-                    <Link
-                      href="/admin/audit"
-                      label={auditEventRowName(event)}
-                      className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1"
-                    >
-                      <Text>{auditEventCopy(event.eventType).label}</Text>
+              {events.map((event) => (
+                <li key={event.id}>
+                  <Link
+                    href="/admin/audit"
+                    label={auditEventRowName(event)}
+                    className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1"
+                  >
+                    <Text>{auditEventCopy(event.eventType).label}</Text>
+                    <Text color="secondary" size="sm">
+                      <code>{event.eventType}</code>
+                    </Text>
+                    {event.subjectLabel && event.subjectLabel !== event.actorEmail ? (
+                      <Text size="sm">{event.subjectLabel}</Text>
+                    ) : null}
+                    <Text color="secondary" size="sm">
+                      {event.actorEmail ?? event.actorId}
+                    </Text>
+                    <Text color="secondary" size="sm">
+                      {event.outcome}
+                    </Text>
+                    <time dateTime={event.occurredAt}>
                       <Text color="secondary" size="sm">
-                        <code>{event.eventType}</code>
+                        {formatAuditTimestamp(event.occurredAt)}
                       </Text>
-                      {event.subjectLabel && event.subjectLabel !== event.actorEmail ? (
-                        <Text size="sm">{event.subjectLabel}</Text>
-                      ) : null}
-                      <Text color="secondary" size="sm">
-                        {event.actorEmail ?? event.actorId}
-                      </Text>
-                      <Text color="secondary" size="sm">
-                        {event.outcome}
-                      </Text>
-                      <time dateTime={event.occurredAt}>
-                        <Text color="secondary" size="sm">
-                          {formatAuditTimestamp(event.occurredAt)}
-                        </Text>
-                      </time>
-                    </Link>
-                    <Link href={auditEventFilterHref(event)} className="ml-3 underline">
-                      <Text color="secondary" size="sm">
-                        {`Filtered log: ${filterObject}`}
-                      </Text>
-                    </Link>
-                  </li>
-                );
-              })}
+                    </time>
+                  </Link>
+                  <Link href={auditEventFilterHref(event)} className="ml-3 underline">
+                    <Text color="secondary" size="sm">
+                      {auditEventFilterName(event)}
+                    </Text>
+                  </Link>
+                </li>
+              ))}
             </ul>
           )}
           <Link href="/admin/audit" className="underline">

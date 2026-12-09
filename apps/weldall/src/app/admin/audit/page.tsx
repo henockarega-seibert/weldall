@@ -10,6 +10,15 @@ import { AuditEventsTable } from "./audit-events-table";
 
 export const metadata: Metadata = { title: "Audit logs" };
 
+/**
+ * The coverage list is shared with the server and still spells this page "CLI settings", while the
+ * navigation calls it CLI. The list stays one source; this page renders the page's own name.
+ * shortcut: the shared list owns the word, fold this away when it is edited.
+ */
+function auditGroupName(group: string): string {
+  return group.replace("CLI settings", "CLI");
+}
+
 export default function AuditPage() {
   return (
     <>
@@ -27,7 +36,7 @@ export default function AuditPage() {
         <ul className="m-0 grid gap-1 pl-5">
           {AUDIT_RECORDED_GROUPS.map((group) => (
             <li key={group}>
-              <Text color="secondary">{group}</Text>
+              <Text color="secondary">{auditGroupName(group)}</Text>
             </li>
           ))}
         </ul>

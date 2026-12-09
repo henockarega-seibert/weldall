@@ -151,10 +151,20 @@ describe("audit page", () => {
     expect(html).toContain("3 audit events match these filters.");
   });
 
-  it("names each row expander with the label, actor, timestamp and outcome", () => {
+  it("names each row by its fields and each expander by the action it opens", () => {
     const html = renderToStaticMarkup(createElement(AuditPage));
+    const fields = [
+      `Occurred: ${formatAuditTimestamp(event.occurredAt)}`,
+      "Type: ID-JAG issued (id_jag.issued)",
+      "User / actor: alice@example.com",
+      "Outcome: success",
+      `Subject: ${event.subjectId}`,
+    ].join("; ");
 
-    expect(html).toContain(`aria-label="Show details for ${auditEventRowName(event)}"`);
+    expect(html).toContain(`aria-label="${fields}"`);
+    expect(html).toContain(`aria-label="Show details for ${fields}"`);
+    // One comma sentence cannot stand in for the fields.
+    expect(html).not.toContain('aria-label="Show details for ID-JAG issued (id_jag.issued),');
   });
 
   it("keeps the raw event code as secondary text on the row", () => {
@@ -167,10 +177,21 @@ describe("audit page", () => {
   it("states which event types are recorded and which are not", () => {
     const html = renderToStaticMarkup(createElement(AuditPage));
 
-    for (const group of AUDIT_RECORDED_GROUPS) expect(html).toContain(escapeHtml(group));
+    for (const group of AUDIT_RECORDED_GROUPS) {
+      // The CLI group carries the page's own name, asserted below.
+      if (group.includes("CLI settings")) continue;
+      expect(html).toContain(escapeHtml(group));
+    }
     for (const group of AUDIT_UNRECORDED_GROUPS) expect(html).toContain(escapeHtml(group));
     expect(html).toContain("Not recorded here:");
     expect(html).toContain(AUDIT_RETENTION_NOTE);
+  });
+
+  it("names the CLI category as the navigation names that page", () => {
+    const html = renderToStaticMarkup(createElement(AuditPage));
+
+    expect(html).toContain("Skills, connectors, client policy and CLI<");
+    expect(html).not.toContain("client policy and CLI settings");
   });
 
   it("names sign-in failures, user lifecycle and consent grants as unrecorded", () => {
