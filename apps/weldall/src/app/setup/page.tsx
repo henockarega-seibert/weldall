@@ -58,10 +58,10 @@ export default async function Setup({
                 />
               ) : null}
               <Text className="py-2">
-                There is no guided first-run wizard yet; this page is the whole of setup. To use
-                Weldall you need to connect a central OIDC provider, probably your company&apos;s
-                SSO provider like Entra or Google. Configure the service accordingly, and refer to
-                the{" "}
+                There is no guided first-run wizard, and this page is not the product: it configures
+                the deployment. Connect a central OIDC provider here, probably your company&apos;s
+                SSO provider like Entra or Google, and Weldall then opens the skills catalogue to
+                everyone who signs in. Refer to the{" "}
                 <Link href="https://docs.weldall.ai" target="blank" className="underline">
                   documentation
                 </Link>{" "}
