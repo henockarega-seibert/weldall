@@ -113,6 +113,11 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
     }),
   );
   const events = auditQuery.data?.items ?? emptyAuditEvents;
+  const status = auditQuery.isPending
+    ? "Loading audit events…"
+    : auditQuery.error
+      ? "Audit events could not be loaded."
+      : auditResultCountText(auditQuery.data?.total ?? 0, hasFilters);
   const columns = useMemo<ColumnDef<AuditRow>[]>(
     () => [
       {
@@ -213,15 +218,6 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
 
   return (
     <>
-      <div aria-live="polite" className="min-h-[1.25rem]" role="status">
-        <Text color="secondary" type="supporting">
-          {auditQuery.isPending
-            ? "Loading audit events…"
-            : auditQuery.error
-              ? "Audit events could not be loaded."
-              : auditResultCountText(auditQuery.data?.total ?? 0, hasFilters)}
-        </Text>
-      </div>
       <div className="admin-audit-filters" aria-label="Audit log filters">
         <DateRangeInput
           hasClear
@@ -291,61 +287,64 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           }}
         >
           <Card>
-            <div className="w-full overflow-x-auto" role="group" aria-label="Audit events table">
-              <ResizableTable
-                className="admin-resizable-table table-fixed border-collapse text-left"
-                name={userId ? "User audit events" : "Audit events"}
-                style={{ minWidth: "100%", width: table.getTotalSize() }}
-              >
-                <ResizableTableHeader table={table} />
-                <TableBody>
-                  {table.getRowModel().rows.map((row) => (
-                    <TableRow
-                      key={row.id}
-                      aria-label={`Show details for ${auditEventRowName(row.original)}`}
-                      data-clickable="true"
-                      onClick={(event) => {
-                        if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
-                        setSelectedEvent(row.original);
-                      }}
-                    >
-                      {row.getVisibleCells().map((cell, index) => (
-                        <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                          {index === 0 ? (
-                            <TableRowAction
-                              label={`Show details for ${auditEventRowName(row.original)}`}
-                              onActivate={() => setSelectedEvent(row.original)}
-                            >
-                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                            </TableRowAction>
-                          ) : (
-                            flexRender(cell.column.columnDef.cell, cell.getContext())
-                          )}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
-                  {!auditQuery.isPending && table.getRowModel().rows.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={columns.length}>
-                        <Text color="secondary">
-                          {userId
-                            ? "No audit events for this user match these filters."
-                            : "No audit events match these filters."}
-                        </Text>
+            <ResizableTable
+              className="admin-resizable-table table-fixed border-collapse text-left"
+              name={userId ? "User audit events" : "Audit events"}
+              status={
+                <Text color="secondary" type="supporting">
+                  {status}
+                </Text>
+              }
+              style={{ minWidth: "100%", width: table.getTotalSize() }}
+            >
+              <ResizableTableHeader table={table} />
+              <TableBody>
+                {table.getRowModel().rows.map((row) => (
+                  <TableRow
+                    key={row.id}
+                    aria-label={`Show details for ${auditEventRowName(row.original)}`}
+                    data-clickable="true"
+                    onClick={(event) => {
+                      if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
+                      setSelectedEvent(row.original);
+                    }}
+                  >
+                    {row.getVisibleCells().map((cell, index) => (
+                      <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
+                        {index === 0 ? (
+                          <TableRowAction
+                            label={`Show details for ${auditEventRowName(row.original)}`}
+                            onActivate={() => setSelectedEvent(row.original)}
+                          >
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableRowAction>
+                        ) : (
+                          flexRender(cell.column.columnDef.cell, cell.getContext())
+                        )}
                       </TableCell>
-                    </TableRow>
-                  ) : null}
-                  {auditQuery.isPending ? (
-                    <TableRow>
-                      <TableCell colSpan={columns.length}>
-                        <Text color="secondary">Loading audit events…</Text>
-                      </TableCell>
-                    </TableRow>
-                  ) : null}
-                </TableBody>
-              </ResizableTable>
-            </div>
+                    ))}
+                  </TableRow>
+                ))}
+                {!auditQuery.isPending && table.getRowModel().rows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={columns.length}>
+                      <Text color="secondary">
+                        {userId
+                          ? "No audit events for this user match these filters."
+                          : "No audit events match these filters."}
+                      </Text>
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+                {auditQuery.isPending ? (
+                  <TableRow>
+                    <TableCell colSpan={columns.length}>
+                      <Text color="secondary">Loading audit events…</Text>
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </TableBody>
+            </ResizableTable>
           </Card>
         </TableContext.Provider>
         <div className="admin-table-footer">
