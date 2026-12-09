@@ -13,6 +13,7 @@ import {
 } from "@/server/admin/service";
 import { auth } from "@/server/auth/auth";
 import { PublicPage } from "../_components/public-page";
+import { RequestAccess } from "../_components/request-access";
 import { SignOutButton } from "./sign-out-button";
 
 export const dynamic = "force-dynamic";
@@ -83,8 +84,8 @@ export async function hasNoAdministrators(): Promise<boolean> {
 }
 
 /**
- * The denial body every denial page shares. The request line is built from the session email and
- * the fixed scope map; it names the role, never an administrator.
+ * The denial body every denial page shares. The request line is one component, fed from the session
+ * email and the fixed scope map; it names the role, never an administrator.
  */
 export function AccessDeniedNotice({
   email,
@@ -99,15 +100,12 @@ export function AccessDeniedNotice({
   const explanation = freshInstall
     ? `Your verified email does not have the ${scopeKey} scope. This installation has no administrator yet: the first administrator is created by the setup flow.`
     : `Your verified email does not have the ${scopeKey} scope. An administrator must grant it before you can ${purpose}.`;
-  const request = `Please grant the ${scopeKey} scope to ${email} so I can open ${route}. Send this to a Weldall administrator.`;
 
   return (
     <VStack gap={4} hAlign="start">
       <Heading level={1}>{heading}</Heading>
       <Text color="secondary">{explanation}</Text>
-      {freshInstall ? null : (
-        <code className="block select-all whitespace-pre-wrap font-mono">{request}</code>
-      )}
+      {freshInstall ? null : <RequestAccess email={email} route={route} scopes={[scopeKey]} />}
       <SignOutButton />
       <Link href="/skills" className="underline">
         Back to skills
