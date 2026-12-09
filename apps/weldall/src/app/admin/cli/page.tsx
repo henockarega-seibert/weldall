@@ -46,6 +46,13 @@ export default function CliPage() {
           </div>
         </dl>
         <Text color="secondary">
+          The CLI signs in with <code className="select-all font-mono">{WELDALL_CLIENT_ID}</code> at
+          this issuer; a resource instead gets its own{" "}
+          <code className="select-all font-mono">{"weldall-cli-at-<resource>"}</code> id, registered
+          at the authorization server of that resource as its downstream client ID, so the two are
+          not interchangeable.
+        </Text>
+        <Text color="secondary">
           To install the CLI, point it at this issuer and sign in, follow the{" "}
           <Link href="/install" className="underline">
             CLI install guide
