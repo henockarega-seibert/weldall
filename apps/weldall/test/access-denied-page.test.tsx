@@ -1,5 +1,35 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  getSession: vi.fn(),
+  redirect: vi.fn(),
+  adminAssignments: vi.fn(),
+  verifiedUsers: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("@/server/auth/auth", () => ({ auth: { api: { getSession: mocks.getSession } } }));
+vi.mock("@weldall/db", () => ({
+  STATISTICS_SCOPE_KEY: "weldall:statistics",
+  db: {
+    emailScopeAssignment: { findMany: mocks.adminAssignments },
+    user: { findMany: mocks.verifiedUsers },
+  },
+}));
+vi.mock("@/server/admin/service", () => ({
+  ADMIN_SCOPE_KEY: "weldall:administer",
+  // The real helper lowercases both sides; the count only decides the fresh-install copy.
+  countVerifiedAdminEmails: (assigned: string[], verified: string[]) => {
+    const verifiedEmails = new Set(verified.map((address) => address.trim().toLowerCase()));
+    return new Set(
+      assigned
+        .map((address) => address.trim().toLowerCase())
+        .filter((address) => verifiedEmails.has(address)),
+    ).size;
+  },
+}));
 
 // The real PublicPage is an async server component that resolves the session, so the test
 // renders the shell it wraps the page in instead.
@@ -12,15 +42,39 @@ vi.mock("../src/app/_components/public-page", () => ({
   ),
 }));
 
-import AccessDeniedPage, { metadata } from "../src/app/access-denied/page";
+import { STATISTICS_SCOPE_KEY } from "@weldall/db";
+import AccessDeniedPage, { AccessDeniedNotice, metadata } from "../src/app/access-denied/page";
 
-function render() {
-  return renderToStaticMarkup(<AccessDeniedPage />);
+const viewer = "sam@example.com";
+const administrator = "admin@example.com";
+
+function signedIn() {
+  mocks.getSession.mockResolvedValue({ user: { email: viewer } });
 }
 
+function adminsExist(emails: string[] = [administrator]) {
+  mocks.adminAssignments.mockResolvedValue(emails.map((address) => ({ normalizedEmail: address })));
+  mocks.verifiedUsers.mockResolvedValue(emails.map((address) => ({ email: address })));
+}
+
+async function render() {
+  return renderToStaticMarkup(await AccessDeniedPage());
+}
+
+beforeEach(() => {
+  mocks.getSession.mockReset().mockResolvedValue(null);
+  mocks.redirect.mockReset().mockImplementation(() => {
+    throw new Error("redirect");
+  });
+  mocks.adminAssignments.mockReset().mockResolvedValue([]);
+  mocks.verifiedUsers.mockReset().mockResolvedValue([]);
+});
+
 describe("access denied page", () => {
-  it("renders inside the directory shell", () => {
-    const html = render();
+  it("renders inside the directory shell", async () => {
+    signedIn();
+    adminsExist();
+    const html = await render();
     const main = html.indexOf('class="public-page-main"');
 
     expect(html).toContain('class="public-page"');
@@ -29,26 +83,89 @@ describe("access denied page", () => {
     expect(html.indexOf("Administrator access required")).toBeGreaterThan(main);
   });
 
-  it("keeps the heading and the sign out button", () => {
-    const html = render();
+  it("keeps the heading and the sign out button", async () => {
+    signedIn();
+    adminsExist();
+    const html = await render();
 
     expect(html).toContain("Administrator access required");
     expect(html).toContain("Sign out");
   });
 
-  it("names the missing scope and says an administrator must grant it", () => {
-    const html = render();
+  it("names the missing scope and says an administrator must grant it", async () => {
+    signedIn();
+    adminsExist();
+    const html = await render();
 
     expect(html).toContain("weldall:administer");
     expect(html).toContain("An administrator must grant it");
     expect(html).not.toContain("bootstrap");
   });
 
-  it("links back to the skill directory", () => {
-    expect(render()).toContain('href="/skills"');
+  it("links back to the skill directory", async () => {
+    signedIn();
+    adminsExist();
+
+    expect(await render()).toContain('href="/skills"');
   });
 
   it("sets the tab title", () => {
     expect(metadata.title).toBe("Access denied");
+  });
+
+  it("renders one request line from the session email and the fixed scope key", async () => {
+    signedIn();
+    adminsExist();
+    const html = await render();
+
+    expect(html).toContain(
+      `Please grant the weldall:administer scope to ${viewer} so I can open /admin. ` +
+        "Send this to a Weldall administrator.",
+    );
+    expect(html.split("Please grant the").length - 1).toBe(1);
+  });
+
+  it("names the role and never the administrator who holds the scope", async () => {
+    signedIn();
+    adminsExist();
+    const html = await render();
+
+    expect(html).toContain("a Weldall administrator");
+    expect(html).not.toContain(administrator);
+  });
+
+  it("takes no page props, so no query parameter can reach the request line", () => {
+    expect(AccessDeniedPage).toHaveLength(0);
+  });
+
+  it("explains the setup flow when no administrator exists", async () => {
+    signedIn();
+    adminsExist([]);
+    const html = await render();
+
+    expect(html).toContain("no administrator yet");
+    expect(html).toContain("created by the setup flow");
+    expect(html).toContain("weldall:administer");
+    expect(html).toContain('href="/skills"');
+    expect(html).not.toContain("bootstrap");
+    expect(html).not.toContain("Please grant the");
+  });
+
+  it("redirects a signed-out visitor to the login page", async () => {
+    await expect(AccessDeniedPage()).rejects.toThrow("redirect");
+
+    expect(mocks.redirect).toHaveBeenCalledWith("/login");
+  });
+
+  it("renders the statistics denial with its own scope key and the same link", () => {
+    const html = renderToStaticMarkup(
+      <AccessDeniedNotice email={viewer} freshInstall={false} scopeKey={STATISTICS_SCOPE_KEY} />,
+    );
+
+    expect(html).toContain("Statistics access required");
+    expect(html).toContain("weldall:statistics");
+    expect(html).toContain("a Weldall administrator");
+    expect(html).toContain('href="/skills"');
+    expect(html).not.toContain("weldall:administer");
   });
 });
