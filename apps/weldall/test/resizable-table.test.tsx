@@ -86,6 +86,14 @@ function attributeReader(attributes: string) {
   return (name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(attributes)?.[1];
 }
 
+function regionAttributes(html: string) {
+  const attributes = [...html.matchAll(/<div\b([^>]*)>/g)]
+    .map((match) => match[1] ?? "")
+    .find((candidate) => candidate.includes('role="region"'));
+  if (attributes === undefined) throw new Error("no table region");
+  return attributeReader(attributes);
+}
+
 function text(html: string) {
   return html
     .replace(/<span[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/span>/g, "")
@@ -123,6 +131,25 @@ describe("resizable table name", () => {
     expect(cells.map((each) => each.attribute("aria-label"))).toEqual(["Name", "Email", "Actions"]);
   });
 
+  it("wraps the table in a named region that keyboard users can reach", () => {
+    const html = renderToStaticMarkup(<Header sorting={[]} />);
+    const region = regionAttributes(html);
+
+    expect(region("role")).toBe("region");
+    expect(region("aria-label")).toBe("People");
+    expect(region("tabindex")).toBe("0");
+    expect(region("class")).toBe("directory-table-viewport");
+    expect(html.match(/role="region"/g)).toHaveLength(1);
+  });
+
+  it("keeps the named table inside the region that scrolls it", () => {
+    const html = renderToStaticMarkup(<Header sorting={[]} />);
+    const inside = /<div\b[^>]*role="region"[^>]*>([\s\S]*)<\/div>/.exec(html)?.[1] ?? "";
+
+    expect(inside).toMatch(/^<table\b[^>]*aria-label="People"/);
+    expect(inside).toContain("</table>");
+  });
+
   it("passes the table's own attributes through unchanged", () => {
     const html = renderToStaticMarkup(
       <ResizableTable className="admin-resizable-table" name="People" style={{ width: 320 }}>
@@ -152,10 +179,21 @@ describe("audit table name and count announcement", () => {
     expect(html).toContain('aria-label="Occurred"');
   });
 
+  it("makes the audit table a named region keyboard users can scroll", () => {
+    const html = renderToStaticMarkup(<AuditEventsTable />);
+    const region = regionAttributes(html);
+
+    expect(region("role")).toBe("region");
+    expect(region("aria-label")).toBe("Audit events");
+    expect(region("tabindex")).toBe("0");
+    expect(html.match(/role="region"/g)).toHaveLength(1);
+  });
+
   it("names the user-scoped table for the section it sits in", () => {
     const html = renderToStaticMarkup(<AuditEventsTable userId="user-1" />);
 
     expect(html).toMatch(/<table[^>]*aria-label="User audit events"/);
+    expect(regionAttributes(html)("aria-label")).toBe("User audit events");
   });
 
   it("announces the result count in a polite live region", () => {

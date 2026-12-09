@@ -37,13 +37,21 @@ type ResizableTableProps = Omit<ComponentPropsWithoutRef<"table">, "aria-label">
   name: string;
 };
 
-// The name goes on the table element itself, so entering the table announces
-// which table it is. A label on a wrapping element would not.
+// Mirrors the public directory table: the scroll container is a named region and
+// a tab stop, so a keyboard user can scroll it, and the table carries the name
+// too, so table navigation announces which table it is.
 export function ResizableTable({ children, name, ...props }: ResizableTableProps) {
   return (
-    <table aria-label={name} {...props}>
-      {children}
-    </table>
+    <div
+      aria-label={name}
+      className="directory-table-viewport"
+      role="region"
+      tabIndex={0}
+    >
+      <table aria-label={name} {...props}>
+        {children}
+      </table>
+    </div>
   );
 }
 
