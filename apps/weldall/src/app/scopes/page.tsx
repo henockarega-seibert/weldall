@@ -54,7 +54,7 @@ export default async function ScopesPage({
         <section aria-label="Scopes" className="directory-table-layout">
           <ScopeDirectoryTable scopes={scopes} selectedKey={selectedKey} />
           <p className="skill-detail-muted">
-            {`You hold ${scopes.length} of ${total} scopes. Scopes you do not hold are granted by an administrator.`}
+            {`The table lists the scopes you hold. You hold ${scopes.length} of ${total} scopes in this deployment. Scopes you do not hold are granted by an administrator.`}
           </p>
         </section>
       </main>
