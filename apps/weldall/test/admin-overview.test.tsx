@@ -34,6 +34,15 @@ vi.mock("../src/server/connectors/core/connections", () => ({
 vi.mock("../src/server/audit/service", () => ({
   listAuditEvents: pageMocks.listAuditEvents,
 }));
+// The login providers page reads a session and its provider list at render time; the env-bound
+// auth module throws on import without the deployment secrets, so both stand in here.
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("@/server/auth/auth", () => ({
+  auth: { api: { getSession: async () => ({ user: { id: "admin-1" } }) } },
+}));
+vi.mock("@/server/admin/login-providers", () => ({
+  listLoginProviders: async () => [],
+}));
 vi.mock("@weldall/db", () => ({
   db: {
     loginProvider: { count: dbMocks.loginProviderCount },
@@ -366,8 +375,8 @@ describe("admin overview", () => {
 });
 
 describe("login providers access statement", () => {
-  it("states that a provider asserts identity and grants no Weldall permissions", () => {
-    const html = renderToStaticMarkup(<LoginProvidersRoute />);
+  it("states that a provider asserts identity and grants no Weldall permissions", async () => {
+    const html = renderToStaticMarkup(await LoginProvidersRoute());
 
     expect(html).toContain("A provider asserts identity and grants no Weldall permissions.");
     expect(html).toContain('href="/admin/assignments"');
