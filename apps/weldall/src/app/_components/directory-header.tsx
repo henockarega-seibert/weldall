@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import type { CliLogoUrls } from "@/server/branding";
 import { ThemeLogo } from "./theme-logo";
 import { WeldallLogo, WeldallMark } from "./weldall-logo";
@@ -16,6 +17,48 @@ export function prepareMainContent(header: Element | null) {
   if (!main || main.tagName !== "MAIN") return;
   main.id = MAIN_CONTENT_ID;
   main.tabIndex = -1;
+}
+
+/**
+ * Connectors is the one browse destination with no capability gate, so the header carries it and
+ * every page that renders the header reaches it. The gated entries stay in the account menu.
+ */
+function ConnectorsNavLink() {
+  const pathname = usePathname();
+  const isActive = pathname === "/connectors" || pathname.startsWith("/connectors/");
+
+  return (
+    <div className="directory-nav">
+      <a
+        className="directory-nav-item"
+        href="/connectors"
+        aria-current={isActive ? "page" : undefined}
+        aria-label="Connectors"
+        title="Connectors"
+      >
+        <ConnectorsIcon />
+        <span>Connectors</span>
+      </a>
+    </div>
+  );
+}
+
+function ConnectorsIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M9 3v4M15 3v4" />
+      <path d="M6 7h12v4a6 6 0 0 1-12 0z" />
+      <path d="M12 17v4" />
+    </svg>
+  );
 }
 
 export function DirectoryHeader({
@@ -62,7 +105,10 @@ export function DirectoryHeader({
             </>
           )}
         </a>
-        <div className="directory-header-actions">{children}</div>
+        <div className="directory-header-actions">
+          <ConnectorsNavLink />
+          {children}
+        </div>
       </header>
     </>
   );
