@@ -12,7 +12,8 @@ export default function AssignmentsPage() {
       description={
         <>
           An assignment grants scopes to one email address, so a person holds exactly the access
-          those scopes give.{" "}
+          those scopes give. An assignment can be created before the person's first sign-in, so the
+          scopes are already in place when they arrive.{" "}
           <Link href="/admin/scopes" className="underline">
             Admin scopes
           </Link>{" "}
