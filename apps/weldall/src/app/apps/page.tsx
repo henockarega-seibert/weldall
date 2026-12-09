@@ -82,7 +82,7 @@ export default async function AppsPage() {
           </>
         ) : (
           // Nothing published yet: say so and name the switch where it actually lives, on the
-          // resource's own page in Administration. The resources list has no such control.
+          // resource's own page in Resources. The resources list has no such control.
           <section aria-label="Apps" className="skill-directory-layout">
             <div className="skill-directory-results">
               <div className="skill-directory-results-heading">
@@ -96,10 +96,10 @@ export default async function AppsPage() {
                   on a resource’s page in{" "}
                   {isAdmin ? (
                     <a className="underline" href={RESOURCES_ROUTE}>
-                      Administration
+                      Resources
                     </a>
                   ) : (
-                    "Administration"
+                    "Resources"
                   )}
                   . Apps that resource publishes, and that you own or hold a permission for, then
                   appear here.
@@ -108,7 +108,7 @@ export default async function AppsPage() {
                 {isAdmin ? null : (
                   <div className="text-left">
                     <RequestAccess
-                      ask="enable “Discover apps from this resource” on a resource’s page in Administration so I can see the apps my team publishes"
+                      ask="enable “Discover apps from this resource” on a resource’s page in Resources so I can see the apps my team publishes"
                       email={session.user.email}
                       route="/apps"
                     />
