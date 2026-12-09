@@ -23,7 +23,9 @@ import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
   isInteractiveTableTarget,
   OverflowFade,
+  ResizableTable,
   ResizableTableHeader,
+  tableResultCountText,
   TableRowAction,
 } from "../resizable-table";
 import { createSortingParser, resolveUpdater } from "../table-state";
@@ -60,6 +62,14 @@ export function ResourcesTable() {
     }),
   );
   const resources = resourcesQuery.data?.items ?? emptyResources;
+  const status = resourcesQuery.isPending
+    ? "Loading resources…"
+    : resourcesQuery.error
+      ? "Resources could not be loaded."
+      : tableResultCountText(resourcesQuery.data?.total ?? 0, Boolean(q), {
+          one: "resource",
+          many: "resources",
+        });
   const columns = useMemo<ColumnDef<ResourceDto>[]>(
     () => [
       {
@@ -247,60 +257,62 @@ export function ResourcesTable() {
           }}
         >
           <Card>
-            <div className="w-full overflow-x-auto" role="group" aria-label="Resources table">
-              <table
-                className="admin-resizable-table table-fixed border-collapse text-left"
-                style={{ minWidth: "100%", width: table.getTotalSize() }}
-              >
-                <ResizableTableHeader table={table} />
-                <TableBody>
-                  {table.getRowModel().rows.map((row) => {
-                    const href = `/admin/resources/${row.original.id}`;
-                    return (
-                      <TableRow
-                        key={row.id}
-                        aria-label={`Open ${row.original.name}`}
-                        data-clickable="true"
-                        onClick={(event) => {
-                          if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
-                          router.push(href);
-                        }}
-                      >
-                        {row.getVisibleCells().map((cell, index) => (
-                          <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                            {index === 0 ? (
-                              <TableRowAction href={href} label={`Open ${row.original.name}`}>
-                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                              </TableRowAction>
-                            ) : (
-                              flexRender(cell.column.columnDef.cell, cell.getContext())
-                            )}
-                          </TableCell>
-                        ))}
-                      </TableRow>
-                    );
-                  })}
-                  {!resourcesQuery.isPending && table.getRowModel().rows.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={columns.length}>
-                        <Text color="secondary">
-                          {q
-                            ? "No resources match this search."
-                            : "No resources have been created."}
-                        </Text>
-                      </TableCell>
+            <ResizableTable
+              className="admin-resizable-table table-fixed border-collapse text-left"
+              name="Resources table"
+              status={
+                <Text color="secondary" type="supporting">
+                  {status}
+                </Text>
+              }
+              style={{ minWidth: "100%", width: table.getTotalSize() }}
+            >
+              <ResizableTableHeader table={table} />
+              <TableBody>
+                {table.getRowModel().rows.map((row) => {
+                  const href = `/admin/resources/${row.original.id}`;
+                  return (
+                    <TableRow
+                      key={row.id}
+                      aria-label={`Open ${row.original.name}`}
+                      data-clickable="true"
+                      onClick={(event) => {
+                        if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
+                        router.push(href);
+                      }}
+                    >
+                      {row.getVisibleCells().map((cell, index) => (
+                        <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
+                          {index === 0 ? (
+                            <TableRowAction href={href} label={`Open ${row.original.name}`}>
+                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            </TableRowAction>
+                          ) : (
+                            flexRender(cell.column.columnDef.cell, cell.getContext())
+                          )}
+                        </TableCell>
+                      ))}
                     </TableRow>
-                  ) : null}
-                  {resourcesQuery.isPending ? (
-                    <TableRow>
-                      <TableCell colSpan={columns.length}>
-                        <Text color="secondary">Loading resources…</Text>
-                      </TableCell>
-                    </TableRow>
-                  ) : null}
-                </TableBody>
-              </table>
-            </div>
+                  );
+                })}
+                {!resourcesQuery.isPending && table.getRowModel().rows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={columns.length}>
+                      <Text color="secondary">
+                        {q ? "No resources match this search." : "No resources have been created."}
+                      </Text>
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+                {resourcesQuery.isPending ? (
+                  <TableRow>
+                    <TableCell colSpan={columns.length}>
+                      <Text color="secondary">Loading resources…</Text>
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </TableBody>
+            </ResizableTable>
           </Card>
         </TableContext.Provider>
         <div className="admin-table-footer">
