@@ -1,4 +1,6 @@
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -63,27 +65,13 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
 }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect, usePathname: () => "/scopes" }));
-// The real table is a client component needing the Next router; here it keeps only the landmarks
-// it really renders (a region named by its own heading, holding the named table) so the page's
-// landmark assertions below judge the page and not a stub.
-vi.mock("../src/app/_components/directory-table", () => ({
-  ScopeDirectoryTable: ({ scopes }: { scopes: { key: string; description: string }[] }) => (
-    <section aria-labelledby="directory-table-title">
-      <h1 id="directory-table-title">Scopes</h1>
-      <div role="region" aria-label="Scopes table">
-        <ul>
-          {scopes.map((scope) => (
-            <li key={scope.key}>{`${scope.key} ${scope.description}`}</li>
-          ))}
-        </ul>
-      </div>
-    </section>
-  ),
-}));
-vi.mock("../src/app/_components/directory-user-menu", () => ({ DirectoryUserMenu: () => null }));
-vi.mock("../src/app/_components/directory-header", () => ({
+// The banner needs the Next router and the account menu; the list header under test does not, so
+// the real module is loaded and only the banner is replaced.
+vi.mock("../src/app/_components/directory-header", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/app/_components/directory-header")>()),
   DirectoryHeader: ({ children }: { children?: React.ReactNode }) => <header>{children}</header>,
 }));
+vi.mock("../src/app/_components/directory-user-menu", () => ({ DirectoryUserMenu: () => null }));
 vi.mock("../src/app/_components/statistics-dashboard", () => ({
   StatisticsDashboard: () => <p>statistics dashboard</p>,
 }));
@@ -127,7 +115,10 @@ beforeEach(() => {
 });
 
 async function renderScopesPage() {
-  return renderToStaticMarkup(await ScopesPage({ searchParams: Promise.resolve({}) }));
+  // The page's table reads its filter from the URL, which nuqs needs an adapter for.
+  return renderToStaticMarkup(
+    createElement(NuqsTestingAdapter, null, await ScopesPage({ searchParams: Promise.resolve({}) })),
+  );
 }
 
 async function renderStatisticsPage() {
@@ -139,6 +130,13 @@ function sentenceParagraph(html: string): string {
   const sentence = /<p class="skill-detail-muted">([^<]*)<\/p>/u.exec(html)?.[1];
   if (sentence === undefined) throw new Error("the scopes page renders no sentence paragraph");
   return sentence;
+}
+
+/** What the live region announces, so the filter count is read from the status and not the table. */
+function statusText(html: string): string {
+  const status = /<p[^>]*role="status"[^>]*>([^<]*)<\/p>/u.exec(html)?.[1];
+  if (status === undefined) throw new Error("the scopes page renders no status line");
+  return status;
 }
 
 describe("scopes page copy", () => {
@@ -154,25 +152,44 @@ describe("scopes page copy", () => {
 });
 
 describe("scopes page landmarks", () => {
-  it("keeps the table as the page's one named region and puts the sentence after its heading", async () => {
+  it("puts the heading, the qualifier and the table in one region, in that order", async () => {
     const html = await renderScopesPage();
 
-    // One landmark with one name: the table names its own region, so a page-level section would
-    // put two regions named "Scopes" in the tree and leave "go to the Scopes region" ambiguous.
+    // One region, and it is named by the heading it holds: a second page-level section would put
+    // two regions named "Scopes" in the tree and leave "go to the Scopes region" ambiguous.
     expect(html.match(/<section\b/gu) ?? []).toHaveLength(1);
-    expect(html.match(/aria-labelledby="directory-table-title"/gu)).toHaveLength(1);
+    // One region named by the heading; the table takes the same name, which is the point.
+    expect(html.match(/<section[^>]*aria-labelledby="directory-table-title"/gu) ?? []).toHaveLength(
+      1,
+    );
     expect(html).not.toMatch(/<section[^>]*aria-label="Scopes"/u);
+    // One level-1 heading on the page, and it is the one the region and the table are named by.
+    expect(html.match(/<h1\b/gu) ?? []).toHaveLength(1);
+    expect(html).toContain('<h1 id="directory-table-title">Scopes</h1>');
     // The table keeps the name the reader is told to look for.
     expect(html.match(/aria-label="Scopes table"/gu)).toHaveLength(1);
 
-    const sentence = html.indexOf("The table lists the scopes you hold.");
-    const region = html.indexOf('aria-labelledby="directory-table-title"');
+    const regionStart = html.indexOf("<section");
+    const regionEnd = html.indexOf("</section>");
+    const heading = html.indexOf("<h1");
+    const qualifier = html.indexOf("The table lists the scopes you hold.");
+    const status = html.indexOf('role="status"');
     const table = html.indexOf('aria-label="Scopes table"');
 
-    // The sentence meets the reader first, then the named region and the table it explains.
-    expect(sentence).toBeGreaterThan(-1);
-    expect(sentence).toBeLessThan(region);
-    expect(region).toBeLessThan(table);
+    // The heading meets the reader first, the qualifier sits under it, the live count follows the
+    // rows, and the table is last. All of it is inside the one region.
+    expect(heading).toBeGreaterThan(regionStart);
+    expect(heading).toBeLessThan(qualifier);
+    expect(qualifier).toBeLessThan(status);
+    expect(status).toBeLessThan(table);
+    expect(table).toBeLessThan(regionEnd);
+  });
+
+  it("announces what the search left behind in the status line", async () => {
+    const html = await renderScopesPage();
+
+    // The count comes from the rows the table renders, so it cannot report a list the table lacks.
+    expect(statusText(html)).toBe("2 scopes in total.");
   });
 });
 
@@ -183,8 +200,13 @@ describe("scopes page least privilege", () => {
     expect(mocks.findScopes).toHaveBeenCalledWith(
       expect.objectContaining({ where: { key: { in: heldKeys } } }),
     );
-    expect(html).toContain("expenses:read Read expenses");
-    expect(html).toContain("expenses:write Write expenses");
+    // Each held scope is a row: its key in the name column and its description beside it.
+    for (const scope of heldKeys) {
+      const row = deployment.find((entry) => entry.key === scope);
+      if (!row) throw new Error(`the fixture has no scope ${scope}`);
+      expect(html).toContain(`<code>${scope}</code>`);
+      expect(html).toContain(row.description);
+    }
   });
 
   it("renders no unheld scope key", async () => {

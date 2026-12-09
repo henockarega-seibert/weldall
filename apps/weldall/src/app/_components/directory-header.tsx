@@ -8,6 +8,34 @@ import { WeldallLogo, WeldallMark } from "./weldall-logo";
 
 export const MAIN_CONTENT_ID = "main-content";
 
+/** The id the list's heading and its table both point at, so one name covers the region and the table. */
+export const DIRECTORY_TITLE_ID = "directory-table-title";
+
+/**
+ * The opening every directory list shares: one level-1 heading naming the region, the qualifier
+ * that says what the list holds under that heading, then the list itself. The order is the
+ * component's, so no page can put the qualifier above the heading it belongs to.
+ */
+export function DirectoryListHeader({
+  children,
+  qualifier,
+  title,
+}: {
+  children: React.ReactNode;
+  qualifier: string;
+  title: string;
+}) {
+  return (
+    <section className="directory-table-layout" aria-labelledby={DIRECTORY_TITLE_ID}>
+      <div className="directory-table-heading">
+        <h1 id={DIRECTORY_TITLE_ID}>{title}</h1>
+      </div>
+      <p className="skill-detail-muted">{qualifier}</p>
+      {children}
+    </section>
+  );
+}
+
 /**
  * Every public page renders its <main> directly after the header, so the header
  * gives that landmark the skip link's id and a focus stop the pages do not set.

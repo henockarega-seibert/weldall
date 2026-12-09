@@ -8,7 +8,7 @@ import { countDirectoryScopes, listDirectoryScopes } from "@/server/directory/se
 import { agentsOffered } from "@/server/agents/service";
 import { appsOffered } from "@/server/apps/service";
 import { canViewStatistics } from "@/server/statistics/access";
-import { DirectoryHeader } from "../_components/directory-header";
+import { DirectoryHeader, DirectoryListHeader } from "../_components/directory-header";
 import { ScopeDirectoryTable } from "../_components/directory-table";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
 
@@ -51,16 +51,15 @@ export default async function ScopesPage({
         />
       </DirectoryHeader>
       <main className="public-page-main">
-        {/* The table names its own region from its own heading, so the page adds no second
-            landmark. The qualifier comes before the table, so the reader meets the count
-            before the data it explains. */}
-        <div className="directory-table-layout">
+        {/* One region, named by the heading inside it: the qualifier sits under that heading, so the
+            count the reader meets first is inside the list it explains. */}
+        <DirectoryListHeader
+          qualifier={`The table lists the scopes you hold. You hold ${scopes.length} of ${total} scopes in this deployment. Scopes you do not hold are granted by an administrator.`}
+          title="Scopes"
+        >
           {/* No request action here: this page refuses nothing, so the grant is offered where a refusal happens. */}
-          <p className="skill-detail-muted">
-            {`The table lists the scopes you hold. You hold ${scopes.length} of ${total} scopes in this deployment. Scopes you do not hold are granted by an administrator.`}
-          </p>
           <ScopeDirectoryTable scopes={scopes} selectedKey={selectedKey} />
-        </div>
+        </DirectoryListHeader>
       </main>
     </div>
   );
