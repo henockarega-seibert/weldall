@@ -103,7 +103,7 @@ describe("CLI branding", () => {
     )?.[1];
 
     expect(pageMocks.isAdminEmail).toHaveBeenCalledWith("admin@example.com");
-    expect(administrationHref).toBe("/admin/resources");
+    expect(administrationHref).toBe("/admin");
     expect(html).toContain("Administration");
     expect(html).not.toContain("Your organization");
   });

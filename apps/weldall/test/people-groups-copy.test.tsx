@@ -68,7 +68,7 @@ describe("people onboarding copy", () => {
     const text = readableText(html);
 
     expect(text).toContain(
-      "An account appears after the first successful sign-in through a login provider, and it holds no permissions until an email assignment grants scopes to its address.",
+      "An account appears after the first successful sign-in through a login provider, and it holds no permissions until a scope assignment grants scopes to its address.",
     );
     expect(html).toContain('href="/admin/login-providers"');
     expect(html).toContain('href="/admin/assignments/new"');
@@ -80,7 +80,7 @@ describe("people onboarding copy", () => {
     const html = renderToStaticMarkup(<UsersTable />);
 
     expect(readableText(html)).toContain(
-      "Administrator rights come from an email assignment that grants weldall:administer, not from the account itself.",
+      "Administrator rights come from a scope assignment that grants weldall:administer, not from the account itself.",
     );
     expect(html).toContain('href="/admin/assignments"');
   });
