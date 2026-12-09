@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ pathname: { current: "/admin" } }));
@@ -7,8 +7,19 @@ const mocks = vi.hoisted(() => ({ pathname: { current: "/admin" } }));
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname.current }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
+  headers: async () => new Headers(),
 }));
 vi.mock("../src/app/providers", () => ({ Providers: () => null }));
+vi.mock("@/server/auth/auth", () => ({ auth: { api: { getSession: vi.fn() } } }));
+vi.mock("@/server/admin/service", () => ({ isAdminEmail: () => false }));
+vi.mock("@/server/statistics/access", () => ({ canViewStatistics: () => false }));
+vi.mock("@/server/branding", () => ({
+  getEffectiveCliLogoUrls: async () => ({ light: "", dark: "" }),
+}));
+vi.mock("@/server/agents/service", () => ({ agentsOffered: async () => false }));
+vi.mock("@/server/apps/service", () => ({ appsOffered: async () => false }));
+vi.mock("@astryxdesign/core/Avatar", () => ({ Avatar: () => null }));
+vi.mock("../src/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
 
 import { metadata as rootMetadata } from "../src/app/layout";
 import {
@@ -120,7 +131,10 @@ describe("not-found document title", () => {
     );
   });
 
-  it("renders the not-found page", () => {
-    expect(renderToStaticMarkup(<NotFound />)).toContain("Page not found");
+  it("renders the not-found page", async () => {
+    // The 404 renders the async public shell, which the static renderer rejects.
+    const stream = await renderToReadableStream(<NotFound />);
+    await stream.allReady;
+    expect(await new Response(stream).text()).toContain("Page not found");
   });
 });
