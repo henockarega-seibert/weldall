@@ -16,6 +16,7 @@ import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { ManagementBadge } from "@/components/admin/management-badge";
 import type { AssignmentDto } from "@/server/admin/service";
 import { useTRPC } from "@/trpc/react";
+import { FixtureBadge, isFixtureEmail } from "../fixture-badge";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
   isInteractiveTableTarget,
@@ -73,6 +74,7 @@ export function AssignmentsTable() {
               <div className="flex w-max flex-nowrap items-center gap-2 whitespace-nowrap">
                 <span>{email}</span>
                 <ManagementBadge management={row.original.management} />
+                {isFixtureEmail(email) ? <FixtureBadge /> : null}
               </div>
             </OverflowFade>
           );
