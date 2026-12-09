@@ -88,7 +88,7 @@ export function DirectoryUserMenu({
         ) : null}
         {isAdmin ? (
           <DirectoryNavLink
-            href="/admin/resources"
+            href="/admin"
             label="Administration"
             icon={<AdministrationIcon />}
             isActive={activeSection === "administration"}
