@@ -950,7 +950,7 @@ describe("Machine credential administration", () => {
 
   it("reconciles the inventory with audit-log clients the inventory does not hold", async () => {
     const { developmentSeedMachineClientIds, reconcileMachineAudit } =
-      await import("../src/app/admin/machines/machines-table");
+      await import("../src/app/admin/machines/machine-audit");
     const { listMachineClients } = await import("../src/server/machines/service.js");
     const seedSource = await readFile(
       new URL("../../../packages/db/prisma/seed.dev-users.ts", import.meta.url),
@@ -975,14 +975,13 @@ describe("Machine credential administration", () => {
       developmentSeedMachineClientIds.filter((id) => !inventory.includes(id)),
     );
     expect(reconciliation.unknown).toEqual([unknownClientId]);
-    // The dynamic import of the machines-table client module takes seconds under full-suite load.
-  }, 20_000);
+  });
 
   it("surfaces a token issued for a client the inventory does not hold", async () => {
     const { db } = await import("@weldall/db");
     const { listAuditEvents } = await import("../src/server/audit/service.js");
     const { listMachineClients } = await import("../src/server/machines/service.js");
-    const { reconcileMachineAudit } = await import("../src/app/admin/machines/machines-table");
+    const { reconcileMachineAudit } = await import("../src/app/admin/machines/machine-audit");
     const rogueClientId = `rogue-${randomUUID()}`;
     await db.auditEvent.create({
       data: {

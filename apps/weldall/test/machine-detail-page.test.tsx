@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminLayout from "../src/app/admin/layout";
 import { MachineDetail, keyLastUse } from "../src/app/admin/machines/machine-detail";
-import { MachinesTable, reconcileMachineAudit } from "../src/app/admin/machines/machines-table";
+import { reconcileMachineAudit } from "../src/app/admin/machines/machine-audit";
+import { MachinesTable } from "../src/app/admin/machines/machines-table";
 import type { MachineClientDto } from "../src/server/machines/service";
 
 const mocks = vi.hoisted(() => ({
