@@ -1,4 +1,5 @@
 import { VStack } from "@astryxdesign/core/Stack";
+import { Text } from "@astryxdesign/core/Text";
 import { installationCompleted, publicLoginProviders } from "@/server/auth/login-service";
 import { redirect } from "next/navigation";
 import { explainedLoginError } from "@/lib/login-error-messages";
@@ -27,6 +28,16 @@ export default async function Login({
           <VStack gap={5} hAlign="stretch">
             <div data-appear>
               <WeldallLogo className="login-auth-logo" />
+            </div>
+            {/* Sign-in is where a visitor first meets the product, and the catalogue it opens
+                into never says what Weldall is; the first-run experience is a held decision. */}
+            <div data-appear>
+              <Text className="py-2">
+                Weldall publishes your organization&apos;s agent skills and connects company APIs to
+                the people, groups and machines that hold the scopes for them. Sign in with a
+                provider this deployment configured. There is no guided first-run setup: the
+                deployment is configured once on the setup page and in the admin area.
+              </Text>
             </div>
             <div data-appear>
               <LoginOptions providers={loginProviders} />
