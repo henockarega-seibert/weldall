@@ -39,12 +39,15 @@ import { useOperationToast } from "../../_components/use-operation-toast";
 import {
   isInteractiveTableTarget,
   OverflowFade,
+  ResizableTable,
   ResizableTableHeader,
+  tableResultCountText,
   TableRowAction,
 } from "../resizable-table";
 
 type Configuration = Awaited<ReturnType<typeof listManagedConnectorConfiguration>>;
-type ConnectorRow = Configuration["connectors"][number];
+/** `audienceHolders` is stated only when the configuration payload counts the holders. */
+type ConnectorRow = Configuration["connectors"][number] & { audienceHolders?: number };
 type ScopeOption = Awaited<ReturnType<typeof listScopeOptions>>[number];
 type ConnectorAction = { connector: ConnectorRow };
 const emptyConnectors: ConnectorRow[] = [];
@@ -66,6 +69,23 @@ function allowedPermissionLabels(config: ConnectorRow["config"]): string[] {
     for (const scope of ATLASSIAN_MCP_SCOPES) labels.set(scope, scope);
   }
   return config.provider.allowedScopes.map((id) => labels.get(id) ?? id);
+}
+
+/**
+ * Who may create a connection through a connector: everyone signed in, or anyone holding every
+ * permission it requires. G20: the holder count is stated only when the payload carries one.
+ */
+export function connectorAudience({
+  requiredScopes,
+  holders,
+}: {
+  requiredScopes: string[];
+  holders?: number | undefined;
+}): string {
+  if (!requiredScopes.length) return "Everyone signed in";
+  const audience = `Anyone holding ${requiredScopes.join(", ")} can use it`;
+  if (typeof holders !== "number") return audience;
+  return `${audience} (${holders.toLocaleString()} ${holders === 1 ? "person" : "people"})`;
 }
 
 /** Coordinates connector administration, filtering, editing, and lifecycle mutations. */
@@ -153,14 +173,19 @@ export function ManagedConfiguration() {
         },
       },
       {
-        id: "access",
-        accessorFn: (row) => row.config.requiredScopes.length,
-        header: "Access",
-        size: 150,
-        minSize: 120,
-        maxSize: 190,
-        cell: ({ getValue }) =>
-          getValue<number>() ? `${getValue<number>().toLocaleString()} required` : "All users",
+        id: "audience",
+        accessorFn: (row) =>
+          connectorAudience({
+            requiredScopes: row.config.requiredScopes,
+            holders: row.audienceHolders,
+          }),
+        header: "Audience",
+        size: 260,
+        minSize: 170,
+        maxSize: 380,
+        cell: ({ getValue }) => (
+          <OverflowFade title={getValue<string>()}>{getValue<string>()}</OverflowFade>
+        ),
       },
       {
         id: "envelopeProvider",
@@ -242,8 +267,9 @@ export function ManagedConfiguration() {
       </HerocrumbsActions>
       <Text color="secondary">
         A connector is one provider integration; each connection under it is one account's stored
-        credential. Configure provider clients and the permissions users may grant. Client secrets
-        are write-only.
+        credential. Configure provider clients and the permissions users may grant. The Audience
+        column names who may create a connection through it: everyone signed in, or anyone holding
+        every permission it requires. Client secrets are write-only.
       </Text>
       <Text color="secondary">{storageModel}</Text>
       {configurationQuery.error ? (
@@ -268,6 +294,14 @@ export function ManagedConfiguration() {
         columns={columns}
         isPending={configurationQuery.isPending}
         empty="No connectors have been configured."
+        status={
+          configurationQuery.isPending
+            ? "Loading connectors…"
+            : tableResultCountText(connectors.length, false, {
+                one: "connector",
+                many: "connectors",
+              })
+        }
         onEdit={setEditingConnector}
       />
       {editingConnector !== undefined ? (
@@ -316,6 +350,7 @@ function ManagedTable({
   columns,
   isPending,
   empty,
+  status,
   onEdit,
 }: {
   label: string;
@@ -323,6 +358,7 @@ function ManagedTable({
   columns: ColumnDef<ConnectorRow>[];
   isPending: boolean;
   empty: string;
+  status: string;
   onEdit: (row: ConnectorRow) => void;
 }) {
   return (
@@ -337,56 +373,60 @@ function ManagedTable({
       }}
     >
       <Card>
-        <div className="w-full overflow-x-auto" role="group" aria-label={label}>
-          <table
-            className="admin-resizable-table table-fixed border-collapse text-left"
-            style={{ minWidth: "100%", width: table.getTotalSize() }}
-          >
-            <ResizableTableHeader table={table} />
-            <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow
-                  key={row.id}
-                  aria-label={`Edit ${row.original.config.name}`}
-                  data-clickable="true"
-                  onClick={(event) => {
-                    if (!isInteractiveTableTarget(event.target, event.currentTarget))
-                      onEdit(row.original);
-                  }}
-                >
-                  {row.getVisibleCells().map((cell, index) => (
-                    <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                      {index === 0 ? (
-                        <TableRowAction
-                          label={`Edit ${row.original.config.name}`}
-                          onActivate={() => onEdit(row.original)}
-                        >
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </TableRowAction>
-                      ) : (
-                        flexRender(cell.column.columnDef.cell, cell.getContext())
-                      )}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-              {!isPending && table.getRowModel().rows.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={columns.length}>
-                    <Text color="secondary">{empty}</Text>
+        <ResizableTable
+          className="admin-resizable-table table-fixed border-collapse text-left"
+          name={label}
+          status={
+            <Text color="secondary" type="supporting">
+              {status}
+            </Text>
+          }
+          style={{ minWidth: "100%", width: table.getTotalSize() }}
+        >
+          <ResizableTableHeader table={table} />
+          <TableBody>
+            {table.getRowModel().rows.map((row) => (
+              <TableRow
+                key={row.id}
+                aria-label={`Edit ${row.original.config.name}`}
+                data-clickable="true"
+                onClick={(event) => {
+                  if (!isInteractiveTableTarget(event.target, event.currentTarget))
+                    onEdit(row.original);
+                }}
+              >
+                {row.getVisibleCells().map((cell, index) => (
+                  <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
+                    {index === 0 ? (
+                      <TableRowAction
+                        label={`Edit ${row.original.config.name}`}
+                        onActivate={() => onEdit(row.original)}
+                      >
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </TableRowAction>
+                    ) : (
+                      flexRender(cell.column.columnDef.cell, cell.getContext())
+                    )}
                   </TableCell>
-                </TableRow>
-              ) : null}
-              {isPending ? (
-                <TableRow>
-                  <TableCell colSpan={columns.length}>
-                    <Text color="secondary">Loading connectors…</Text>
-                  </TableCell>
-                </TableRow>
-              ) : null}
-            </TableBody>
-          </table>
-        </div>
+                ))}
+              </TableRow>
+            ))}
+            {!isPending && table.getRowModel().rows.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={columns.length}>
+                  <Text color="secondary">{empty}</Text>
+                </TableCell>
+              </TableRow>
+            ) : null}
+            {isPending ? (
+              <TableRow>
+                <TableCell colSpan={columns.length}>
+                  <Text color="secondary">Loading connectors…</Text>
+                </TableCell>
+              </TableRow>
+            ) : null}
+          </TableBody>
+        </ResizableTable>
       </Card>
     </TableContext.Provider>
   );
