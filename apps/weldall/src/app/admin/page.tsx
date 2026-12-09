@@ -21,6 +21,10 @@ const CONNECTION_LIST_LIMIT = 200;
 /** The overview shows the newest events and applies no date filter, so the copy says that window. */
 const RECENT_EVENT_COUNT = 5;
 
+/** One sentence that defines the acronym the ID-JAG row labels lead with. */
+const ID_JAG_DEFINITION =
+  "An ID-JAG is the short-lived signed grant Weldall gives a desktop client so it can obtain access to one downstream service, and one row means one client received one.";
+
 type VolumeCounts = {
   users: number;
   resources: number;
@@ -200,6 +204,7 @@ export default async function AdminIndex() {
   };
   const chainStates = await Promise.allSettled(accessChain.map((step) => step.read()));
   const events = audit.items.slice(0, RECENT_EVENT_COUNT);
+  const showsIdJag = events.some((event) => event.eventType.startsWith("id_jag."));
   return (
     <VStack gap={6} hAlign="stretch">
       <VStack gap={1} hAlign="stretch">
@@ -225,7 +230,11 @@ export default async function AdminIndex() {
         <VStack gap={3} hAlign="stretch">
           <Heading level={2}>Access chain</Heading>
           <Text color="secondary">
-            Providers supply identities and groups. The two assignment lists grant scopes.
+            Providers supply identities and groups, and the two assignment lists grant scopes.
+          </Text>
+          <Text color="secondary">
+            A scope is a named permission, such as weldall:administer, that a person or a machine
+            client must hold before Weldall allows the action it names.
           </Text>
           <ul className="flex flex-col gap-2">
             {accessChain.map(({ label, href, supplies }, index) => {
@@ -262,6 +271,7 @@ export default async function AdminIndex() {
         <VStack gap={3} hAlign="stretch">
           <Heading level={2}>Recent audit events</Heading>
           <Text color="secondary">The newest five events, with no date limit.</Text>
+          {showsIdJag ? <Text color="secondary">{ID_JAG_DEFINITION}</Text> : null}
           {events.length === 0 ? (
             <Text color="secondary">No audit events have been recorded yet.</Text>
           ) : (
