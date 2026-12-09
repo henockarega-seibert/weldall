@@ -33,7 +33,7 @@ vi.mock("../src/server/statistics/access", () => ({ canViewStatistics: () => fal
 vi.mock("../src/server/agents/service", () => ({ agentsOffered: async () => false }));
 vi.mock("../src/server/apps/service", () => ({ appsOffered: async () => false }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
-vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
+vi.mock("next/navigation", () => ({ redirect: mocks.redirect, usePathname: () => "/scopes" }));
 // The real table is a client component needing the Next router; here it only reports what it got.
 vi.mock("../src/app/_components/directory-table", () => ({
   ResourceDirectoryTable: ({ resources }: { resources: { key: string }[] }) => (
