@@ -20,6 +20,7 @@ import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
   isInteractiveTableTarget,
   OverflowFade,
+  ResizableTable,
   ResizableTableHeader,
   TableRowAction,
 } from "../resizable-table";
@@ -124,6 +125,16 @@ export function AssignmentsTable() {
 
   return (
     <>
+      <div aria-live="polite" className="min-h-[1.25rem]" role="status">
+        <Text color="secondary" type="supporting">
+          {assignmentsQuery.isPending
+            ? "Loading scope assignments…"
+            : assignmentsQuery.error
+              ? "Scope assignments could not be loaded."
+              : assignmentResultCountText(assignmentsQuery.data?.total ?? 0, Boolean(q))}
+        </Text>
+      </div>
+
       <HerocrumbsActions>
         <div className="admin-table-action-row">
           <TextInput
@@ -162,13 +173,10 @@ export function AssignmentsTable() {
           }}
         >
           <Card>
-            <div
-              className="w-full overflow-x-auto"
-              role="group"
-              aria-label="Scope assignments table"
-            >
-              <table
+            <div className="w-full overflow-x-auto">
+              <ResizableTable
                 className="admin-resizable-table table-fixed border-collapse text-left"
+                name="Scope assignments"
                 style={{ minWidth: "100%", width: table.getTotalSize() }}
               >
                 <ResizableTableHeader table={table} />
@@ -218,7 +226,7 @@ export function AssignmentsTable() {
                     </TableRow>
                   ) : null}
                 </TableBody>
-              </table>
+              </ResizableTable>
             </div>
           </Card>
         </TableContext.Provider>
@@ -235,6 +243,12 @@ export function AssignmentsTable() {
       </div>
     </>
   );
+}
+
+export function assignmentResultCountText(total: number, hasFilters: boolean) {
+  const noun = total === 1 ? "scope assignment" : "scope assignments";
+  if (!hasFilters) return `${total} ${noun} in total.`;
+  return `${total} ${noun} ${total === 1 ? "matches" : "match"} this search.`;
 }
 
 function sortingToAssignmentSort(sorting: SortingState) {
