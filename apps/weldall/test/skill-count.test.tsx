@@ -53,6 +53,16 @@ async function visibleCounts(): Promise<SkillCounts> {
   return (await listVisibleSkillsForScopes([])).counts;
 }
 
+/**
+ * The accessible name a browser computes for the availability region: the text of the paragraph its
+ * `aria-labelledby` points at, not a second string written beside the visible one.
+ */
+function regionAccessibleName(html: string): string | null {
+  const labelledBy = /aria-labelledby="([^"]+)"/u.exec(html)?.[1];
+  if (!labelledBy) return null;
+  return new RegExp(`id="${labelledBy}"[^>]*>([^<]*)<`, "u").exec(html)?.[1] ?? null;
+}
+
 async function createFixtures() {
   // The skill registry only counts scopes it knows, so the lock has to name a scope that exists.
   await db.scope.create({
@@ -169,6 +179,22 @@ describe("one skill count", () => {
     expect(html).toContain(
       `${after.counts.available} of ${after.counts.total} skills available to you, ${after.counts.locked} locked`,
     );
+  });
+
+  it("names the availability region with the same sentence it prints", () => {
+    // The capture that opened this defect printed 25 of 102 in the text and 25 of 101 in the
+    // accessible name of the same list. The region now takes its name from the paragraph that
+    // prints the count, so the two strings are one string.
+    const counts: SkillCounts = { total: 102, available: 25, locked: 77 };
+    const html = renderToStaticMarkup(
+      createElement(SkillDirectoryOrientation, { counts, skills: [] }),
+    );
+    const sentence = "25 of 102 skills available to you, 77 locked";
+
+    expect(html).toContain(`<p id="skill-availability">${sentence}</p>`);
+    expect(regionAccessibleName(html)).toBe(sentence);
+    // One sentence in the band, so a second stale count cannot sit beside it again.
+    expect(html.split("skills available to you").length - 1).toBe(1);
   });
 
   it("prints the same total in the admin table as the band", () => {

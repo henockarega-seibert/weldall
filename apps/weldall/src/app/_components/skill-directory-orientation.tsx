@@ -23,6 +23,9 @@ export function SkillDirectoryOrientation({
     available: available.length,
     locked: skills.length - available.length,
   };
+  // One expression for the visible sentence and for the region's accessible name: the region names
+  // itself from this paragraph, so a screen reader and a sighted reader cannot be told two counts.
+  const availability = `${band.available} of ${band.total} skills available to you, ${band.locked} locked`;
   // Available first, so the band leads with skills the reader can open and a locked skill only
   // appears when fewer than three available ones exist.
   const recent = [...skills]
@@ -37,15 +40,13 @@ export function SkillDirectoryOrientation({
   return (
     <section className="skill-directory-intro">
       <div>
-        <div role="region" aria-label="About the skill directory">
+        <div aria-labelledby="skill-availability" role="region">
           <h1>Skills</h1>
           <p>
             This directory lists the agent skills this deployment publishes, with a lock on the ones
             your scopes do not unlock yet.
           </p>
-          <p>
-            {band.available} of {band.total} skills available to you, {band.locked} locked
-          </p>
+          <p id="skill-availability">{availability}</p>
         </div>
         <SkillDirectorySearch />
         {available.length === 0 ? (
