@@ -8,6 +8,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { DateRangeInput, type DateRange } from "@astryxdesign/core/DateRangeInput";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
+import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TableBody, TableCell, TableContext, TableRow } from "@astryxdesign/core/Table";
@@ -30,7 +31,6 @@ import {
   auditEventCopy,
   auditEventRowName,
   auditResultCountText,
-  formatAuditTimestamp,
 } from "@/lib/audit-event-labels";
 import { useTRPC } from "@/trpc/react";
 import {
@@ -53,13 +53,21 @@ const eventTypeOptions = AUDIT_EVENT_TYPES.map((value) => ({
 const outcomes = ["success", "denied", "failed"] as const;
 const outcomeOptions = outcomes.map((value) => ({ value, label: value }));
 const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/;
-type AuditRow = Omit<AuditEventDto, "metadata"> & { metadata?: unknown };
+// The stored timestamp is UTC; the zone is printed so a reader does not have to assume one.
+const zonedTimestamp = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "long",
+});
+type AuditRow = Omit<AuditEventDto, "metadata"> & {
+  metadata?: unknown;
+  subjectLabel?: string | null;
+};
 const emptyAuditEvents: AuditRow[] = [];
 
 export function AuditEventsTable({ userId }: { userId?: string } = {}) {
   const trpc = useTRPC();
   const [selectedEvent, setSelectedEvent] = useState<AuditRow | null>(null);
-  const [{ from, to, eventType, outcome, actorEmail, page, sort: sorting }, setTableQuery] =
+  const [{ from, to, eventType, outcome, actorEmail, subject: subjectQuery = "", page, sort: sorting }, setTableQuery] =
     useQueryStates(
       {
         from: parseAsString.withDefault(""),
@@ -67,6 +75,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         eventType: parseAsString.withDefault(""),
         outcome: parseAsString.withDefault(""),
         actorEmail: parseAsString.withDefault(""),
+        subject: parseAsString.withDefault(""),
         page: parseAsInteger.withDefault(1),
         sort: sortingParser,
       },
@@ -113,11 +122,27 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
     }),
   );
   const events = auditQuery.data?.items ?? emptyAuditEvents;
+  const subject = subjectQuery.trim();
+  const visibleEvents = useMemo(
+    () => events.filter((event) => matchesSubject(event, subject)),
+    [events, subject],
+  );
   const status = auditQuery.isPending
     ? "Loading audit events…"
     : auditQuery.error
       ? "Audit events could not be loaded."
-      : auditResultCountText(auditQuery.data?.total ?? 0, hasFilters);
+      : subject
+        ? `${visibleEvents.length} of the ${events.length} events on this page match “${subject}”. The saved file holds every match in the log.`
+        : auditResultCountText(auditQuery.data?.total ?? 0, hasFilters);
+  const exportHref = auditExportHref({
+    dateRange,
+    eventType: selectedEventType,
+    outcome: selectedOutcome,
+    email: userId ? undefined : actorEmail,
+    userId,
+    subject,
+    sort: sortingToAuditSort(sorting),
+  });
   const columns = useMemo<ColumnDef<AuditRow>[]>(
     () => [
       {
@@ -127,8 +152,11 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         minSize: 240,
         maxSize: 420,
         cell: ({ getValue }) => (
-          <time className="inline-block min-w-[14rem] whitespace-nowrap">
-            {formatAuditTimestamp(getValue<string>())}
+          <time
+            className="inline-block min-w-[14rem] whitespace-nowrap"
+            dateTime={getValue<string>()}
+          >
+            {zonedTimestamp.format(new Date(getValue<string>()))}
           </time>
         ),
       },
@@ -185,20 +213,22 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         minSize: 180,
         maxSize: 480,
         enableSorting: false,
-        cell: ({ row }) =>
-          row.original.subjectId ? (
-            <OverflowFade title={row.original.subjectId}>
-              <code className="whitespace-nowrap text-xs">{row.original.subjectId}</code>
+        cell: ({ row }) => {
+          const label = row.original.subjectLabel ?? row.original.subjectId;
+          return label ? (
+            <OverflowFade title={label}>
+              <Text>{label}</Text>
             </OverflowFade>
           ) : (
             <Text color="secondary">None</Text>
-          ),
+          );
+        },
       },
     ],
     [],
   );
   const table = useReactTable<AuditRow>({
-    data: events,
+    data: visibleEvents,
     columns,
     state: { sorting, pagination, columnFilters },
     manualSorting: true,
@@ -266,6 +296,23 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
             width={280}
           />
         ) : null}
+        <TextInput
+          hasClear
+          isLabelHidden
+          label="Object"
+          onChange={(value) => void setTableQuery({ subject: value || null, page: 1 })}
+          placeholder="Object, key or client id…"
+          startIcon="search"
+          value={subjectQuery}
+          width={260}
+        />
+        <Link
+          href={exportHref}
+          label={userId ? "Save this user's audit rows as CSV" : "Save these audit rows as CSV"}
+          className="underline"
+        >
+          Save CSV
+        </Link>
       </div>
       {auditQuery.error ? (
         <Banner
@@ -417,6 +464,37 @@ function toDateRange(from: string, to: string): DateRange | null {
 
 function sortingToAuditSort(sorting: SortingState) {
   return sorting[0]?.desc === false ? "occurredAt.asc" : "occurredAt.desc";
+}
+
+/** The same object rule the export applies, so a filtered view and its saved file agree. */
+function matchesSubject(event: AuditRow, query: string): boolean {
+  if (!query) return true;
+  const needle = query.toLowerCase();
+  return [event.subjectLabel, event.subjectId].some(
+    (value) => typeof value === "string" && value.toLowerCase().includes(needle),
+  );
+}
+
+function auditExportHref(filters: {
+  dateRange: DateRange | null;
+  eventType?: string | undefined;
+  outcome?: string | undefined;
+  email?: string | undefined;
+  userId?: string | undefined;
+  subject: string;
+  sort: string;
+}): string {
+  const params = new URLSearchParams({ sort: filters.sort });
+  if (filters.dateRange) {
+    params.set("from", `${filters.dateRange.start}T00:00:00.000Z`);
+    params.set("to", `${filters.dateRange.end}T23:59:59.999Z`);
+  }
+  if (filters.eventType) params.set("eventType", filters.eventType);
+  if (filters.outcome) params.set("outcome", filters.outcome);
+  if (filters.userId) params.set("userId", filters.userId);
+  else if (filters.email) params.set("email", filters.email);
+  if (filters.subject) params.set("subject", filters.subject);
+  return `/admin/audit/export?${params.toString()}`;
 }
 
 function outcomeVariant(outcome: AuditEventDto["outcome"]): BadgeVariant {
