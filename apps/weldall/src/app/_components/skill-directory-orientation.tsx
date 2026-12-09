@@ -1,4 +1,4 @@
-import type { VisibleSkill } from "@/server/skills/service";
+import type { SkillCounts, VisibleSkill } from "@/server/skills/service";
 import { SkillDirectorySearch } from "./skill-directory";
 
 const RECENT_SKILL_LIMIT = 3;
@@ -8,8 +8,21 @@ const RECENT_SKILL_LIMIT = 3;
  * of it the signed-in person can open, the search box, and the three most recently updated
  * skills with the lock state of the ones their scopes do not unlock.
  */
-export function SkillDirectoryOrientation({ skills }: { skills: readonly VisibleSkill[] }) {
+export function SkillDirectoryOrientation({
+  counts,
+  skills,
+}: {
+  /** The deployment inventory, so the denominator matches /admin/skills instead of the visible list. */
+  counts?: SkillCounts;
+  skills: readonly VisibleSkill[];
+}) {
   const available = skills.filter((skill) => skill.available);
+  // Without the inventory count the band can only report what it was handed.
+  const band = counts ?? {
+    total: skills.length,
+    available: available.length,
+    locked: skills.length - available.length,
+  };
   // Available first, so the band leads with skills the reader can open and a locked skill only
   // appears when fewer than three available ones exist.
   const recent = [...skills]
@@ -31,7 +44,7 @@ export function SkillDirectoryOrientation({ skills }: { skills: readonly Visible
             your scopes do not unlock yet.
           </p>
           <p>
-            {available.length} of {skills.length} skills available to you
+            {band.available} of {band.total} skills available to you, {band.locked} locked
           </p>
         </div>
         <SkillDirectorySearch />
