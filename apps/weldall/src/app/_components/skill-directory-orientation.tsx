@@ -10,9 +10,12 @@ const RECENT_SKILL_LIMIT = 3;
  */
 export function SkillDirectoryOrientation({ skills }: { skills: readonly VisibleSkill[] }) {
   const available = skills.filter((skill) => skill.available);
+  // Available first, so the band leads with skills the reader can open and a locked skill only
+  // appears when fewer than three available ones exist.
   const recent = [...skills]
     .sort(
       (left, right) =>
+        Number(right.available) - Number(left.available) ||
         Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
         left.slug.localeCompare(right.slug),
     )
@@ -47,6 +50,7 @@ export function SkillDirectoryOrientation({ skills }: { skills: readonly Visible
               {recent.map((skill) => (
                 <li key={skill.slug}>
                   <a
+                    aria-label={formatLinkLabel(skill)}
                     className="skill-retriever-name underline"
                     href={`/skill/${encodeURIComponent(skill.slug)}`}
                   >
@@ -63,6 +67,14 @@ export function SkillDirectoryOrientation({ skills }: { skills: readonly Visible
       </div>
     </section>
   );
+}
+
+/** The lock state belongs in the link's accessible name, so it is read before the link is followed. */
+function formatLinkLabel(skill: VisibleSkill): string {
+  if (skill.available) return skill.title;
+  const missing = skill.missingScopes.length;
+  if (missing === 0) return `${skill.title}, locked`;
+  return `${skill.title}, locked, missing ${missing} ${missing === 1 ? "scope" : "scopes"}`;
 }
 
 function formatLockState(skill: VisibleSkill): string {
