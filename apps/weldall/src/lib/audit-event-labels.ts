@@ -109,7 +109,7 @@ export const AUDIT_EVENT_COPY: Record<AuditEventType, AuditEventCopy> = {
     description: "A downstream resource or a scope definition was deleted.",
   },
   "cli_settings.updated": {
-    label: "CLI settings updated",
+    label: "CLI updated",
     description: "The appendix or logo served to desktop clients changed.",
   },
   "client_policy.updated": {
@@ -230,7 +230,7 @@ export const AUDIT_RECORDED_GROUPS: readonly string[] = [
   "Machine clients, their keys, access and tokens",
   "Email and group scope assignments",
   "Downstream resources and scope definitions",
-  "Skills, connectors, client policy and CLI settings",
+  "Skills, connectors, client policy and CLI",
   "Infrastructure-as-code plans and applies",
 ];
 

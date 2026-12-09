@@ -47,14 +47,14 @@ describe("admin navigation", () => {
     expect(html.indexOf('href="/statistics"')).toBeLessThan(html.indexOf('role="main"'));
   });
 
-  it("names the CLI appearance page once across sidebar, heading and tab", () => {
+  it("names the CLI page once across sidebar, heading and tab", () => {
     mocks.pathname.current = "/admin/cli";
     const html = renderFrame();
-    expect(html).toContain("CLI appearance");
+    expect(html).toContain("CLI");
     expect(html).not.toContain("CLI branding");
 
-    expect(cliMetadata.title).toBe("CLI appearance");
-    expect(renderToStaticMarkup(<CliPage />)).toContain("<h1>CLI appearance</h1>");
+    expect(cliMetadata.title).toBe("CLI");
+    expect(renderToStaticMarkup(<CliPage />)).toContain("<h1>CLI</h1>");
   });
 });
 

@@ -570,7 +570,7 @@ const subjectTypeNames: Record<string, string> = {
   connection: "Connection",
   connection_authorization: "Connection",
   iac_workspace: "IaC workspace",
-  cli_settings: "CLI settings",
+  cli_settings: "CLI",
   "login-provider": "Login provider",
 };
 
@@ -626,7 +626,7 @@ const subjectReaders: Record<string, (metadata: Record<string, unknown>) => stri
   connection: connectorSubject,
   connection_authorization: connectorSubject,
   iac_workspace: (metadata) => text(metadata.workspaceName) ?? text(metadata.name),
-  cli_settings: () => "CLI settings",
+  cli_settings: () => "CLI",
   "login-provider": () => "Login provider",
 };
 
