@@ -32,6 +32,7 @@ vi.mock("../src/app/_components/public-page", () => ({
 
 import { STATISTICS_SCOPE_KEY } from "@weldall/db";
 import { ADMIN_SCOPE_KEY } from "@/server/admin/service";
+import type { VisibleSkill } from "@/server/skills/service";
 import { AccessDeniedNotice } from "../src/app/access-denied/page";
 import {
   COPY_ANNOUNCEMENT,
@@ -40,12 +41,50 @@ import {
   copyRequestAccessText,
   requestAccessSentence,
 } from "../src/app/_components/request-access";
+import { SkillCard } from "../src/app/_components/skill-directory";
 
 const viewer = "sam@example.com";
 const administrator = "admin@example.com";
 
 const requestMarkup = (scopes: readonly string[] = [ADMIN_SCOPE_KEY]) =>
   renderToStaticMarkup(<RequestAccess email={viewer} route="/admin" scopes={scopes} />);
+
+const cardScopes = ["expenses:read", "expenses:approve"];
+
+function createLockedSkill(overrides: Partial<VisibleSkill> = {}): VisibleSkill {
+  return {
+    slug: "expense-review",
+    title: "Review expenses",
+    preview: "",
+    requiredScopes: cardScopes,
+    visibility: "DEFAULT",
+    available: false,
+    missingScopes: cardScopes,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    source: { type: "admin" },
+    ...overrides,
+  };
+}
+
+const cardMarkup = ({ isRequestOpen = false, skill = createLockedSkill() } = {}) =>
+  renderToStaticMarkup(
+    <SkillCard
+      animationOrder={0}
+      email={viewer}
+      isRequestOpen={isRequestOpen}
+      onToggleRequest={() => undefined}
+      retrievalCount={0}
+      skill={skill}
+    />,
+  );
+
+/** The card's own request sentence: its missing scopes, the reader's address, its skill route. */
+const cardSentence = (skill: VisibleSkill = createLockedSkill()) =>
+  requestAccessSentence({
+    email: viewer,
+    route: `/skill/${skill.slug}`,
+    scopes: skill.missingScopes,
+  });
 
 const occurrences = (haystack: string, needle: string) => haystack.split(needle).length - 1;
 
@@ -176,5 +215,63 @@ describe("request access", () => {
       .filter((entry) => readFileSync(join(appDir, entry), "utf8").includes("Please grant the"));
 
     expect(offenders).toEqual([join("_components", "request-access.tsx")]);
+  });
+
+  it("gives a locked card one quiet action and leaves the request block closed", () => {
+    const html = cardMarkup();
+
+    expect(occurrences(html, ">Request access<")).toBe(1);
+    expect(html).toContain('aria-label="Request access to Review expenses"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('type="button"');
+    // Closed: no sentence and no copy button on the card until the action is used.
+    expect(html).not.toContain("Please grant the");
+    expect(html).not.toContain("Copy request");
+  });
+
+  it("opens the existing request block, pre-filled with that card's missing scopes", () => {
+    const html = cardMarkup({ isRequestOpen: true });
+
+    expect(html).toContain(
+      `Please grant the expenses:read, expenses:approve scopes to ${viewer} ` +
+        "so I can open /skill/expense-review.",
+    );
+    expect(html).toContain(cardSentence());
+    expect(html).toContain('aria-expanded="true"');
+    expect(occurrences(html, "Please grant the")).toBe(1);
+    expect(occurrences(html, "Copy request")).toBe(1);
+  });
+
+  it("keeps the block off the whole list until a reader opens one card", () => {
+    const html = ["a", "b", "c"]
+      .map((slug) => cardMarkup({ skill: createLockedSkill({ slug, title: `Skill ${slug}` }) }))
+      .join("");
+
+    expect(occurrences(html, ">Request access<")).toBe(3);
+    expect(occurrences(html, "Please grant the")).toBe(0);
+    expect(occurrences(html, "Copy request")).toBe(0);
+  });
+
+  it("leaves an available card without a request action", () => {
+    const html = cardMarkup({ skill: createLockedSkill({ available: true, missingScopes: [] }) });
+
+    expect(html).not.toContain("Request access");
+    expect(html).not.toContain("Please grant the");
+  });
+
+  it("keeps a third party's name and address out of a card's copyable sentence", async () => {
+    const writeText = stubClipboard(async () => undefined);
+
+    await copyRequestAccessText(cardSentence());
+    const copied = writeText.mock.calls[0]?.[0] ?? "";
+
+    expect(copied).toContain(viewer);
+    expect(copied).not.toContain(administrator);
+    expect(copied).not.toContain("Weldall administrator");
+    // One address, the reader's own.
+    expect(copied.split("@")).toHaveLength(2);
+    // The instruction is for the reader and stays outside the sentence.
+    expect(copied).not.toContain(REQUEST_INSTRUCTION);
+    expect(cardMarkup({ isRequestOpen: true })).toContain(REQUEST_INSTRUCTION);
   });
 });

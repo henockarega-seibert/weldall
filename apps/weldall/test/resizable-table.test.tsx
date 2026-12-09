@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   getCoreRowModel,
@@ -6,7 +7,11 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ResizableTable, ResizableTableHeader } from "../src/app/admin/resizable-table";
+import {
+  ResizableTable,
+  ResizableTableHeader,
+  tableResultCountText,
+} from "../src/app/admin/resizable-table";
 import { resizeColumnByKey, sortGlyph } from "../src/app/admin/table-state";
 
 const mocks = vi.hoisted(() => ({
@@ -14,9 +19,35 @@ const mocks = vi.hoisted(() => ({
   useQueryStates: vi.fn(),
 }));
 
-vi.mock("@tanstack/react-query", () => ({ useQuery: mocks.useQuery }));
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: mocks.useQuery,
+  useMutation: () => ({
+    error: null,
+    isPending: false,
+    mutate: vi.fn(),
+    mutateAsync: vi.fn(),
+    reset: vi.fn(),
+  }),
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+}));
 vi.mock("../src/trpc/react", () => ({
-  useTRPC: () => ({ admin: { auditEvents: { list: { queryOptions: () => ({}) } } } }),
+  useTRPC: () => ({
+    admin: {
+      auditEvents: { list: { queryOptions: () => ({}) } },
+      scopes: {
+        list: { queryOptions: () => ({}) },
+        delete: { mutationOptions: () => ({}) },
+      },
+      users: { list: { queryOptions: () => ({}) } },
+    },
+  }),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("../src/app/_components/herocrumbs", () => ({
+  HerocrumbsActions: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("../src/app/_components/use-operation-toast", () => ({
+  useOperationToast: () => ({ error: vi.fn(), success: vi.fn() }),
 }));
 vi.mock("nuqs", () => ({
   createParser: () => ({ withDefault: () => ({}) }),
@@ -26,6 +57,8 @@ vi.mock("nuqs", () => ({
 }));
 
 import { AuditEventsTable } from "../src/app/admin/audit/audit-events-table";
+import { ScopesTable } from "../src/app/admin/scopes/scopes-table";
+import { UsersTable } from "../src/app/admin/users/users-table";
 
 type Person = { name: string; email: string };
 
@@ -38,6 +71,16 @@ const noQueryState = {
   page: 1,
   sort: [{ id: "occurredAt", desc: true }],
 };
+const noScopeFilters = { page: 1, q: "", sort: [{ id: "key", desc: false }] };
+const noUserFilters = { page: 1, q: "", sort: [{ id: "createdAt", desc: true }] };
+
+function emptyResult() {
+  return { data: { items: [], total: 0 }, error: null, isPending: false };
+}
+
+function resultOf(total: number) {
+  return { data: { items: [], total }, error: null, isPending: false };
+}
 
 type HeaderCell = {
   attribute: (name: string) => string | undefined;
@@ -219,6 +262,97 @@ describe("audit table name and count announcement", () => {
     expect(html).toMatch(/<div[^>]*aria-live="polite"[^>]*role="status"/);
     expect(html).toContain("3 audit events match these filters.");
     expect(html).not.toContain("3 audit events in total.");
+  });
+});
+
+describe("table result count text", () => {
+  it("names the unit and says whether a filter is narrowing the table", () => {
+    expect(tableResultCountText(476, false, { one: "scope", many: "scopes" })).toBe(
+      "476 scopes in total.",
+    );
+    expect(tableResultCountText(1, false, { one: "person", many: "people" })).toBe(
+      "1 person in total.",
+    );
+    expect(tableResultCountText(3, true, { one: "scope", many: "scopes" })).toBe(
+      "3 scopes match these filters.",
+    );
+    expect(tableResultCountText(1, true, { one: "person", many: "people" })).toBe(
+      "1 person matches these filters.",
+    );
+  });
+});
+
+describe("scopes table name and count announcement", () => {
+  beforeEach(() => {
+    mocks.useQueryStates.mockReturnValue([noScopeFilters, vi.fn()]);
+    mocks.useQuery.mockReturnValue(emptyResult());
+  });
+
+  it("names the scopes table and the region that scrolls it", () => {
+    const html = renderToStaticMarkup(<ScopesTable />);
+    const region = regionAttributes(html);
+
+    expect(html).toMatch(/<table[^>]*aria-label="Admin scopes"/);
+    expect(region("role")).toBe("region");
+    expect(region("aria-label")).toBe("Admin scopes");
+    expect(region("tabindex")).toBe("0");
+    expect(region("class")).toBe("directory-table-viewport");
+    expect(html.match(/role="region"/g)).toHaveLength(1);
+  });
+
+  it("announces the scope count above the table in a polite live region", () => {
+    mocks.useQuery.mockReturnValue(resultOf(12));
+    const html = renderToStaticMarkup(<ScopesTable />);
+
+    expect(html).toMatch(/<div[^>]*aria-live="polite"[^>]*role="status"/);
+    expect(html).toContain("12 scopes in total.");
+    expect(html.indexOf('role="status"')).toBeLessThan(html.indexOf('role="region"'));
+  });
+
+  it("re-announces the count as matching the active search", () => {
+    mocks.useQueryStates.mockReturnValue([{ ...noScopeFilters, q: "expenses" }, vi.fn()]);
+    mocks.useQuery.mockReturnValue(resultOf(2));
+    const html = renderToStaticMarkup(<ScopesTable />);
+
+    expect(html).toContain("2 scopes match these filters.");
+    expect(html).not.toContain("2 scopes in total.");
+  });
+});
+
+describe("users table name and count announcement", () => {
+  beforeEach(() => {
+    mocks.useQueryStates.mockReturnValue([noUserFilters, vi.fn()]);
+    mocks.useQuery.mockReturnValue(emptyResult());
+  });
+
+  it("names the users table and the region that scrolls it", () => {
+    const html = renderToStaticMarkup(<UsersTable />);
+    const region = regionAttributes(html);
+
+    expect(html).toMatch(/<table[^>]*aria-label="Users"/);
+    expect(region("role")).toBe("region");
+    expect(region("aria-label")).toBe("Users");
+    expect(region("tabindex")).toBe("0");
+    expect(region("class")).toBe("directory-table-viewport");
+    expect(html.match(/role="region"/g)).toHaveLength(1);
+  });
+
+  it("announces the person count above the table in a polite live region", () => {
+    mocks.useQuery.mockReturnValue(resultOf(1));
+    const html = renderToStaticMarkup(<UsersTable />);
+
+    expect(html).toMatch(/<div[^>]*aria-live="polite"[^>]*role="status"/);
+    expect(html).toContain("1 person in total.");
+    expect(html.indexOf('role="status"')).toBeLessThan(html.indexOf('role="region"'));
+  });
+
+  it("re-announces the count as matching the active search", () => {
+    mocks.useQueryStates.mockReturnValue([{ ...noUserFilters, q: "ada" }, vi.fn()]);
+    mocks.useQuery.mockReturnValue(resultOf(4));
+    const html = renderToStaticMarkup(<UsersTable />);
+
+    expect(html).toContain("4 people match these filters.");
+    expect(html).not.toContain("4 people in total.");
   });
 });
 

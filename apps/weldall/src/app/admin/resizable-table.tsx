@@ -35,18 +35,38 @@ export function TableRowAction(props: TableRowActionProps) {
 
 type ResizableTableProps = Omit<ComponentPropsWithoutRef<"table">, "aria-label"> & {
   name: string;
+  status?: ReactNode;
 };
+
+/** The count a filtered table announces, in the same wording across the admin tables. */
+export function tableResultCountText(
+  total: number,
+  hasFilters: boolean,
+  noun: { one: string; many: string },
+) {
+  const label = `${total} ${total === 1 ? noun.one : noun.many}`;
+  if (!hasFilters) return `${label} in total.`;
+  return `${label} ${total === 1 ? "matches" : "match"} these filters.`;
+}
 
 // Mirrors the public directory table: the scroll container is a named region and
 // a tab stop, so a keyboard user can scroll it, and the table carries the name
-// too, so table navigation announces which table it is.
-export function ResizableTable({ children, name, ...props }: ResizableTableProps) {
+// too, so table navigation announces which table it is. The status line above it
+// is the live region that announces what a filter left behind.
+export function ResizableTable({ children, name, status, ...props }: ResizableTableProps) {
   return (
-    <div aria-label={name} className="directory-table-viewport" role="region" tabIndex={0}>
-      <table aria-label={name} {...props}>
-        {children}
-      </table>
-    </div>
+    <>
+      {status ? (
+        <div aria-live="polite" className="min-h-[1.25rem]" role="status">
+          {status}
+        </div>
+      ) : null}
+      <div aria-label={name} className="directory-table-viewport" role="region" tabIndex={0}>
+        <table aria-label={name} {...props}>
+          {children}
+        </table>
+      </div>
+    </>
   );
 }
 
