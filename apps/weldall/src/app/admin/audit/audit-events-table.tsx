@@ -43,12 +43,32 @@ const PAGE_SIZE = 200;
 const sortingParser = createSortingParser(new Set(["occurredAt"]), [
   { id: "occurredAt", desc: true },
 ]);
-const eventTypeOptions = AUDIT_EVENT_TYPES.map((value) => ({
-  value,
-  label: `${auditEventCopy(value).label} (${value})`,
-}));
 const outcomes = ["success", "denied", "failed"] as const;
 const outcomeOptions = outcomes.map((value) => ({ value, label: value }));
+/**
+ * The plain name for the family whose shared label leads with an acronym. A reader meets what
+ * happened first, and the label and the raw code stay underneath it.
+ */
+const PLAIN_EVENT_NAMES: Record<string, string> = {
+  "id_jag.issued": "Desktop client access grant issued",
+  "id_jag.denied": "Desktop client access grant refused",
+  "id_jag.failed": "Desktop client access grant could not be signed",
+};
+/** One sentence, printed once above the rows, that defines the acronym those labels lead with. */
+const ID_JAG_DEFINITION =
+  "An ID-JAG is the short-lived signed grant Weldall gives a desktop client so it can obtain access to one downstream service, and one row means one client received one.";
+const eventTypeOptions = AUDIT_EVENT_TYPES.map((value) => ({
+  value,
+  label: `${auditEventName(value)} (${value})`,
+}));
+type AuditListFilters = {
+  from?: string;
+  to?: string;
+  eventType?: AuditEventType;
+  outcome?: (typeof outcomes)[number];
+  email?: string;
+  userId?: string;
+};
 const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/;
 // The stored timestamp is UTC; the zone is printed so a reader does not have to assume one.
 const zonedTimestamp = new Intl.DateTimeFormat(undefined, {
@@ -104,19 +124,24 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
     ],
     [actorEmail, dateRange, selectedEventType, selectedOutcome, userId],
   );
+  // One filter set feeds both the list query and the save link, so the file cannot drift from
+  // the rows beside it.
+  const listFilters: AuditListFilters = {
+    ...(dateRange
+      ? {
+          from: `${dateRange.start}T00:00:00.000Z`,
+          to: `${dateRange.end}T23:59:59.999Z`,
+        }
+      : {}),
+    ...(selectedEventType ? { eventType: selectedEventType } : {}),
+    ...(selectedOutcome ? { outcome: selectedOutcome } : {}),
+    ...(userId ? { userId } : actorEmail ? { email: actorEmail } : {}),
+  };
   const auditQuery = useQuery(
     trpc.admin.auditEvents.list.queryOptions({
       page: currentPage,
       pageSize: PAGE_SIZE,
-      ...(dateRange
-        ? {
-            from: `${dateRange.start}T00:00:00.000Z`,
-            to: `${dateRange.end}T23:59:59.999Z`,
-          }
-        : {}),
-      ...(selectedEventType ? { eventType: selectedEventType } : {}),
-      ...(selectedOutcome ? { outcome: selectedOutcome } : {}),
-      ...(userId ? { userId } : actorEmail ? { email: actorEmail } : {}),
+      ...listFilters,
       sort: sortingToAuditSort(sorting),
     }),
   );
@@ -135,15 +160,8 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
       : subject
         ? `${visibleEvents.length} of the ${events.length} events on this page match “${subject}”. The saved file holds every match in the log.`
         : auditResultCountText(auditQuery.data?.total ?? 0, hasFilters);
-  const exportHref = auditExportHref({
-    dateRange,
-    eventType: selectedEventType,
-    outcome: selectedOutcome,
-    email: userId ? undefined : actorEmail,
-    userId,
-    subject,
-    sort: sortingToAuditSort(sorting),
-  });
+  const exportHref = auditExportHref(listFilters, subject, sortingToAuditSort(sorting));
+  const hasIdJagRows = visibleEvents.some((event) => event.eventType.startsWith("id_jag."));
   const columns = useMemo<ColumnDef<AuditRow>[]>(
     () => [
       {
@@ -170,10 +188,13 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         enableSorting: false,
         cell: ({ getValue }) => {
           const eventType = getValue<string>();
+          const label = auditEventCopy(eventType).label;
+          const plainName = PLAIN_EVENT_NAMES[eventType];
           return (
             <div className="grid gap-0.5">
-              <Text type="body">{auditEventCopy(eventType).label}</Text>
+              <Text type="body">{plainName ?? label}</Text>
               <Text color="secondary" type="supporting">
+                {plainName ? `${label} · ` : null}
                 <code>{eventType}</code>
               </Text>
             </div>
@@ -305,9 +326,9 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         <TextInput
           hasClear
           isLabelHidden
-          label="Object"
+          label="Subject"
           onChange={(value) => void setTableQuery({ subject: value || null, page: 1 })}
-          placeholder="Object, key or client id…"
+          placeholder="Subject, key or client id…"
           startIcon="search"
           value={subjectQuery}
           width={260}
@@ -327,6 +348,11 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           title={userId ? "Could not load user audit events" : "Could not load audit events"}
           description={auditQuery.error.message}
         />
+      ) : null}
+      {hasIdJagRows ? (
+        <Text color="secondary" type="supporting">
+          {ID_JAG_DEFINITION}
+        </Text>
       ) : null}
       {hasFixtureRows ? (
         <div
@@ -441,7 +467,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
                 onOpenChange={(isOpen) => {
                   if (!isOpen) setSelectedEvent(null);
                 }}
-                title={auditEventCopy(selectedEvent.eventType).label}
+                title={auditEventName(selectedEvent.eventType)}
               />
             }
             content={
@@ -494,26 +520,18 @@ function matchesSubject(event: AuditRow, query: string): boolean {
   );
 }
 
-function auditExportHref(filters: {
-  dateRange: DateRange | null;
-  eventType?: string | undefined;
-  outcome?: string | undefined;
-  email?: string | undefined;
-  userId?: string | undefined;
-  subject: string;
-  sort: string;
-}): string {
-  const params = new URLSearchParams({ sort: filters.sort });
-  if (filters.dateRange) {
-    params.set("from", `${filters.dateRange.start}T00:00:00.000Z`);
-    params.set("to", `${filters.dateRange.end}T23:59:59.999Z`);
+/** The save link carries the list's own filter set, so the file holds the rows the table shows. */
+function auditExportHref(filters: AuditListFilters, subject: string, sort: string): string {
+  const params = new URLSearchParams({ sort });
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value);
   }
-  if (filters.eventType) params.set("eventType", filters.eventType);
-  if (filters.outcome) params.set("outcome", filters.outcome);
-  if (filters.userId) params.set("userId", filters.userId);
-  else if (filters.email) params.set("email", filters.email);
-  if (filters.subject) params.set("subject", filters.subject);
+  if (subject) params.set("subject", subject);
   return `/admin/audit/export?${params.toString()}`;
+}
+
+function auditEventName(eventType: string): string {
+  return PLAIN_EVENT_NAMES[eventType] ?? auditEventCopy(eventType).label;
 }
 
 function outcomeVariant(outcome: AuditEventDto["outcome"]): BadgeVariant {
