@@ -7,7 +7,8 @@ import { AgentsTable } from "./agents-table";
 
 /**
  * The agents Weldall discovered from resources. Until a resource publishes one there is nothing to
- * tabulate, so the page names the switch that turns discovery on instead of drawing an empty table.
+ * tabulate, so the page walks the reader to the switch that turns discovery on: the resource's own
+ * page, opened from its row in the resources list. The list itself renders no switch.
  */
 export default function AgentsPage() {
   const trpc = useTRPC();
@@ -17,12 +18,12 @@ export default function AgentsPage() {
   if (agents.data?.items.length === 0) {
     return (
       <Text color="secondary">
-        Agents stay off until a resource publishes them. Turn on “Discover agents from this
-        resource” on the resource&apos;s row in{" "}
+        Agents stay off until a resource publishes them. Open the resource from its row in{" "}
         <a className="underline" href="/admin/resources">
           Resources
-        </a>
-        ; every agent published that way is listed here.
+        </a>{" "}
+        and turn on “Discover agents from this resource” on the resource page; every agent published
+        that way is listed here.
       </Text>
     );
   }
