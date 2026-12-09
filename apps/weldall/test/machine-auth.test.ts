@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { SignJWT, importJWK, type JWTPayload } from "jose";
 import {
@@ -863,5 +864,157 @@ describe("Expenses A to Expenses B machine authentication", () => {
     await expect(
       obtain([readScopeKey], resourceIdentifier, replacement, "expenses-a-next"),
     ).resolves.toMatchObject({ tokenType: "DPoP" });
+  });
+});
+
+describe("Machine credential administration", () => {
+  const inspectionClientId = `machine-inspection-${randomUUID()}`;
+  const gateEmail = `machine-gate-${randomUUID()}@example.com`;
+  const gateUserId = `machine-gate-${randomUUID()}`;
+
+  afterAll(async () => {
+    const { db } = await import("@weldall/db");
+    await db.emailScopeAssignment.deleteMany({ where: { normalizedEmail: gateEmail } });
+    await db.user.deleteMany({ where: { id: gateUserId } });
+    await db.machineClient.deleteMany({ where: { clientId: inspectionClientId } });
+  });
+
+  it("gates the machine inventory behind welddall:administer", async () => {
+    const { ADMIN_SCOPE_KEY, requireAdminUser } = await import("../src/server/admin/service.js");
+    const { db } = await import("@weldall/db");
+    await db.user.create({
+      data: { email: gateEmail, emailVerified: true, id: gateUserId, name: "Machine gate" },
+    });
+
+    await expect(requireAdminUser(gateUserId)).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const scope = await db.scope.upsert({
+      where: { key: ADMIN_SCOPE_KEY },
+      create: {
+        createdBy: actorId,
+        description: "Weldall administrator",
+        isSystem: true,
+        key: ADMIN_SCOPE_KEY,
+        updatedBy: actorId,
+      },
+      update: {},
+    });
+    await db.emailScopeAssignment.create({
+      data: {
+        createdBy: actorId,
+        grants: { create: { createdBy: actorId, scopeId: scope.id } },
+        normalizedEmail: gateEmail,
+        updatedBy: actorId,
+      },
+    });
+
+    await expect(requireAdminUser(gateUserId)).resolves.toEqual({
+      email: gateEmail,
+      id: gateUserId,
+    });
+  });
+
+  it("exposes each registered key's identifier, issue date and access to the inventory", async () => {
+    const { createMachineClient, getMachineClient, listMachineClients } = await import(
+      "../src/server/machines/service.js"
+    );
+    const inspectionKey = await generateEs256KeyPair();
+    const created = await createMachineClient(
+      {
+        access: { resourceIds: [resourceId], scopeIds: [readScopeId] },
+        clientId: inspectionClientId,
+        key: { kid: "inspection-current", publicJwk: inspectionKey.publicJwk },
+        name: "Machine inspection",
+      },
+      { id: actorId, requestId: `inspect-${randomUUID()}` },
+    );
+
+    const machine = await getMachineClient(created.id);
+    const registeredKey = machine.keys.find(({ kid }) => kid === "inspection-current");
+    if (!registeredKey) throw new Error("The inventory did not return the registered key.");
+
+    expect(registeredKey.revokedAt).toBeNull();
+    expect(Number.isNaN(Date.parse(registeredKey.createdAt))).toBe(false);
+    expect(registeredKey.thumbprint).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(machine.access.resources).toEqual([
+      {
+        id: resourceId,
+        key: expect.any(String),
+        name: "Expenses B machine target",
+        resourceIdentifier,
+      },
+    ]);
+    expect(machine.access.scopeKeys).toEqual([readScopeKey]);
+    // The list the machines page reads must carry the same detail as the detail page.
+    expect((await listMachineClients()).find(({ id }) => id === created.id)).toEqual(machine);
+  });
+
+  it("reconciles the inventory with audit-log clients the inventory does not hold", async () => {
+    const { developmentSeedMachineClientIds, reconcileMachineAudit } = await import(
+      "../src/app/admin/machines/machines-table"
+    );
+    const { listMachineClients } = await import("../src/server/machines/service.js");
+    const seedSource = await readFile(
+      new URL("../../../packages/db/prisma/seed.dev-users.ts", import.meta.url),
+      "utf8",
+    );
+    const unknownClientId = `unknown-${randomUUID()}`;
+    const inventory = (await listMachineClients()).map((machine) => machine.clientId);
+
+    // dev-invoice-sync is development seed usage rather than an inventory row, so the machines page
+    // states that instead of failing on a client it cannot revoke.
+    for (const seedClientId of developmentSeedMachineClientIds) {
+      expect(seedSource).toContain(seedClientId);
+    }
+    expect(developmentSeedMachineClientIds).toContain("dev-invoice-sync");
+
+    const reconciliation = reconcileMachineAudit(inventory, [
+      ...developmentSeedMachineClientIds,
+      unknownClientId,
+      clientId,
+    ]);
+    expect(reconciliation.seed).toEqual(
+      developmentSeedMachineClientIds.filter((id) => !inventory.includes(id)),
+    );
+    expect(reconciliation.unknown).toEqual([unknownClientId]);
+  });
+
+  it("surfaces a token issued for a client the inventory does not hold", async () => {
+    const { db } = await import("@weldall/db");
+    const { listAuditEvents } = await import("../src/server/audit/service.js");
+    const { listMachineClients } = await import("../src/server/machines/service.js");
+    const { reconcileMachineAudit } = await import("../src/app/admin/machines/machines-table");
+    const rogueClientId = `rogue-${randomUUID()}`;
+    await db.auditEvent.create({
+      data: {
+        actorId: rogueClientId,
+        actorType: "machine",
+        clientId: rogueClientId,
+        eventType: "machine_token.issued",
+        metadata: { kid: "rogue-key" },
+        occurredAt: new Date(),
+        outcome: "success",
+        requestId: `rogue-${randomUUID()}`,
+      },
+    });
+
+    // The machines page reads this exact audit window on the server and hands the client IDs to
+    // the table, so a client the inventory does not hold must reach the failed state.
+    const audit = await listAuditEvents({
+      page: 1,
+      pageSize: 200,
+      eventType: "machine_token.issued",
+      sort: "occurredAt.desc",
+    });
+    const inventory = (await listMachineClients()).map((machine) => machine.clientId);
+
+    expect(
+      reconcileMachineAudit(
+        inventory,
+        audit.items.flatMap((event) => (event.clientId ? [event.clientId] : [])),
+      ).unknown,
+    ).toContain(rogueClientId);
+
+    await db.auditEvent.deleteMany({ where: { clientId: rogueClientId } });
   });
 });

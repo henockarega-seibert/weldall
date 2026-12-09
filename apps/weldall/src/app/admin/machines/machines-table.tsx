@@ -25,13 +25,50 @@ import {
 } from "../resizable-table";
 
 const emptyMachines: MachineClientDto[] = [];
+const emptyAuditClientIds: readonly string[] = [];
 
-export function MachinesTable() {
+/**
+ * Client IDs the development seed writes machine token events for
+ * (packages/db/prisma/seed.dev-users.ts, MACHINE_USAGE). Only the first also has an inventory row.
+ */
+export const developmentSeedMachineClientIds = [
+  "dev-expenses-reader",
+  "dev-invoice-sync",
+  "dev-report-builder",
+] as const;
+
+/** Audit-log clients the inventory does not hold, split into development seed and unknown. */
+export function reconcileMachineAudit(
+  inventoryClientIds: Iterable<string>,
+  auditClientIds: Iterable<string>,
+): { seed: string[]; unknown: string[] } {
+  const inventory = new Set(inventoryClientIds);
+  const seeded = new Set<string>(developmentSeedMachineClientIds);
+  const seed = new Set<string>();
+  const unknown = new Set<string>();
+  for (const clientId of auditClientIds) {
+    if (inventory.has(clientId)) continue;
+    (seeded.has(clientId) ? seed : unknown).add(clientId);
+  }
+  return { seed: [...seed].sort(), unknown: [...unknown].sort() };
+}
+
+export function MachinesTable({
+  auditClientIds = emptyAuditClientIds,
+}: {
+  auditClientIds?: readonly string[];
+}) {
   const router = useRouter();
   const trpc = useTRPC();
   const [search, setSearch] = useState("");
   const machinesQuery = useQuery(trpc.admin.machineClients.list.queryOptions());
   const machineData = machinesQuery.data ?? emptyMachines;
+  // The inventory and the audit log must agree; a token issued for a client with no row here
+  // cannot be revoked from this page.
+  const reconciliation = reconcileMachineAudit(
+    machineData.map((machine) => machine.clientId),
+    auditClientIds,
+  );
   const machines = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase();
     if (!needle) return machineData;
@@ -107,11 +144,14 @@ export function MachinesTable() {
         size: 190,
         minSize: 130,
         maxSize: 260,
-        cell: ({ row }) => (
-          <span className="tabular-nums">
-            {row.original.access.resourceIds.length.toLocaleString()}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const count = row.original.access.resources.length;
+          return (
+            <a className="underline tabular-nums" href={machineAccessHref(row.original)}>
+              {`${count.toLocaleString()} ${count === 1 ? "resource" : "resources"}`}
+            </a>
+          );
+        },
       },
       {
         id: "scopes",
@@ -119,11 +159,14 @@ export function MachinesTable() {
         size: 190,
         minSize: 130,
         maxSize: 260,
-        cell: ({ row }) => (
-          <span className="tabular-nums">
-            {row.original.access.scopeIds.length.toLocaleString()}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const count = row.original.access.scopeIds.length;
+          return (
+            <a className="underline tabular-nums" href={machineAccessHref(row.original)}>
+              {`${count.toLocaleString()} ${count === 1 ? "scope" : "scopes"}`}
+            </a>
+          );
+        },
       },
     ],
     [],
@@ -171,6 +214,28 @@ export function MachinesTable() {
           description={machinesQuery.error.message}
           status="error"
           title="Could not load machines"
+        />
+      ) : null}
+
+      {reconciliation.unknown.length > 0 ? (
+        <Banner
+          container="card"
+          description={`The audit log records machine tokens for ${reconciliation.unknown.join(
+            ", ",
+          )}, which the inventory does not hold, so they cannot be revoked from here.`}
+          status="error"
+          title="Tokens were issued for a client the inventory does not hold"
+        />
+      ) : null}
+
+      {reconciliation.seed.length > 0 ? (
+        <Banner
+          container="card"
+          description={`${reconciliation.seed.join(
+            ", ",
+          )} appear in the audit log without a machine client row because the development seed writes their token events for the usage statistics. A production deployment has neither the seed nor these events.`}
+          status="warning"
+          title="The development seed records tokens for clients outside the inventory"
         />
       ) : null}
 
@@ -244,6 +309,10 @@ export function MachinesTable() {
       </TableContext.Provider>
     </>
   );
+}
+
+function machineAccessHref(machine: MachineClientDto) {
+  return `/admin/machines/${machine.id}#machine-access-title`;
 }
 
 export function machineResultCountText(total: number, hasFilters: boolean) {
