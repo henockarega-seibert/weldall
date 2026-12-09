@@ -64,6 +64,12 @@ export default async function SkillsPage() {
         />
       </DirectoryHeader>
       <main className="skill-directory-main">
+        {/* The first screen a signed-in person sees, so the product names itself before the list. */}
+        <p className="mb-6 mt-0 max-w-prose text-sm leading-relaxed">
+          Weldall is the access layer between your agents and your company&apos;s APIs: it publishes
+          the skills those agents can use and decides which scopes each person, group and machine
+          holds.
+        </p>
         <SkillDirectoryOrientation counts={counts} skills={directorySkills} />
         <SkillDirectory retrievalCounts={retrievalCounts} skills={directorySkills} />
       </main>
