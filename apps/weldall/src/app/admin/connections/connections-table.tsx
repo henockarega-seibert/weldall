@@ -5,7 +5,7 @@ import { ManagementBadge } from "@/components/admin/management-badge";
 import { useRouter } from "next/navigation";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
 import { Card } from "@astryxdesign/core/Card";
-import { Badge } from "@astryxdesign/core/Badge";
+import { Badge, type BadgeVariant } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -46,19 +46,20 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
 });
+type LegendEntry = readonly [{ label: string; variant: BadgeVariant }, string];
 /** Explains every badge the status column can show; labels come from the same function as the cells. */
-const statusLegend = [
+const statusLegend: readonly LegendEntry[] = [
   [
     connectionBadge({ enabled: true, hasCredential: true, status: "READY" }),
     "The credential is stored and the provider has not asked for a reconnect.",
   ],
   [
     connectionBadge({ enabled: true, hasCredential: false, status: "READY" }),
-    "Weldall stores no credential for this connection.",
+    "Missing credential: Weldall stores no credential for this connection.",
   ],
   [
     connectionBadge({ enabled: false, hasCredential: true, status: "READY" }),
-    "Turned off by an administrator or the owner.",
+    "Turned off: an administrator or the owner switched this connection off.",
   ],
   [
     connectionBadge({ enabled: true, hasCredential: true, status: "REFRESHING" }),
@@ -72,11 +73,21 @@ const statusLegend = [
     connectionBadge({ enabled: true, hasCredential: true, status: "REVOCATION_PENDING" }),
     "Access is withdrawn and provider revocation is not confirmed yet.",
   ],
-] as const;
-const envelopeProviderNames = {
-  LOCAL_ENV: "the deployment's local environment key",
-  OPENBAO: "an OpenBao transit key",
-} as const;
+];
+/** Explains the two access types; the labels match the Type column and the access filter. */
+const accessLegend: readonly LegendEntry[] = [
+  [
+    { label: "Personal", variant: "info" },
+    "Personal: the person who connects a provider account is the only one who can use it.",
+  ],
+  [
+    { label: "Shared", variant: "info" },
+    "Shared: an administrator creates it with a stable identifier and names its credential manager, and anyone holding all of its Weldall use scopes can use it.",
+  ],
+];
+/** Stated once here and once on /admin/connectors; keep both pages in step. */
+const storageModel =
+  "Weldall encrypts every connection credential at rest and keeps the wrapping key outside the database: Local environment key wraps it with the deployment's WELDALL_CONNECTOR_KEK variable, OpenBao wraps it with one Transit key per connector, and Weldall rotates neither.";
 
 /** Compact connection overview; inspection and destructive actions live on the detail page. */
 export function ConnectionsTable() {
@@ -84,7 +95,6 @@ export function ConnectionsTable() {
   const [adding, setAdding] = useState(false);
   const trpc = useTRPC();
   const connectionsQuery = useQuery(trpc.admin.managed.connections.queryOptions());
-  const configurationQuery = useQuery(trpc.admin.managed.configuration.queryOptions());
   const data = connectionsQuery.data ?? emptyConnections;
   const [filters, setFilters] = useQueryStates(
     {
@@ -104,18 +114,6 @@ export function ConnectionsTable() {
         .map((value) => ({ value, label: value })),
     [data],
   );
-  const credentialStorage = useMemo(() => {
-    const providers = new Map(
-      (configurationQuery.data?.connectors ?? []).map(
-        (connector) => [connector.config.key, connector.config.envelopeProvider] as const,
-      ),
-    );
-    const named = [...new Set(data.map((row) => row.connectorKey))].flatMap((key) => {
-      const provider = providers.get(key);
-      return provider ? [`${key} uses ${envelopeProviderNames[provider]}`] : [];
-    });
-    return `Credentials are stored encrypted at rest in Weldall${named.length ? `: ${named.join(", ")}` : ""}. The Owner column names the person responsible for a connection, not where its credential is stored.`;
-  }, [configurationQuery.data, data]);
   const hasFilters = Boolean(
     filters.search || filters.status || filters.connector || filters.access,
   );
@@ -128,8 +126,7 @@ export function ConnectionsTable() {
         minSize: 180,
         maxSize: 440,
         cell: ({ row }) => {
-          const detail =
-            row.original.accessMode === "OWNER_ONLY" ? row.original.accountName : row.original.key;
+          const detail = connectionDetail(row.original);
           return (
             <OverflowFade title={detail ? `${row.original.name} · ${detail}` : row.original.name}>
               <div className="flex w-max gap-2 whitespace-nowrap">
@@ -258,21 +255,12 @@ export function ConnectionsTable() {
         column names the provider integration it belongs to. Open a connection for its scopes,
         permissions and usage.
       </Text>
-      <div
-        aria-label="Connection status legend"
-        className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
-        role="group"
-      >
-        {statusLegend.map(([badge, meaning]) => (
-          <div className="flex flex-wrap items-center gap-2" key={badge.label}>
-            <Badge {...badge} />
-            <Text color="secondary" type="supporting">
-              {meaning}
-            </Text>
-          </div>
-        ))}
-      </div>
-      <Text color="secondary">{credentialStorage}</Text>
+      <Legend entries={statusLegend} label="Connection status legend" />
+      <Legend entries={accessLegend} label="Connection type legend" />
+      <Text color="secondary">
+        {storageModel} The Owner column names the person responsible for a connection, not where its
+        credential is stored.
+      </Text>
       <div
         className="flex flex-wrap items-center gap-3"
         role="group"
@@ -353,10 +341,11 @@ export function ConnectionsTable() {
               <TableBody>
                 {table.getRowModel().rows.map((row) => {
                   const href = `/admin/connections/${encodeURIComponent(row.original.id)}`;
+                  const label = connectionLinkLabel(row.original);
                   return (
                     <TableRow
                       key={row.id}
-                      aria-label={`Open ${row.original.name}`}
+                      aria-label={label}
                       data-clickable="true"
                       onClick={(event) => {
                         if (!isInteractiveTableTarget(event.target, event.currentTarget))
@@ -366,7 +355,7 @@ export function ConnectionsTable() {
                       {row.getVisibleCells().map((cell, index) => (
                         <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
                           {index === 0 ? (
-                            <TableRowAction href={href} label={`Open ${row.original.name}`}>
+                            <TableRowAction href={href} label={label}>
                               {flexRender(cell.column.columnDef.cell, cell.getContext())}
                             </TableRowAction>
                           ) : (
@@ -404,4 +393,31 @@ export function ConnectionsTable() {
       </TableContext.Provider>
     </>
   );
+}
+
+/** Renders one labelled legend group; the badge comes from the same source as the table cell. */
+function Legend({ label, entries }: { label: string; entries: readonly LegendEntry[] }) {
+  return (
+    <div aria-label={label} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" role="group">
+      {entries.map(([badge, meaning]) => (
+        <div className="flex flex-wrap items-center gap-2" key={badge.label}>
+          <Badge {...badge} />
+          <Text color="secondary" type="supporting">
+            {meaning}
+          </Text>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Second line of the Connection cell: the provider account for personal rows, the key for shared ones. */
+function connectionDetail(row: ConnectionRow) {
+  return row.accessMode === "OWNER_ONLY" ? row.accountName : row.key;
+}
+
+/** Link names repeat that detail so two connections cannot sound alike. */
+function connectionLinkLabel(row: ConnectionRow) {
+  const detail = connectionDetail(row);
+  return detail ? `Open ${row.name} (${detail})` : `Open ${row.name}`;
 }
