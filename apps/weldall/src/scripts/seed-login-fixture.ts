@@ -29,7 +29,7 @@ const ADMIN_ACCOUNT: FixtureAccount = {
 
 /** The account that can sign in and nothing else, so the refusal path has a real visitor. */
 const NON_ADMIN_ACCOUNTS: readonly FixtureAccount[] = [
-  { email: `bob@${FIXTURE_EMAIL_DOMAIN}`, name: "Bob Fixture", scopeKeys: [LOGIN_SCOPE_KEY] },
+  { email: `carol@${FIXTURE_EMAIL_DOMAIN}`, name: "Carol Fixture", scopeKeys: [LOGIN_SCOPE_KEY] },
 ];
 
 /** Every account the dev/e2e stack logs in as. */

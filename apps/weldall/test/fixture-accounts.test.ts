@@ -83,7 +83,7 @@ describe("login fixture accounts", () => {
   it("marks both fixture accounts as test data", () => {
     expect(FIXTURE_ACCOUNTS.map((account) => account.email)).toEqual([
       "alice@example.com",
-      "bob@example.com",
+      "carol@example.com",
     ]);
     for (const account of FIXTURE_ACCOUNTS)
       expect(account.email.endsWith(`@${TEST_EMAIL_DOMAIN}`)).toBe(true);
