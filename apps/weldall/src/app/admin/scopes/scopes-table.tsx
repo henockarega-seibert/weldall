@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import type { AnyFieldApi } from "@tanstack/react-form";
 import type { ColumnDef, SortingState, Updater } from "@tanstack/react-table";
 import { Card } from "@astryxdesign/core/Card";
@@ -315,7 +315,8 @@ export function ScopesTable() {
   );
 }
 
-function ScopeDialog({
+/** Exported for the render test: a create submit is single-flight and closes once. */
+export function ScopeDialog({
   scope,
   onClose,
   onDelete,
@@ -329,6 +330,9 @@ function ScopeDialog({
   const trpc = useTRPC();
   const formId = useId();
   const operationToast = useOperationToast();
+  // A ref, not the form's submitting state: two submits can arrive before React
+  // re-renders the disabled button, and both would otherwise create a scope.
+  const submitPending = useRef(false);
   const createMutation = useMutation(
     trpc.admin.scopes.create.mutationOptions({
       onSuccess: () => operationToast.success("Scope created", "scope-save"),
@@ -348,19 +352,25 @@ function ScopeDialog({
       description: scope?.description ?? "",
     },
     onSubmit: async ({ value }) => {
-      if (scope) {
-        await updateMutation.mutateAsync({
-          id: scope.id,
-          description: value.description.trim(),
-          expectedVersion: scope.version,
-        });
-      } else {
-        await createMutation.mutateAsync({
-          key: value.key.trim(),
-          description: value.description.trim(),
-        });
+      if (submitPending.current) return;
+      submitPending.current = true;
+      try {
+        if (scope) {
+          await updateMutation.mutateAsync({
+            id: scope.id,
+            description: value.description.trim(),
+            expectedVersion: scope.version,
+          });
+        } else {
+          await createMutation.mutateAsync({
+            key: value.key.trim(),
+            description: value.description.trim(),
+          });
+        }
+        await onSaved();
+      } finally {
+        submitPending.current = false;
       }
-      await onSaved();
     },
   });
   const changeOpen = (open: boolean) => {
@@ -458,7 +468,7 @@ function ScopeDialog({
                 {(canSubmit) => (
                   <Button
                     form={formId}
-                    isDisabled={!canSubmit}
+                    isDisabled={!canSubmit || mutation.isPending}
                     isLoading={mutation.isPending}
                     label={scope ? "Save scope" : "Create scope"}
                     type="submit"

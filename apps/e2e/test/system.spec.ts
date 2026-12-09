@@ -231,10 +231,15 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
 
   await page.getByRole("button", { name: "Create scope" }).click();
   const scopeDialog = page.getByRole("dialog");
-  await scopeDialog.getByLabel("Scope key").fill("e2e:temporary");
+  // Per run: a key left behind by an earlier run must never collide with this one.
+  const scopeKey = `e2e:temporary-${Date.now().toString(36)}`;
+  await scopeDialog.getByLabel("Scope key").fill(scopeKey);
   await scopeDialog.getByLabel("Description").fill("Temporary E2E scope");
   await scopeDialog.getByRole("button", { name: "Create scope" }).click();
-  const temporaryScopeRow = page.getByRole("row").filter({ hasText: "e2e:temporary" });
+  // The first submit closes the dialog exactly once; a second create would fail as a
+  // duplicate key and leave the dialog open with an error.
+  await expect(scopeDialog).toBeHidden();
+  const temporaryScopeRow = page.getByRole("row").filter({ hasText: scopeKey });
   await expect(temporaryScopeRow).toBeVisible();
   await temporaryScopeRow.click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete scope" }).click();
