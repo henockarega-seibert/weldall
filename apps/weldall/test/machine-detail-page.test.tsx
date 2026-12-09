@@ -2,36 +2,55 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminLayout from "../src/app/admin/layout";
-import { MachineDetail, keyLastUse } from "../src/app/admin/machines/machine-detail";
+import MachinePage, {
+  generateMetadata,
+} from "../src/app/admin/machines/[machineId]/page";
+import { MachineDetail } from "../src/app/admin/machines/machine-detail";
 import { reconcileMachineAudit } from "../src/app/admin/machines/machine-audit";
 import { MachinesTable } from "../src/app/admin/machines/machines-table";
 import type { MachineClientDto } from "../src/server/machines/service";
 
-const mocks = vi.hoisted(() => ({
-  machine: undefined as MachineClientDto | undefined,
-  machines: [] as MachineClientDto[],
-  auditItems: [] as {
-    clientId: string | null;
-    occurredAt: string;
-    metadata: unknown;
-  }[],
-  accessOptions: { resources: [], scopes: [] } as Record<string, unknown>,
-  redirect: vi.fn(),
-  requireAdminUser: vi.fn(),
-  getSession: vi.fn(),
-}));
+const mocks = vi.hoisted(() => {
+  class AdminDomainError extends Error {
+    constructor(
+      readonly code: string,
+      message: string,
+    ) {
+      super(message);
+      this.name = "AdminDomainError";
+    }
+  }
+  return {
+    AdminDomainError,
+    machine: undefined as MachineClientDto | undefined,
+    machines: [] as MachineClientDto[],
+    accessOptions: { resources: [], scopes: [] } as Record<string, unknown>,
+    redirect: vi.fn(),
+    notFound: vi.fn(),
+    titles: [] as string[],
+    requireAdminUser: vi.fn(),
+    getSession: vi.fn(),
+    getMachineClient: vi.fn(),
+  };
+});
 
 vi.mock("next/navigation", () => ({
   redirect: mocks.redirect,
+  notFound: mocks.notFound,
+  usePathname: () => "/admin/machines/machine-1",
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("../src/server/auth/auth", () => ({
   auth: { api: { getSession: mocks.getSession } },
 }));
+vi.mock("../src/server/machines/service", () => ({
+  getMachineClient: mocks.getMachineClient,
+}));
 vi.mock("../src/server/admin/service", () => ({
   ADMIN_SCOPE_KEY: "weldall:administer",
   requireAdminUser: mocks.requireAdminUser,
+  AdminDomainError: mocks.AdminDomainError,
 }));
 vi.mock("../src/app/_components/admin-frame", () => ({
   AdminFrame: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -39,22 +58,27 @@ vi.mock("../src/app/_components/admin-frame", () => ({
 vi.mock("../src/app/_components/herocrumbs", () => ({
   AdminPageChrome: ({ children }: { children: ReactNode }) => <>{children}</>,
   HerocrumbsActions: ({ children }: { children: ReactNode }) => <>{children}</>,
+  // The tab title is written in an effect, which a static render cannot run, so the
+  // component's input is what this render can prove.
+  HerocrumbsTitle: ({ title }: { title: string }) => {
+    mocks.titles.push(title);
+    return <span data-herocrumb-title={title} />;
+  },
 }));
 vi.mock("../src/app/_components/use-operation-toast", () => ({
   useOperationToast: () => ({ success: vi.fn(), error: vi.fn() }),
 }));
 vi.mock("@tanstack/react-query", () => ({
-  useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
-    if (queryKey[0] === "machine")
-      return { data: mocks.machine, error: null, isPending: !mocks.machine };
-    if (queryKey[0] === "machines") return { data: mocks.machines, error: null, isPending: false };
-    if (queryKey[0] === "audit")
-      return {
-        data: { items: mocks.auditItems, total: mocks.auditItems.length },
-        error: null,
-        isPending: false,
-      };
-    if (queryKey[0] === "access-options")
+  useQuery: (options: { queryKey: unknown[]; initialData?: unknown }) => {
+    if (options.queryKey[0] === "machine") {
+      const data = mocks.machine ?? options.initialData;
+      return { data, error: null, isPending: !data };
+    }
+    if (options.queryKey[0] === "machines")
+      return { data: mocks.machines, error: null, isPending: false };
+    if (options.queryKey[0] === "audit")
+      return { data: { items: [], total: 0 }, error: null, isPending: false };
+    if (options.queryKey[0] === "access-options")
       return { data: mocks.accessOptions, error: null, isPending: false };
     return { data: undefined, error: null, isPending: false };
   },
@@ -87,8 +111,12 @@ vi.mock("../src/trpc/react", () => ({
 beforeEach(() => {
   mocks.machine = undefined;
   mocks.machines = [];
-  mocks.auditItems = [];
   mocks.accessOptions = { resources: [], scopes: [] };
+  mocks.titles = [];
+  mocks.getMachineClient.mockReset();
+  mocks.notFound.mockImplementation(() => {
+    throw Object.assign(new Error("NEXT_NOT_FOUND"), { digest: "NEXT_NOT_FOUND" });
+  });
 });
 
 afterEach(() => {
@@ -149,6 +177,10 @@ function machineFixture(overrides: Partial<MachineClientDto> = {}): MachineClien
   };
 }
 
+function notFoundError() {
+  return new mocks.AdminDomainError("NOT_FOUND", "Machine client not found.");
+}
+
 describe("machine credential administration gate", () => {
   it("redirects a visitor without a session to the login page", async () => {
     mocks.getSession.mockResolvedValue(null);
@@ -180,47 +212,131 @@ describe("machine credential administration gate", () => {
   });
 });
 
+describe("machine detail route", () => {
+  it("renders the machine at the id the inventory row links", async () => {
+    mocks.machines = [machineFixture()];
+    const table = renderToStaticMarkup(<MachinesTable />);
+    const linkedId = table.match(/href="\/admin\/machines\/(machine-[^"#]+)"/)?.[1];
+    expect(linkedId).toBe("machine-1");
+    // The row links the record id, never the client id the seed also knows.
+    expect(table).not.toContain("/admin/machines/dev-expenses-reader");
+
+    mocks.getMachineClient.mockResolvedValue(machineFixture());
+    const html = renderToStaticMarkup(
+      await MachinePage({ params: Promise.resolve({ machineId: linkedId ?? "" }) }),
+    );
+
+    // The row's segment is the id the page reads, and the page renders that machine.
+    expect(mocks.getMachineClient).toHaveBeenCalledWith("machine-1");
+    expect(html).toContain("Development expenses reader");
+    expect(html).toContain("expenses-a-current");
+    expect(html).toContain('data-herocrumb-title="Development expenses reader"');
+  });
+
+  it("renders no spinner while the record the page read is in hand", async () => {
+    mocks.getMachineClient.mockResolvedValue(machineFixture());
+
+    const html = renderToStaticMarkup(
+      await MachinePage({ params: Promise.resolve({ machineId: "machine-1" }) }),
+    );
+
+    expect(html).not.toContain("Loading machine…");
+    expect(html).toContain("Development expenses reader");
+  });
+
+  it("falls back to the loading state only when no record was read", () => {
+    const html = renderToStaticMarkup(<MachineDetail machineId="machine-1" />);
+
+    expect(html).toContain("Loading machine…");
+    expect(html).toContain('data-herocrumb-title="Machine"');
+  });
+
+  it("renders a not-found state for a machine the inventory does not hold", async () => {
+    mocks.getMachineClient.mockRejectedValue(notFoundError());
+
+    await expect(MachinePage({ params: Promise.resolve({ machineId: "gone" }) })).rejects.toThrow(
+      "NEXT_NOT_FOUND",
+    );
+    expect(mocks.notFound).toHaveBeenCalledTimes(1);
+    expect(mocks.getMachineClient).toHaveBeenCalledWith("gone");
+  });
+
+  it("does not report a storage failure as a missing machine", async () => {
+    mocks.getMachineClient.mockRejectedValue(new Error("connection refused"));
+
+    await expect(
+      MachinePage({ params: Promise.resolve({ machineId: "machine-1" }) }),
+    ).rejects.toThrow("connection refused");
+    expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+
+  it("names the document title after the machine", async () => {
+    mocks.getMachineClient.mockResolvedValue(machineFixture());
+
+    await expect(
+      generateMetadata({ params: Promise.resolve({ machineId: "machine-1" }) }),
+    ).resolves.toEqual({ title: "Development expenses reader" });
+    expect(mocks.getMachineClient).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes the machine's name to the tab", async () => {
+    const { applyDocumentTitle } =
+      await vi.importActual<typeof import("../src/app/_components/herocrumbs")>(
+        "../src/app/_components/herocrumbs",
+      );
+    mocks.getMachineClient.mockResolvedValue(machineFixture());
+
+    renderToStaticMarkup(
+      await MachinePage({ params: Promise.resolve({ machineId: "machine-1" }) }),
+    );
+    vi.stubGlobal("document", { title: "" });
+    applyDocumentTitle(mocks.titles.at(-1) ?? "");
+
+    expect(document.title).toBe("Development expenses reader: Weldall");
+    vi.unstubAllGlobals();
+  });
+
+  it("names the document title after a machine that is gone without throwing", async () => {
+    mocks.getMachineClient.mockRejectedValue(notFoundError());
+
+    await expect(generateMetadata({ params: Promise.resolve({ machineId: "gone" }) })).resolves.toEqual(
+      { title: "Machine not found" },
+    );
+  });
+});
+
 describe("machine key detail", () => {
-  it("shows every key's identifier, issue date, expiry, last use, access and revoke action", () => {
+  it("shows every key's identifier, creation date, revoked state, access and revoke action", () => {
     mocks.machine = machineFixture();
-    mocks.auditItems = [
-      {
-        clientId: "dev-expenses-reader",
-        occurredAt: "2026-02-03T11:30:00.000Z",
-        metadata: { kid: "expenses-a-current" },
-      },
-      {
-        clientId: "dev-expenses-reader",
-        occurredAt: "2026-02-02T07:00:00.000Z",
-        metadata: { kid: "expenses-a-current" },
-      },
-      {
-        clientId: "dev-expenses-reader",
-        occurredAt: "2026-02-04T07:00:00.000Z",
-        metadata: { kid: "dev-seed" },
-      },
-      {
-        clientId: "another-client",
-        occurredAt: "2026-02-05T07:00:00.000Z",
-        metadata: { kid: "expenses-a-retired" },
-      },
-    ];
 
     const html = renderToStaticMarkup(<MachineDetail machineId="machine-1" />);
 
     expect(html).toContain("expenses-a-current");
     expect(html).toContain("expenses-a-retired");
+    expect(html).toContain(">Created<");
     expect(html).toContain('dateTime="2026-01-05T09:00:00.000Z"');
-    expect(html).toContain("No expiry");
+    expect(html).toContain('dateTime="2026-01-01T08:00:00.000Z"');
+    expect(html).toContain(">Active<");
+    expect(html).toContain(">Revoked<");
+    // The revoked key carries the date it was revoked; the active one carries no lifetime claim.
     expect(html).toContain('dateTime="2026-02-01T10:00:00.000Z"');
-    // Last use comes from this client's own token issues, newest first.
-    expect(html).toContain('dateTime="2026-02-03T11:30:00.000Z"');
-    expect(html).toContain("No recorded use");
     expect(html).toContain("Resources: Expenses API");
     expect(html).toContain(`Scopes: ${expensesScopeKey}, expenses:create`);
     expect(html).toContain("JCEYCAgICQoLCg0ODxAREhMUFRYXGBkaGxwdHh8");
     // Only the active key can be revoked.
     expect(html.match(/>Revoke</g)).toHaveLength(1);
+  });
+
+  it("leaves last use, owner and lifetime off the page", () => {
+    mocks.machine = machineFixture();
+
+    const html = renderToStaticMarkup(<MachineDetail machineId="machine-1" />);
+
+    expect(html).not.toContain("Last use");
+    expect(html).not.toContain("No recorded use");
+    expect(html).not.toContain("Expires");
+    expect(html).not.toContain("No expiry");
+    expect(html).not.toContain("Owner");
   });
 
   it("states that keys do not expire", () => {
@@ -229,24 +345,6 @@ describe("machine key detail", () => {
     const html = renderToStaticMarkup(<MachineDetail machineId="machine-1" />);
 
     expect(html).toContain("A key stays valid until it is revoked");
-  });
-});
-
-describe("keyLastUse", () => {
-  it("keeps the newest issue per key ID for the client and ignores other clients", () => {
-    const lastUse = keyLastUse("client-1", [
-      { clientId: "client-1", occurredAt: "2026-02-03T11:30:00.000Z", metadata: { kid: "a" } },
-      { clientId: "client-1", occurredAt: "2026-02-02T07:00:00.000Z", metadata: { kid: "a" } },
-      { clientId: "client-1", occurredAt: "2026-02-09T07:00:00.000Z", metadata: { kid: "b" } },
-      { clientId: "client-2", occurredAt: "2026-03-09T07:00:00.000Z", metadata: { kid: "a" } },
-      { clientId: "client-1", occurredAt: "2026-04-09T07:00:00.000Z", metadata: null },
-      { clientId: "client-1", occurredAt: "2026-05-09T07:00:00.000Z", metadata: { kid: 7 } },
-    ]);
-
-    expect([...lastUse]).toEqual([
-      ["a", "2026-02-03T11:30:00.000Z"],
-      ["b", "2026-02-09T07:00:00.000Z"],
-    ]);
   });
 });
 
