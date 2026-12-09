@@ -87,20 +87,28 @@ beforeEach(() => {
 });
 
 describe("public agents and apps empty states", () => {
-  it("says agents stay off until a resource publishes them, naming the switch exactly", async () => {
+  it("says agents stay off until an administrator flips the switch on the resource page", async () => {
     const text = readableText(renderToStaticMarkup(await AgentsPage()));
 
     expect(text).toContain("No agents are published yet");
-    expect(text).toContain("Agents stay off until a resource publishes them.");
-    expect(text).toContain("“Discover agents from this resource”");
+    expect(text).toContain(
+      "Agents stay off until an administrator turns on “Discover agents from this resource” on a resource’s page in Administration.",
+    );
+    expect(text).toContain(
+      "Agents that resource publishes, and that you own or hold a permission for, then appear here.",
+    );
   });
 
-  it("says apps stay off until a resource publishes them, naming the switch exactly", async () => {
+  it("says apps stay off until an administrator flips the switch on the resource page", async () => {
     const text = readableText(renderToStaticMarkup(await AppsPage()));
 
     expect(text).toContain("No apps are published yet");
-    expect(text).toContain("Apps stay off until a resource publishes them.");
-    expect(text).toContain("“Discover apps from this resource”");
+    expect(text).toContain(
+      "Apps stay off until an administrator turns on “Discover apps from this resource” on a resource’s page in Administration.",
+    );
+    expect(text).toContain(
+      "Apps that resource publishes, and that you own or hold a permission for, then appear here.",
+    );
   });
 
   it("sends no public reader to an admin page and keeps the old client-origin story out", async () => {
@@ -118,22 +126,24 @@ describe("public agents and apps empty states", () => {
 });
 
 describe("admin empty states", () => {
-  it("names the agent switch and links the resource row that holds it", () => {
+  it("walks the agent reader from the resource row to the switch on the resource page", () => {
     const html = renderToStaticMarkup(<AdminAgentsPage />);
     const text = readableText(html);
 
-    expect(text).toContain("Agents stay off until a resource publishes them.");
-    expect(text).toContain("“Discover agents from this resource”");
+    expect(text).toContain(
+      "Agents stay off until a resource publishes them. Open the resource from its row in Resources and turn on “Discover agents from this resource” on the resource page; every agent published that way is listed here.",
+    );
     expect(html).toContain('href="/admin/resources"');
     expect(html).not.toContain("admin-resizable-table");
   });
 
-  it("names the app switch and links the resource row that holds it", () => {
+  it("walks the app reader from the resource row to the switch on the resource page", () => {
     const html = renderToStaticMarkup(<AdminAppsPage />);
     const text = readableText(html);
 
-    expect(text).toContain("Apps stay off until a resource publishes them.");
-    expect(text).toContain("“Discover apps from this resource”");
+    expect(text).toContain(
+      "Apps stay off until a resource publishes them. Open the resource from its row in Resources and turn on “Discover apps from this resource” on the resource page; every app published that way is listed here.",
+    );
     expect(html).toContain('href="/admin/resources"');
     expect(html).not.toContain("admin-resizable-table");
   });
@@ -165,22 +175,74 @@ describe("one origin story", () => {
     for (const [name, html] of pages) {
       const text = readableText(html);
 
-      expect(text, name).toMatch(/(Agents|Apps) stay off until a resource publishes them\./u);
+      expect(text, name).toMatch(
+        /(Agents|Apps) stay off until (a resource publishes them|an administrator turns on)/u,
+      );
       expect(text, name).toMatch(/“Discover (agents|apps) from this resource”/u);
+      expect(text, name).toMatch(/on (a resource’s|the resource) page/u);
       expect(text, name).not.toContain("were discovered");
     }
   });
 
-  it("quotes the control label the resource page renders", () => {
-    const source = readFileSync(
-      new URL("../src/app/admin/resources/resource-detail.tsx", import.meta.url),
-      "utf8",
-    );
+  it("never sends a reader to a switch on a row, because no row renders one", async () => {
+    const pages: [string, string][] = [
+      ["public agents", renderToStaticMarkup(await AgentsPage())],
+      ["public apps", renderToStaticMarkup(await AppsPage())],
+      ["admin agents", renderToStaticMarkup(<AdminAgentsPage />)],
+      ["admin apps", renderToStaticMarkup(<AdminAppsPage />)],
+    ];
 
-    expect(source).toContain('label="Discover agents from this resource"');
-    expect(source).toContain('label="Discover apps from this resource"');
+    for (const [name, html] of pages) {
+      const text = readableText(html);
+
+      expect(text, name).not.toContain("resource's row");
+      expect(text, name).not.toContain("resource’s row");
+    }
+  });
+
+  it("links every page that tells the reader to turn the switch on to the list that opens it", async () => {
+    const pages: [string, string][] = [
+      ["public agents", renderToStaticMarkup(await AgentsPage())],
+      ["public apps", renderToStaticMarkup(await AppsPage())],
+      ["admin agents", renderToStaticMarkup(<AdminAgentsPage />)],
+      ["admin apps", renderToStaticMarkup(<AdminAppsPage />)],
+    ];
+
+    for (const [name, html] of pages) {
+      if (!/\bturn on\b/u.test(readableText(html))) continue;
+      expect(html, name).toContain('href="/admin/resources"');
+    }
+    // The two admin pages are the ones that instruct the reader, and both carry the link above.
+    expect(readableText(pages[2][1])).toMatch(/\bturn on\b/u);
+    expect(readableText(pages[3][1])).toMatch(/\bturn on\b/u);
   });
 });
+
+describe("the quoted control is the one the resource page renders", () => {
+  it("takes both switch labels from the resource detail page, and from nowhere else", () => {
+    const detail = source("../src/app/admin/resources/resource-detail.tsx");
+    const list = source("../src/app/admin/resources/resources-table.tsx");
+
+    expect(detail).toContain('label="Discover agents from this resource"');
+    expect(detail).toContain('label="Discover apps from this resource"');
+    expect(list).not.toContain("Discover agents from this resource");
+    expect(list).not.toContain("Discover apps from this resource");
+  });
+
+  it("names the row action the resources list actually renders", () => {
+    const list = source("../src/app/admin/resources/resources-table.tsx");
+
+    expect(list).toContain('header: "Agent discovery"');
+    expect(list).toContain('header: "App discovery"');
+    expect(list).toContain("TableRowAction");
+    expect(list).toContain("Open ${row.original.name}");
+  });
+});
+
+/** The source of a file the copy claims something about. */
+function source(path: string): string {
+  return readFileSync(new URL(path, import.meta.url), "utf8");
+}
 
 /** Text as a reader sees it: tags removed, whitespace collapsed. */
 function readableText(html: string): string {
