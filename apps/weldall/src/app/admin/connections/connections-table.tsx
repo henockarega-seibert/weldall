@@ -162,20 +162,22 @@ export function ConnectionsTable() {
         maxSize: 180,
       },
       {
-        id: "reaches",
-        accessorFn: (row) => connectionScopeLabels(row).join(", "),
-        header: "Reaches",
+        id: "requested",
+        accessorFn: (row) => connectionPermissionLabels(row, "requested").join(", "),
+        header: "Requested permissions",
         size: 260,
         minSize: 180,
         maxSize: 420,
-        cell: ({ row }) => {
-          const labels = connectionScopeLabels(row.original);
-          return labels.length ? (
-            <OverflowFade title={labels.join(", ")}>{labels.join(", ")}</OverflowFade>
-          ) : (
-            <Text color="secondary">No permissions recorded</Text>
-          );
-        },
+        cell: ({ row }) => <PermissionCell row={row.original} side="requested" />,
+      },
+      {
+        id: "reaches",
+        accessorFn: (row) => connectionPermissionLabels(row, "granted").join(", "),
+        header: "Granted permissions (Reaches)",
+        size: 280,
+        minSize: 180,
+        maxSize: 460,
+        cell: ({ row }) => <PermissionCell row={row.original} side="granted" />,
       },
       {
         id: "audience",
@@ -310,10 +312,11 @@ export function ConnectionsTable() {
       </HerocrumbsActions>
       <Text color="secondary">
         Each row is one connection: a stored credential for one provider account. The Connector
-        column names the provider integration it belongs to. The Reaches column names the
-        permissions the provider actually granted, the Audience column names who can use the
-        connection from Weldall, and the Use scopes column names the Weldall scopes that grant that
-        use.
+        column names the provider integration it belongs to. The Requested permissions column names
+        what Weldall asked the provider for, the Granted permissions column names what the provider
+        actually returned, and a permission only one of the two carries is marked in the column that
+        carries it. The Audience column names who can use the connection from Weldall, and the Use
+        scopes column names the Weldall scopes that grant that use.
       </Text>
       <Legend entries={statusLegend} label="Connection status legend" />
       <Legend entries={accessLegend} label="Connection type legend" />
@@ -471,10 +474,48 @@ function Legend({ label, entries }: { label: string; entries: readonly LegendEnt
   );
 }
 
-/** What the stored credential can reach, in the provider's own words, never the raw scope IDs alone. */
-function connectionScopeLabels(row: ConnectionRow) {
+/** The provider's words for one side of the permission pair, so both columns are read the same way. */
+function connectionPermissionLabels(row: ConnectionRow, side: "requested" | "granted") {
   const labels = row.scopeLabels ?? {};
-  return (row.grantedScopes ?? []).map((scope) => labels[scope] ?? scope);
+  return (side === "requested" ? (row.selectedScopes ?? []) : (row.grantedScopes ?? [])).map(
+    (scope) => labels[scope] ?? scope,
+  );
+}
+
+/** The two sets differ in both directions: what was asked for but not granted, and the reverse. */
+function permissionDifference(row: ConnectionRow) {
+  const requested = row.selectedScopes ?? [];
+  const granted = row.grantedScopes ?? [];
+  return {
+    notGranted: requested.filter((scope) => !granted.includes(scope)),
+    notRequested: granted.filter((scope) => !requested.includes(scope)),
+  };
+}
+
+/** One permission column; a permission the other side does not carry is named, not left to be inferred. */
+function PermissionCell({ row, side }: { row: ConnectionRow; side: "requested" | "granted" }) {
+  const own = connectionPermissionLabels(row, side);
+  if (!own.length)
+    return (
+      <Text color="secondary">
+        {side === "requested" ? "None requested" : "No permissions recorded"}
+      </Text>
+    );
+  const difference = permissionDifference(row);
+  const marked = (side === "requested" ? difference.notGranted : difference.notRequested).map(
+    (scope) => (row.scopeLabels ?? {})[scope] ?? scope,
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <OverflowFade title={own.join(", ")}>{own.join(", ")}</OverflowFade>
+      {marked.length ? (
+        <Badge
+          label={`${side === "requested" ? "Not granted" : "Granted, not requested"}: ${marked.join(", ")}`}
+          variant="warning"
+        />
+      ) : null}
+    </div>
+  );
 }
 
 /** The scope set that grants use: the shared-connection scope plus the row's own Weldall use scopes. */
