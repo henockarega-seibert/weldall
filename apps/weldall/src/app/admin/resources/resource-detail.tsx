@@ -624,8 +624,9 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
             <Divider />
             <HStack gap={3} justify="between" vAlign="center">
               <Text color="secondary" type="body">
-                Deleting this resource removes its request prefixes and everything discovered through
-                it, and tokens already issued against it stop working. This cannot be undone.
+                Deleting this resource removes its request prefixes and everything discovered
+                through it, and tokens already issued against it stop working. This cannot be
+                undone.
               </Text>
               <Button
                 isDisabled={mutation.isPending || refreshSkillsMutation.isPending}
@@ -666,9 +667,7 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
 
 // What a change to the two fields that decide where tokens are minted and exchanged breaks.
 function repointWarning(
-  current:
-    | { authorizationServer: string; downstreamClientId: string; name: string }
-    | undefined,
+  current: { authorizationServer: string; downstreamClientId: string; name: string } | undefined,
   next: { authorizationServer: string; downstreamClientId: string },
 ) {
   if (!current) return undefined;

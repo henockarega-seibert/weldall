@@ -27,8 +27,8 @@ export function SkillDirectoryOrientation({ skills }: { skills: readonly Visible
         <div role="region" aria-label="About the skill directory">
           <h1>Skills</h1>
           <p>
-            This directory lists the agent skills this deployment publishes, with a lock on the
-            ones your scopes do not unlock yet.
+            This directory lists the agent skills this deployment publishes, with a lock on the ones
+            your scopes do not unlock yet.
           </p>
           <p>
             {available.length} of {skills.length} skills available to you

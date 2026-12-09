@@ -77,8 +77,7 @@ async function readLoginProviders(): Promise<ChainState> {
     (row) => row.enabled && row.encryptedClientSecret !== null && row.validatedAt !== null,
   ).length;
   const production = ready - fixtures;
-  if (production > 0)
-    return { state: "Done", detail: `${production} configured`, test: false };
+  if (production > 0) return { state: "Done", detail: `${production} configured`, test: false };
   if (fixtures > 0)
     return {
       state: "Test",

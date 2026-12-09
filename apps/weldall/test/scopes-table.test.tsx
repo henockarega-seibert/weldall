@@ -74,7 +74,11 @@ vi.mock("@astryxdesign/core/AlertDialog", () => ({
 vi.mock("@astryxdesign/core/Button", () => ({
   // data-disabled exposes the component's own contract without depending on astryx internals.
   Button: (props: { isDisabled?: boolean; label: string }) => (
-    <button data-disabled={String(Boolean(props.isDisabled))} data-label={props.label} type="button">
+    <button
+      data-disabled={String(Boolean(props.isDisabled))}
+      data-label={props.label}
+      type="button"
+    >
       {props.label}
     </button>
   ),

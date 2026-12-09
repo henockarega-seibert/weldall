@@ -46,8 +46,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
     if (queryKey[0] === "machine")
       return { data: mocks.machine, error: null, isPending: !mocks.machine };
-    if (queryKey[0] === "machines")
-      return { data: mocks.machines, error: null, isPending: false };
+    if (queryKey[0] === "machines") return { data: mocks.machines, error: null, isPending: false };
     if (queryKey[0] === "audit")
       return {
         data: { items: mocks.auditItems, total: mocks.auditItems.length },
@@ -96,7 +95,12 @@ afterEach(() => {
 });
 
 const expensesScopeKey = "expenses:read";
-const publicJwk = { crv: "P-256", kty: "EC", x: "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU", y: "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0" } as const;
+const publicJwk = {
+  crv: "P-256",
+  kty: "EC",
+  x: "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU",
+  y: "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0",
+} as const;
 
 function machineFixture(overrides: Partial<MachineClientDto> = {}): MachineClientDto {
   return {
@@ -168,9 +172,7 @@ describe("machine credential administration gate", () => {
     mocks.getSession.mockResolvedValue({ user: { id: "user-1" } });
     mocks.requireAdminUser.mockResolvedValue({ id: "user-1" });
 
-    const html = renderToStaticMarkup(
-      await AdminLayout({ children: <p>machine detail</p> }),
-    );
+    const html = renderToStaticMarkup(await AdminLayout({ children: <p>machine detail</p> }));
 
     expect(html).toContain("machine detail");
     expect(mocks.redirect).not.toHaveBeenCalled();

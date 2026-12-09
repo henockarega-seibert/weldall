@@ -12,9 +12,7 @@ const mocks = vi.hoisted(() => ({
     current: { canSubmit: true, values: {} as Record<string, unknown> },
   },
   onSubmit: {
-    current: null as
-      | null
-      | ((args: { value: Record<string, unknown> }) => Promise<unknown>),
+    current: null as null | ((args: { value: Record<string, unknown> }) => Promise<unknown>),
   },
   mutateAsync: vi.fn(),
 }));
@@ -70,7 +68,10 @@ vi.mock("@tanstack/react-form", () => ({
         children({
           handleBlur: vi.fn(),
           handleChange: vi.fn(),
-          state: { meta: { errors: [], isValid: true }, value: mocks.formState.current.values[name] },
+          state: {
+            meta: { errors: [], isValid: true },
+            value: mocks.formState.current.values[name],
+          },
         }),
       Subscribe: ({
         children,

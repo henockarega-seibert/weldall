@@ -753,9 +753,7 @@ function RegisteredKeysTable({
                     </TableCell>
                     <TableCell>
                       {lastUse ? (
-                        <time dateTime={lastUse}>
-                          {dateFormatter.format(new Date(lastUse))}
-                        </time>
+                        <time dateTime={lastUse}>{dateFormatter.format(new Date(lastUse))}</time>
                       ) : (
                         "No recorded use"
                       )}

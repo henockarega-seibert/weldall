@@ -915,9 +915,8 @@ describe("Machine credential administration", () => {
   });
 
   it("exposes each registered key's identifier, issue date and access to the inventory", async () => {
-    const { createMachineClient, getMachineClient, listMachineClients } = await import(
-      "../src/server/machines/service.js"
-    );
+    const { createMachineClient, getMachineClient, listMachineClients } =
+      await import("../src/server/machines/service.js");
     const inspectionKey = await generateEs256KeyPair();
     const created = await createMachineClient(
       {
@@ -950,9 +949,8 @@ describe("Machine credential administration", () => {
   });
 
   it("reconciles the inventory with audit-log clients the inventory does not hold", async () => {
-    const { developmentSeedMachineClientIds, reconcileMachineAudit } = await import(
-      "../src/app/admin/machines/machines-table"
-    );
+    const { developmentSeedMachineClientIds, reconcileMachineAudit } =
+      await import("../src/app/admin/machines/machines-table");
     const { listMachineClients } = await import("../src/server/machines/service.js");
     const seedSource = await readFile(
       new URL("../../../packages/db/prisma/seed.dev-users.ts", import.meta.url),
