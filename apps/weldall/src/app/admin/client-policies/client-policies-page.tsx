@@ -79,7 +79,7 @@ export function ClientPoliciesPage() {
             ) : defaultQuery.isError ? null : defaultQuery.data?.policy ? (
               <PolicyFields policy={defaultQuery.data.policy} />
             ) : (
-              <Text color="secondary">No default policy: clients use their built-in settings</Text>
+              <BuiltInValues />
             )}
           </div>
           <Button href="/admin/client-policies/default" label="Edit default" variant="secondary" />
@@ -112,6 +112,66 @@ export function ClientPoliciesPage() {
         </div>
       </Card>
     </>
+  );
+}
+
+/**
+ * What the client does with each of the six settings when no policy sets it. Every line repeats the
+ * client policy reference in the docs, so nothing here is a guess about a client's own defaults.
+ */
+const BUILT_IN_VALUES = [
+  ["Approval mode", "The app decides."],
+  [
+    "Sandbox",
+    "The app decides; a client whose build offers a sandbox applies it on macOS and on Windows 11.",
+  ],
+  [
+    "Shell",
+    "The app decides; a client turns the shell off where its sandbox check fails, as on Windows 10, and on Linux.",
+  ],
+  [
+    "Extensions",
+    "The app decides; a policy can turn an extension that ships with the client on or off, and any other only off.",
+  ],
+  ["Models", "The app decides."],
+  ["Home skills", "The app decides; no pins are sent."],
+] as const;
+
+/** The unset default, stated with the documented values instead of a bare "not set". */
+function BuiltInValues() {
+  return (
+    <div className="grid gap-3">
+      <Text color="secondary">
+        No default policy: clients use their built-in settings. With none set, the merged policy
+        that <code className="text-sm">weldall policy --json</code> prints carries only{" "}
+        <code className="text-sm">version: 1</code>, so Weldall sends no value for any of the six
+        settings.
+      </Text>
+      <Heading level={3}>Built-in values</Heading>
+      <dl className="grid gap-2">
+        {BUILT_IN_VALUES.map(([setting, value]) => (
+          <div key={setting}>
+            <dt className="font-medium">{setting}</dt>
+            <dd>
+              <Text color="secondary">{value}</Text>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <Text color="secondary">
+        The client has the final say on four of the six: it applies the sandbox only where its build
+        offers one, turns the shell off where the sandbox check fails, allows an extension that does
+        not ship with it only off, and skips home-skill pins the employee does not have. Approval
+        mode and models reach the app as set.
+      </Text>
+      <Text color="secondary">
+        Source: the{" "}
+        <a className="underline" href={CLIENT_POLICY_DOCS_URL} rel="noreferrer" target="_blank">
+          client policy reference in the CLI docs
+        </a>
+        .
+      </Text>
+    </div>
   );
 }
 
