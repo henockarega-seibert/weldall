@@ -244,8 +244,9 @@ describe("login provider legend", () => {
     // into explaining a glyph that never appears above it.
     expect(legend.length).toBeGreaterThan(0);
     for (const shape of legend) expect(table, shape).toContain(shape);
-    // The three shapes the status column can print are all taught.
-    expect(new Set(legend)).toEqual(new Set(["check", "off", "flask"]));
+    // The two shapes the status column can print are all taught; the fixture marker is
+    // text in the identity cell, not a status glyph.
+    expect(new Set(legend)).toEqual(new Set(["check", "off"]));
     // The credential column's shapes stay out of a legend that explains row status.
     expect(legend).not.toContain("lock");
     expect(legend).not.toContain("alert");

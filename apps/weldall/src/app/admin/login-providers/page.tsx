@@ -11,16 +11,12 @@ import { LoginProvidersPage } from "./providers-page";
 
 export const metadata: Metadata = { title: "Login providers" };
 
-/** The three row states the table can show, read from the same source as the cells. */
+/** The two row states the status column can show, read from the same source as the cells. */
 const statusLegend: readonly { status: StatusInput; meaning: string }[] = [
   { status: { state: "enabled" }, meaning: "Weldall offers this provider at sign-in." },
   {
     status: { state: "disabled", reason: "No client secret is stored." },
     meaning: "A disabled row states in the row why it is off.",
-  },
-  {
-    status: { state: "test", reason: "Development fixture." },
-    meaning: "A test provider is fixture data and cannot serve production sign-in.",
   },
 ];
 

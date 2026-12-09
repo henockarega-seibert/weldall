@@ -290,13 +290,14 @@ describe("login providers page", () => {
     expect(html).not.toContain("This deployment signs in through a test provider");
   });
 
-  it("explains all three row states with the shared badge", async () => {
+  it("explains both row states with the shared badge", async () => {
     mocks.providers = [];
     const html = renderToStaticMarkup(await Page());
     expect(html).toContain('aria-label="Login provider status legend"');
     expect(html).toContain('data-status="enabled"');
     expect(html).toContain('data-status="disabled"');
-    expect(html).toContain('data-status="test"');
+    // The fixture marker is text in the identity cell, not a status glyph.
+    expect(html).not.toContain('data-status="test"');
   });
 
   it("keeps the on/off state in Status and the fixture marker in the identity cell", async () => {
