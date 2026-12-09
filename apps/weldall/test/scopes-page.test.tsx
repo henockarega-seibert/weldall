@@ -63,14 +63,21 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
 }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect, usePathname: () => "/scopes" }));
-// The real table is a client component needing the Next router; here it only reports what it got.
+// The real table is a client component needing the Next router; here it keeps only the landmarks
+// it really renders (a region named by its own heading, holding the named table) so the page's
+// landmark assertions below judge the page and not a stub.
 vi.mock("../src/app/_components/directory-table", () => ({
   ScopeDirectoryTable: ({ scopes }: { scopes: { key: string; description: string }[] }) => (
-    <ul aria-label="scopes table">
-      {scopes.map((scope) => (
-        <li key={scope.key}>{`${scope.key} ${scope.description}`}</li>
-      ))}
-    </ul>
+    <section aria-labelledby="directory-table-title">
+      <h1 id="directory-table-title">Scopes</h1>
+      <div role="region" aria-label="Scopes table">
+        <ul>
+          {scopes.map((scope) => (
+            <li key={scope.key}>{`${scope.key} ${scope.description}`}</li>
+          ))}
+        </ul>
+      </div>
+    </section>
   ),
 }));
 vi.mock("../src/app/_components/directory-user-menu", () => ({ DirectoryUserMenu: () => null }));
@@ -143,6 +150,29 @@ describe("scopes page copy", () => {
     expect(sentence.startsWith("The table lists the scopes you hold. ")).toBe(true);
     expect(sentence).toContain("You hold 2 of 5 scopes in this deployment.");
     expect(html).not.toContain("so I can open /scopes");
+  });
+});
+
+describe("scopes page landmarks", () => {
+  it("keeps the table as the page's one named region and puts the sentence above it", async () => {
+    const html = await renderScopesPage();
+
+    // One landmark with one name: the table names its own region, so a page-level section would
+    // put two regions named "Scopes" in the tree and leave "go to the Scopes region" ambiguous.
+    expect(html.match(/<section\b/gu) ?? []).toHaveLength(1);
+    expect(html.match(/aria-labelledby="directory-table-title"/gu)).toHaveLength(1);
+    expect(html).not.toMatch(/<section[^>]*aria-label="Scopes"/u);
+    // The table keeps the name the reader is told to look for.
+    expect(html.match(/aria-label="Scopes table"/gu)).toHaveLength(1);
+
+    const sentence = html.indexOf("The table lists the scopes you hold.");
+    const region = html.indexOf('aria-labelledby="directory-table-title"');
+    const table = html.indexOf('aria-label="Scopes table"');
+
+    // The explanation comes first, then the named region, then the table it explains.
+    expect(sentence).toBeGreaterThan(-1);
+    expect(sentence).toBeLessThan(region);
+    expect(region).toBeLessThan(table);
   });
 });
 
