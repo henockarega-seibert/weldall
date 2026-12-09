@@ -21,25 +21,9 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import type { DirectoryResource, DirectoryScope } from "@/server/directory/search";
-
-const resourceColumns: ColumnDef<DirectoryResource>[] = [
-  {
-    accessorKey: "name",
-    header: "Name",
-    cell: ({ getValue }) => <span className="directory-table-name">{getValue<string>()}</span>,
-  },
-  {
-    accessorKey: "key",
-    header: "ID",
-    cell: ({ getValue }) => <code>{getValue<string>()}</code>,
-  },
-  {
-    accessorKey: "resourceIdentifier",
-    header: "Resource identifier",
-    cell: ({ getValue }) => <code>{getValue<string>()}</code>,
-  },
-];
+import type { DirectoryScope } from "@/server/directory/search";
+import { tableResultCountText } from "../admin/table-count";
+import { DIRECTORY_TITLE_ID } from "./directory-header";
 
 const scopeColumns: ColumnDef<DirectoryScope>[] = [
   {
@@ -52,30 +36,6 @@ const scopeColumns: ColumnDef<DirectoryScope>[] = [
     header: "Description",
   },
 ];
-
-export function ResourceDirectoryTable({
-  resources,
-  selectedKey,
-}: {
-  resources: DirectoryResource[];
-  selectedKey: string | undefined;
-}) {
-  return (
-    <DirectoryTable
-      columns={resourceColumns}
-      emptyLabel="No resources are available."
-      initialSortColumn="name"
-      itemLabel="resource"
-      items={resources}
-      searchPlaceholder="Search resources"
-      searchText={(resource) =>
-        [resource.name, resource.key, resource.resourceIdentifier].join(" ")
-      }
-      selectedKey={selectedKey}
-      title="Resources"
-    />
-  );
-}
 
 export function ScopeDirectoryTable({
   scopes,
@@ -153,23 +113,28 @@ function DirectoryTable<T extends { key: string }>({
   }, [selectedKey]);
 
   return (
-    <section className="directory-table-layout" aria-labelledby="directory-table-title">
-      <div className="directory-table-heading">
-        <h1 id="directory-table-title">{title}</h1>
-        <div className="directory-inline-search">
-          <TextInput
-            hasClear
-            isLabelHidden
-            label={`Search ${title.toLocaleLowerCase()}`}
-            onChange={(value) => void setDirectoryQuery({ q: value || null })}
-            placeholder={searchPlaceholder}
-            size="lg"
-            startIcon="search"
-            value={query}
-            width="100%"
-          />
-        </div>
+    <>
+      <div className="directory-inline-search">
+        <TextInput
+          hasClear
+          isLabelHidden
+          label={`Search ${title.toLocaleLowerCase()}`}
+          onChange={(value) => void setDirectoryQuery({ q: value || null })}
+          placeholder={searchPlaceholder}
+          size="lg"
+          startIcon="search"
+          value={query}
+          width="100%"
+        />
       </div>
+      {/* The count comes from the rows the table renders, so the status and the table cannot
+          disagree, and a filter announces what it left behind. */}
+      <p aria-live="polite" className="skill-detail-muted" role="status">
+        {tableResultCountText(rows.length, Boolean(query), {
+          one: itemLabel,
+          many: `${itemLabel}s`,
+        })}
+      </p>
 
       <TableContext.Provider
         value={{
@@ -188,7 +153,7 @@ function DirectoryTable<T extends { key: string }>({
             aria-label={`${title} table`}
             tabIndex={0}
           >
-            <table aria-labelledby="directory-table-title" className="directory-table">
+            <table aria-labelledby={DIRECTORY_TITLE_ID} className="directory-table">
               <TableHeader>
                 {table.getHeaderGroups().map((headerGroup) => (
                   <TableRow key={headerGroup.id} isHeaderRow>
@@ -249,6 +214,6 @@ function DirectoryTable<T extends { key: string }>({
           </div>
         </Card>
       </TableContext.Provider>
-    </section>
+    </>
   );
 }

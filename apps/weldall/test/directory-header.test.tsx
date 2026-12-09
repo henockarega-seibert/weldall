@@ -1,4 +1,6 @@
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -34,16 +36,49 @@ vi.mock("../src/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
 
 import { metadata } from "../src/app/layout";
 import {
+  DIRECTORY_TITLE_ID,
   DirectoryHeader,
+  DirectoryListHeader,
   MAIN_CONTENT_ID,
   prepareMainContent,
 } from "../src/app/_components/directory-header";
 import { DirectoryUserMenu } from "../src/app/_components/directory-user-menu";
+import { ScopeDirectoryTable } from "../src/app/_components/directory-table";
+import { AgentDirectory } from "../src/app/_components/agent-directory";
+import { SkillDirectoryOrientation } from "../src/app/_components/skill-directory-orientation";
 
 type MenuItem = { label: string; onClick?: () => void; isDisabled?: boolean };
 type MenuOption = MenuItem | { type: "section"; title?: string; items: MenuItem[] };
 
 const logoUrls = { light: "", dark: "" };
+
+/** Every heading level a surface prints, in document order. */
+const headingLevels = (html: string) =>
+  [...html.matchAll(/<h([1-6])[\s>]/gu)].map((match) => Number(match[1]));
+
+/** What the live region announces, so the filter count is read from the status and not the table. */
+function statusText(html: string): string {
+  const status = /<p[^>]*role="status"[^>]*>([^<]*)<\/p>/u.exec(html)?.[1];
+  if (status === undefined) throw new Error("the list renders no status line");
+  return status;
+}
+
+const scopeRows = [
+  { key: "expenses:read", description: "Read expenses" },
+  { key: "expenses:write", description: "Write expenses" },
+];
+
+const scopesList = (searchParams?: string) =>
+  createElement(
+    NuqsTestingAdapter,
+    searchParams ? { searchParams } : null,
+    <DirectoryListHeader qualifier="You hold 2 of 5 scopes." title="Scopes">
+      <ScopeDirectoryTable scopes={scopeRows} selectedKey={undefined} />
+    </DirectoryListHeader>,
+  );
+
+const withDirectoryQuery = (element: React.ReactElement) =>
+  createElement(NuqsTestingAdapter, null, element);
 
 const menuItems = (): MenuItem[] => {
   const items = (mocks.menuItems.mock.calls.at(-1)?.[0] ?? []) as MenuOption[];
@@ -95,6 +130,84 @@ describe("public directory header", () => {
     prepareMainContent({ nextElementSibling: aside } as unknown as Element);
     prepareMainContent(null);
     expect(aside).toEqual({ tagName: "ASIDE", id: "", tabIndex: 0 });
+  });
+});
+
+describe("directory list header", () => {
+  it("puts the heading, the qualifier and the list in one region, in that order", () => {
+    const html = renderToStaticMarkup(
+      <DirectoryListHeader qualifier="You hold 2 of 5 scopes." title="Scopes">
+        <p>list</p>
+      </DirectoryListHeader>,
+    );
+
+    // One heading, at the level a page title takes, and one region that takes its name from it.
+    expect(headingLevels(html)).toEqual([1]);
+    expect(html.match(/<section\b/gu) ?? []).toHaveLength(1);
+    expect(html).toContain(`aria-labelledby="${DIRECTORY_TITLE_ID}"`);
+    expect(html).toContain(`<h1 id="${DIRECTORY_TITLE_ID}">Scopes</h1>`);
+
+    const heading = html.indexOf("<h1");
+    const qualifier = html.indexOf("You hold 2 of 5 scopes.");
+    const list = html.indexOf("<p>list</p>");
+
+    // The qualifier is under the heading it belongs to, and the list follows the qualifier.
+    expect(heading).toBeGreaterThan(-1);
+    expect(heading).toBeLessThan(qualifier);
+    expect(qualifier).toBeLessThan(list);
+    expect(list).toBeLessThan(html.indexOf("</section>"));
+  });
+
+  it("reports the rows the table renders in a live status under the qualifier", () => {
+    const html = renderToStaticMarkup(scopesList());
+
+    // The count comes from the rows the table renders, so it cannot report a list the table lacks.
+    expect(statusText(html)).toBe("2 scopes in total.");
+    expect(html.indexOf("You hold 2 of 5 scopes.")).toBeLessThan(html.indexOf('role="status"'));
+    expect(html.indexOf('role="status"')).toBeLessThan(html.indexOf("<table"));
+  });
+
+  it("reports what a search left behind", () => {
+    const html = renderToStaticMarkup(scopesList("?q=expenses:write"));
+
+    expect(statusText(html)).toBe("1 scope matches these filters.");
+  });
+});
+
+describe("one list heading level", () => {
+  // The three browse lists are rendered from their real components, so a surface that grows a
+  // second title level or a second landmark fails here rather than in a capture.
+  const surfaces = () => ({
+    scopes: renderToStaticMarkup(scopesList()),
+    skills: renderToStaticMarkup(
+      withDirectoryQuery(
+        <SkillDirectoryOrientation counts={{ total: 3, available: 2, locked: 1 }} skills={[]} />,
+      ),
+    ),
+    agents: renderToStaticMarkup(withDirectoryQuery(<AgentDirectory agents={[]} />)),
+  });
+
+  it("opens each list with one level-1 heading", () => {
+    for (const [name, html] of Object.entries(surfaces())) {
+      expect(headingLevels(html).filter((level) => level === 1), name).toHaveLength(1);
+      expect(headingLevels(html)[0], name).toBe(1);
+    }
+  });
+
+  it("names one region per list", () => {
+    const { scopes, skills, agents } = surfaces();
+
+    // Each list sits in one region named for it, and that name is the one the page points at.
+    expect(scopes).toContain(`aria-labelledby="${DIRECTORY_TITLE_ID}"`);
+    expect(skills).toContain('aria-labelledby="skill-availability"');
+    expect(agents).toContain('aria-label="Agents"');
+    // No surface names a second list region: the scopes table's scroll container is the only
+    // other one, and it is named for the table, not for the list.
+    expect(scopes.match(/<section[^>]*aria-labelledby="directory-table-title"/gu) ?? []).toHaveLength(
+      1,
+    );
+    expect(skills.match(/role="region"/gu) ?? []).toHaveLength(1);
+    expect(agents.match(/<section\b/gu) ?? []).toHaveLength(1);
   });
 });
 
