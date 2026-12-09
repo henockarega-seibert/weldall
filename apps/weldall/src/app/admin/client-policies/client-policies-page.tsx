@@ -66,7 +66,7 @@ export function ClientPoliciesPage() {
         extensions, models and home skills. The default applies to everyone; a group&apos;s policy
         replaces the fields it sets for that group&apos;s members.{" "}
         <a className="underline" href="/admin/users">
-          A person&apos;s page
+          A user&apos;s page
         </a>{" "}
         shows the result.{" "}
         <a className="underline" href={CLIENT_POLICY_DOCS_URL} rel="noreferrer" target="_blank">
@@ -204,9 +204,9 @@ function BuiltInValues() {
         so this page prints neither.
       </Text>
       <Text color="secondary">
-        The result for one person is on their page:{" "}
+        The result for one user is on their page:{" "}
         <a className="underline" href="/admin/users">
-          People
+          Users
         </a>
         .
       </Text>

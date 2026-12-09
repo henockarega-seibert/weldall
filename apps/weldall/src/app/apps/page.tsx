@@ -19,7 +19,8 @@ const RESOURCES_ROUTE = "/admin/resources";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Apps" };
+// The admin list at /admin/apps keeps "Apps", so this tab names the whole directory.
+export const metadata: Metadata = { title: "All apps" };
 
 /**
  * The apps the signed-in person may see: their own, and those shared with a permission they hold
