@@ -11,6 +11,7 @@ import { getEffectiveCliLogoUrls } from "@/server/branding";
 import { effectiveScopesFor } from "@/server/policy/resources";
 import { canViewStatistics } from "@/server/statistics/access";
 import { ResizableTable } from "../admin/resizable-table";
+import { StatusBadge } from "../admin/status-badge";
 import { tableResultCountText } from "../admin/table-count";
 import { DirectoryHeader } from "../_components/directory-header";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
@@ -149,7 +150,13 @@ export default async function ResourcesPage({
                       </a>
                     </td>
                     <td className={cellClassName}>{row.description}</td>
-                    <td className={cellClassName}>{row.available ? "Available" : "Locked"}</td>
+                    <td className={cellClassName}>
+                      {row.available ? (
+                        <StatusBadge label="Available" state="enabled" />
+                      ) : (
+                        <StatusBadge cause="missing-permission" state="disabled" />
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
