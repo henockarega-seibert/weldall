@@ -128,6 +128,9 @@ export function SkillDirectory({
     () => sortSkillsForDirectory(filteredSkills, sort, retrievalCounts),
     [filteredSkills, retrievalCounts, sort],
   );
+  // The count comes from the same array the region renders, so the two cannot disagree.
+  const availableCount = sortedSkills.filter((skill) => skill.available).length;
+  const lockedCount = sortedSkills.length - availableCount;
   const tagOptions = useMemo(() => {
     const tagSourceSkills = searchTerms.length > 0 ? filteredSkills : resourceMatchedSkills;
     return uniqueTags(tagSourceSkills.flatMap((skill) => skill.meta?.tags ?? []))
@@ -156,7 +159,12 @@ export function SkillDirectory({
   }
 
   return (
-    <section className="skill-directory-layout" aria-label="Available skills">
+    <section
+      className="skill-directory-layout"
+      aria-label={`Available skills: ${availableCount} of ${sortedSkills.length} available to you${
+        lockedCount ? `, ${lockedCount} locked` : ""
+      }`}
+    >
       <div className="skill-directory-results">
         <div className="skill-directory-results-heading">
           <h2 className="m-0 text-lg font-semibold capitalize">
@@ -242,7 +250,7 @@ function SkillCard({
   return (
     <article className={`skill-card${skill.available ? "" : " skill-card-locked"}`} style={style}>
       <a
-        aria-label={`View ${skill.title}`}
+        aria-label={formatCardLinkLabel(skill)}
         className="skill-card-link"
         href={`/skill/${encodeURIComponent(skill.slug)}`}
       />
@@ -262,13 +270,10 @@ function SkillCard({
           </div>
           <div className="skill-card-status">
             {!skill.available ? (
-              <Tooltip
-                content={formatMissingScopeCount(skill.missingScopes.length)}
-                hasHoverIndication={false}
-              >
+              <Tooltip content={formatLockBadge(skill.missingScopes)} hasHoverIndication={false}>
                 <span
                   className="skill-card-lock"
-                  aria-label={formatMissingScopeCount(skill.missingScopes.length)}
+                  aria-label={formatLockBadge(skill.missingScopes)}
                   tabIndex={0}
                 >
                   <Icon icon={LockIcon} color="inherit" size="sm" />
@@ -278,7 +283,9 @@ function SkillCard({
             <SkillRetrievalFlame count={retrievalCount} />
           </div>
         </div>
-        {skill.preview ? <p className="skill-card-preview">{skill.preview}</p> : null}
+        {skill.preview && skill.preview.trim() !== skill.title.trim() ? (
+          <p className="skill-card-preview">{skill.preview}</p>
+        ) : null}
         {!skill.available && skill.missingScopes.length ? (
           <p className="skill-card-missing-scopes">{formatMissingScopes(skill.missingScopes)}</p>
         ) : null}
@@ -335,7 +342,19 @@ function LockIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-function formatMissingScopeCount(count: number): string {
+/** The card's link name: the action, the title, and why a locked card stays closed. */
+function formatCardLinkLabel(skill: DirectorySkill): string {
+  if (skill.available) return `View ${skill.title}`;
+  const missing = skill.missingScopes.length;
+  return missing === 0
+    ? `View ${skill.title}, locked`
+    : `View ${skill.title}, locked, missing ${missing} ${missing === 1 ? "scope" : "scopes"}`;
+}
+
+/** The lock badge's own count, read from the same array the missing-scope paragraph lists. */
+function formatLockBadge(missingScopes: readonly string[]): string {
+  const count = missingScopes.length;
+  if (count === 0) return "Locked";
   return `Missing ${count} ${count === 1 ? "scope" : "scopes"}`;
 }
 
