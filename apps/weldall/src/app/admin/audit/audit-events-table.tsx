@@ -126,6 +126,8 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
     () => events.filter((event) => matchesSubject(event, subject)),
     [events, subject],
   );
+  // The marker repeats on every fixture row, so its meaning is stated once here instead.
+  const hasFixtureRows = visibleEvents.some((event) => isFixtureEmail(event.actorEmail));
   const status = auditQuery.isPending
     ? "Loading audit events…"
     : auditQuery.error
@@ -325,6 +327,19 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           title={userId ? "Could not load user audit events" : "Could not load audit events"}
           description={auditQuery.error.message}
         />
+      ) : null}
+      {hasFixtureRows ? (
+        <div
+          aria-label="Audit row marker legend"
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+        >
+          <FixtureBadge />
+          <Text color="secondary" type="supporting">
+            Rows carrying this marker are fixture accounts: the development stack seeds them under
+            example.com and signs them in through the development login provider.
+          </Text>
+        </div>
       ) : null}
       <div>
         <TableContext.Provider

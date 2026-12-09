@@ -19,7 +19,8 @@ import { Text } from "@astryxdesign/core/Text";
 import type { LoginProviderDto } from "@/server/admin/login-providers";
 import { buttonForeground } from "@/server/auth/oidc-config";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
-import { loginProviderStatus } from "../../_components/status-badge-state";
+import { isDevelopmentFixture } from "../../_components/status-badge-state";
+import { FixtureBadge } from "../fixture-badge";
 import { StatusBadge } from "../status-badge";
 import {
   isInteractiveTableTarget,
@@ -55,6 +56,9 @@ export function LoginProvidersPage() {
               <div className="flex w-max flex-nowrap items-center gap-2 whitespace-nowrap">
                 <span>{name}</span>
                 <ManagementBadge management={row.original.management} />
+                {/* The fixture marker belongs beside the provider's identity, as on /admin/users, so
+                    the Status column stays the on/off answer it is named for. */}
+                {isDevelopmentFixture(row.original) ? <FixtureBadge /> : null}
                 <span
                   className="rounded px-2 py-1"
                   style={{
@@ -91,10 +95,7 @@ export function LoginProvidersPage() {
         minSize: 110,
         maxSize: 200,
         cell: ({ row }) => {
-          const { state } = loginProviderStatus(row.original);
-          // A fixture reads as Test, the state the legend above the table teaches.
-          if (state === "test") return <StatusBadge state="test" />;
-          if (state === "disabled")
+          if (!row.original.enabled)
             return (
               <StatusBadge
                 cause={row.original.hasClientSecret ? "switched-off" : "missing-secret"}

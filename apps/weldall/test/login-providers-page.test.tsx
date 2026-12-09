@@ -226,6 +226,20 @@ describe("development login provider marking", () => {
 });
 
 describe("login providers page", () => {
+  /** The text a reader sees: the text nodes only, so an aria-label is not counted twice. */
+  const visibleText = (html: string) =>
+    [...html.matchAll(/>([^<>]+)</g)].map((match) => match[1]).join(" ");
+
+  /** One table row's markup. The chunk before the first `<tr>` is the banner above the table. */
+  const rowContaining = (html: string, text: string) => {
+    const row = html
+      .split("<tr")
+      .slice(1)
+      .find((part) => part.includes(text));
+    if (!row) throw new Error(`No table row names ${text}.`);
+    return row;
+  };
+
   it("renders a row for each configured provider", async () => {
     mocks.providers = [fixtureProvider, productionProvider];
     const html = renderToStaticMarkup(await Page());
@@ -283,6 +297,37 @@ describe("login providers page", () => {
     expect(html).toContain('data-status="enabled"');
     expect(html).toContain('data-status="disabled"');
     expect(html).toContain('data-status="test"');
+  });
+
+  it("keeps the on/off state in Status and the fixture marker in the identity cell", async () => {
+    mocks.providers = [fixtureProvider, productionProvider];
+    const html = renderToStaticMarkup(await Page());
+    // Provider, Issuer, Status, Order, Credential: the marker goes in the cell that names the
+    // provider, as /admin/users puts it in the identity cell.
+    const cells = rowContaining(html, "Development fixture").split("<td");
+
+    expect(visibleText(cells[1] ?? "")).toContain("Test data");
+    expect(cells[1]).toContain('data-fixture="true"');
+    expect(cells[3]).toContain('data-status="enabled"');
+    expect(visibleText(cells[3] ?? "")).toContain("Enabled");
+    expect(visibleText(cells[3] ?? "")).not.toContain("Test");
+  });
+
+  it("still prints Disabled in Status for a fixture that is switched off", async () => {
+    mocks.providers = [{ ...fixtureProvider, enabled: false }];
+    const html = renderToStaticMarkup(await Page());
+    const cells = rowContaining(html, "Development fixture").split("<td");
+
+    expect(cells[3]).toContain('data-status="disabled"');
+    expect(visibleText(cells[3] ?? "")).toContain("Disabled");
+    expect(cells[1]).toContain('data-fixture="true"');
+  });
+
+  it("leaves a production provider's row unmarked", async () => {
+    mocks.providers = [productionProvider];
+    const html = renderToStaticMarkup(await Page());
+
+    expect(rowContaining(html, "Company")).not.toContain("data-fixture");
   });
 });
 
