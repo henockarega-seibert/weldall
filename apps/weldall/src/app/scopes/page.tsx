@@ -51,12 +51,12 @@ export default async function ScopesPage({
         />
       </DirectoryHeader>
       <main className="public-page-main">
-        <div className="directory-table-layout">
+        <section aria-label="Scopes" className="directory-table-layout">
+          <ScopeDirectoryTable scopes={scopes} selectedKey={selectedKey} />
           <p className="skill-detail-muted">
             {`You hold ${scopes.length} of ${total} scopes. Scopes you do not hold are granted by an administrator.`}
           </p>
-          <ScopeDirectoryTable scopes={scopes} selectedKey={selectedKey} />
-        </div>
+        </section>
       </main>
     </div>
   );

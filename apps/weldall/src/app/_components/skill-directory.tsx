@@ -149,7 +149,7 @@ export function SkillDirectory({
   if (skills.length === 0) {
     return (
       <div className="skill-directory-empty">
-        <h2>No skills available yet</h2>
+        <p className="text-lg font-semibold">No skills available yet</p>
         <p>Your Weldall administrator can give you access to organization skills.</p>
       </div>
     );
@@ -216,7 +216,7 @@ export function SkillDirectory({
           </div>
         ) : (
           <div className="skill-directory-empty">
-            <h2>No matching skills</h2>
+            <p className="text-lg font-semibold">No matching skills</p>
             <p>Try another search or choose a different tag.</p>
           </div>
         )}
@@ -255,7 +255,10 @@ function SkillCard({
             seed={skill.slug}
           />
           <div className="skill-card-name">
-            <h2>{skill.title}</h2>
+            {/* Level 3: the card sits under the directory's level-2 section heading. */}
+            <h3 className="m-0 min-w-0 flex-none text-[1.25rem] leading-[1.25] tracking-[-0.02em] [font-weight:650] [overflow-wrap:anywhere]">
+              {skill.title}
+            </h3>
           </div>
           <div className="skill-card-status">
             {!skill.available ? (
