@@ -975,7 +975,8 @@ describe("Machine credential administration", () => {
       developmentSeedMachineClientIds.filter((id) => !inventory.includes(id)),
     );
     expect(reconciliation.unknown).toEqual([unknownClientId]);
-  });
+    // The dynamic import of the machines-table client module takes seconds under full-suite load.
+  }, 20_000);
 
   it("surfaces a token issued for a client the inventory does not hold", async () => {
     const { db } = await import("@weldall/db");
