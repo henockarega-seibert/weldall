@@ -15,6 +15,7 @@ import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-tabl
 import { ManagementBadge } from "@/components/admin/management-badge";
 import type { MachineClientDto } from "@/server/machines/service";
 import { useTRPC } from "@/trpc/react";
+import { FixtureBadge } from "../fixture-badge";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
   isInteractiveTableTarget,
@@ -27,7 +28,7 @@ import {
 const emptyMachines: MachineClientDto[] = [];
 const emptyAuditClientIds: readonly string[] = [];
 
-import { reconcileMachineAudit } from "./machine-audit";
+import { developmentSeedMachineClientIds, reconcileMachineAudit } from "./machine-audit";
 
 export { developmentSeedMachineClientIds, reconcileMachineAudit } from "./machine-audit";
 
@@ -56,6 +57,8 @@ export function MachinesTable({
         machine.clientId.toLocaleLowerCase().includes(needle),
     );
   }, [machineData, search]);
+  // The marker repeats on every fixture row, so its meaning is stated once here instead.
+  const hasFixtureRows = machines.some((machine) => isFixtureMachine(machine.clientId));
   const columns = useMemo<ColumnDef<MachineClientDto>[]>(
     () => [
       {
@@ -71,6 +74,7 @@ export function MachinesTable({
               <div className="flex w-max flex-nowrap items-center gap-2 whitespace-nowrap">
                 <span>{name}</span>
                 <ManagementBadge management={row.original.management} />
+                {isFixtureMachine(row.original.clientId) ? <FixtureBadge /> : null}
               </div>
             </OverflowFade>
           );
@@ -217,6 +221,20 @@ export function MachinesTable({
         />
       ) : null}
 
+      {hasFixtureRows ? (
+        <div
+          aria-label="Machine row marker legend"
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+        >
+          <FixtureBadge />
+          <Text color="secondary" type="supporting">
+            Rows carrying this marker are fixture machine clients: the development stack seeds them,
+            with the key and the grants a machine sign-in needs.
+          </Text>
+        </div>
+      ) : null}
+
       <TableContext.Provider
         value={{
           density: "balanced",
@@ -291,6 +309,11 @@ export function MachinesTable({
 
 function machineAccessHref(machine: MachineClientDto) {
   return `/admin/machines/${machine.id}#machine-access-title`;
+}
+
+/** True for the client the development seed registers, so a row for it is test data. */
+function isFixtureMachine(clientId: string): boolean {
+  return developmentSeedMachineClientIds.some((seedClientId) => seedClientId === clientId);
 }
 
 export function machineResultCountText(total: number, hasFilters: boolean) {

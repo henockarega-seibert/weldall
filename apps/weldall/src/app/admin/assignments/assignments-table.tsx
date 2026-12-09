@@ -142,9 +142,9 @@ export function AssignmentsTable() {
           <TextInput
             hasClear
             isLabelHidden
-            label="Find scope assignments"
+            label="Find by email"
             onChange={(value) => void setTableQuery({ q: value || null, page: 1 })}
-            placeholder="Find email…"
+            placeholder="Find by email…"
             size="lg"
             startIcon="search"
             value={q}
