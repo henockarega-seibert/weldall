@@ -232,7 +232,7 @@ describe("skill directory orientation band", () => {
     );
   });
 
-  it("lists at most three recently updated skills and marks the locked ones with their lock state", () => {
+  it("ranks available skills first and shows no locked skill once three available ones exist", () => {
     const html = renderBand([
       skill("a", "2026-01-01T00:00:00.000Z"),
       skill("b", "2026-01-02T00:00:00.000Z"),
@@ -243,21 +243,64 @@ describe("skill directory orientation band", () => {
     ]);
 
     expect(html).toContain("Recently updated");
-    expect(recentLinks(html)).toEqual(["f", "e", "d"]);
-    // The mark belongs to the entry it describes, not to the strip as a whole.
-    expect(html.indexOf('href="/skill/e"')).toBeLessThan(html.indexOf("Locked · missing 2 scopes"));
-    expect(html.indexOf("Locked · missing 2 scopes")).toBeLessThan(html.indexOf('href="/skill/d"'));
-    expect(html.indexOf('href="/skill/d"')).toBeLessThan(html.indexOf("Locked · missing 1 scope"));
-    expect(html).not.toContain("Locked · missing 3 scopes");
+    expect(recentLinks(html)).toEqual(["f", "c", "b"]);
+    // d and e are newer than b, yet a locked skill never takes one of three available slots.
+    expect(html).not.toContain(", locked");
+  });
+
+  it("leads with an available skill even when a locked skill is newer", () => {
+    const html = renderBand([
+      skill("open", "2026-01-01T00:00:00.000Z"),
+      skill("closed", "2026-01-09T00:00:00.000Z", false),
+    ]);
+
+    expect(recentLinks(html)[0]).toBe("open");
+    // The lock state is part of the link's accessible name, not a detached mark beside it.
+    expect(html).toContain('aria-label="Title closed, locked, missing 1 scope"');
+    expect(html).toContain('aria-label="Title open"');
+  });
+
+  it("fills the third slot with the newest locked skill when fewer than three are available", () => {
+    const html = renderBand([
+      skill("open-old", "2026-01-01T00:00:00.000Z"),
+      skill("open-new", "2026-01-02T00:00:00.000Z"),
+      skill("closed-old", "2026-01-03T00:00:00.000Z", false),
+      skill("closed-new", "2026-01-04T00:00:00.000Z", false, ["reports:read", "reports:write"]),
+    ]);
+
+    expect(recentLinks(html)).toEqual(["open-new", "open-old", "closed-new"]);
+    expect(html).toContain('aria-label="Title closed-new, locked, missing 2 scopes"');
   });
 
   it("still marks a locked skill when the reader can open nothing", () => {
-    const html = renderBand([skill("locked", "2026-01-07T00:00:00.000Z", false)]);
+    const html = renderBand([skill("closed", "2026-01-07T00:00:00.000Z", false)]);
 
     expect(html).toContain("0 of 1 skills available to you");
     expect(html).toContain("Recently updated");
-    expect(recentLinks(html)).toEqual(["locked"]);
+    expect(recentLinks(html)).toEqual(["closed"]);
     expect(html).toContain("Locked · missing 1 scope");
+    expect(html).toContain('aria-label="Title closed, locked, missing 1 scope"');
+  });
+
+  it("leaves the card list below the band listing every skill", async () => {
+    mocks.listVisibleSkills.mockResolvedValue({
+      items: [
+        skill("alpha", "2026-01-01T00:00:00.000Z"),
+        skill("beta", "2026-01-02T00:00:00.000Z"),
+        skill("gamma", "2026-01-03T00:00:00.000Z"),
+        skill("closed", "2026-01-04T00:00:00.000Z", false, ["reports:read", "reports:write"]),
+      ],
+      warnings: [],
+    });
+
+    const html = await renderSkillsPage();
+    const bandStart = html.indexOf('class="skill-directory-intro"');
+    const band = html.slice(bandStart, html.indexOf('class="skill-directory-layout"'));
+
+    expect(recentLinks(band)).toEqual(["gamma", "beta", "alpha"]);
+    // The grid still lists the locked skill the band left out, with its own link label.
+    expect(html).toContain('aria-label="View Title closed, locked, missing 2 scopes"');
+    expect(html).toContain('aria-label="View Title alpha"');
   });
 
   it("says no skill is available and links the next action", async () => {
