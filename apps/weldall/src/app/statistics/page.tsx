@@ -51,7 +51,7 @@ export default async function StatisticsPage({
   // Only the denial copy changes on a fresh install, so the count runs only when access is denied.
   const freshInstall = canSeeStatistics ? false : await hasNoAdministrators();
   // The same granter check /access-denied uses, so an administrator is never told to ask themselves.
-  const canGrant = canSeeStatistics ? false : await canGrantScopes(session);
+  const canGrant = canSeeStatistics ? false : await canGrantScopes(session.user);
 
   return (
     <div className="public-page">
