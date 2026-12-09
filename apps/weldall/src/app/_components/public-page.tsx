@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
+import { Link } from "@astryxdesign/core/Link";
 import { isAdminEmail } from "@/server/admin/service";
 import { auth } from "@/server/auth/auth";
 import { getEffectiveCliLogoUrls } from "@/server/branding";
@@ -12,28 +13,47 @@ import { DirectoryUserMenu } from "./directory-user-menu";
 /**
  * Shared shell for public (non-admin) pages: the directory header with
  * browse nav + account menu, plus a main slot for page content.
+ *
+ * `requiresSession={false}` is for a page that must answer without a session.
+ * The 404 uses it so an unmatched URL stays a 404 instead of bouncing to the
+ * login page: the shell keeps the header and a sign-in link, and the
+ * session-only lookups are skipped.
  */
-export async function PublicPage({ children }: { children?: React.ReactNode }) {
+export async function PublicPage({
+  children,
+  requiresSession = true,
+}: {
+  children?: React.ReactNode;
+  requiresSession?: boolean;
+}) {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user.email) redirect("/login");
+  const email = session?.user.email;
+  if (!email && requiresSession) redirect("/login");
+
   const [logoUrls, isAdmin, canSeeStatistics, showAgents, showApps] = await Promise.all([
     getEffectiveCliLogoUrls(),
-    isAdminEmail(session.user.email),
-    canViewStatistics(session.user.email),
-    agentsOffered(),
-    appsOffered(),
+    email ? isAdminEmail(email) : false,
+    email ? canViewStatistics(email) : false,
+    email ? agentsOffered() : false,
+    email ? appsOffered() : false,
   ]);
 
   return (
     <div className="public-page">
       <DirectoryHeader logoUrls={logoUrls}>
-        <DirectoryUserMenu
-          email={session.user.email}
-          isAdmin={isAdmin}
-          canViewStatistics={canSeeStatistics}
-          showAgents={showAgents}
-          showApps={showApps}
-        />
+        {email ? (
+          <DirectoryUserMenu
+            email={email}
+            isAdmin={isAdmin}
+            canViewStatistics={canSeeStatistics}
+            showAgents={showAgents}
+            showApps={showApps}
+          />
+        ) : (
+          <Link href="/login" className="underline">
+            Sign in
+          </Link>
+        )}
       </DirectoryHeader>
       <main className="public-page-main">{children}</main>
     </div>

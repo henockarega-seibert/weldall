@@ -2,7 +2,6 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { LayerProvider } from "@astryxdesign/core/Layer";
 import { LinkProvider } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
@@ -77,10 +76,8 @@ export function Providers({
       <ThemeModeContext value={{ mode: resolvedMode, toggleMode }}>
         <Theme theme={neutralTheme} mode={mode}>
           <LinkProvider component={Link}>
-            <LayerProvider toast={{ position: "bottomEnd", maxVisible: 4 }}>
-              <QueuedOperationToast />
-              <TRPCReactProvider>{children}</TRPCReactProvider>
-            </LayerProvider>
+            <QueuedOperationToast />
+            <TRPCReactProvider>{children}</TRPCReactProvider>
           </LinkProvider>
         </Theme>
       </ThemeModeContext>
