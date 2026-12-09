@@ -169,10 +169,10 @@ describe("scopes page landmarks", () => {
     const region = html.indexOf('aria-labelledby="directory-table-title"');
     const table = html.indexOf('aria-label="Scopes table"');
 
-    // The table's heading comes first, then the sentence that explains it, then the table.
+    // The table's heading names it first, then the table, then the sentence that explains it.
     expect(sentence).toBeGreaterThan(-1);
-    expect(region).toBeLessThan(sentence);
-    expect(sentence).toBeLessThan(table);
+    expect(region).toBeLessThan(table);
+    expect(table).toBeLessThan(sentence);
   });
 });
 
