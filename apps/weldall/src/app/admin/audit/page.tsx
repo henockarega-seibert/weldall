@@ -5,7 +5,10 @@ import {
   AUDIT_RETENTION_NOTE,
   AUDIT_UNRECORDED_GROUPS,
 } from "@/lib/audit-event-labels";
+import type { Metadata } from "next";
 import { AuditEventsTable } from "./audit-events-table";
+
+export const metadata: Metadata = { title: "Audit logs" };
 
 export default function AuditPage() {
   return (
