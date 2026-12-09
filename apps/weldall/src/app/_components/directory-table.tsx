@@ -188,7 +188,7 @@ function DirectoryTable<T extends { key: string }>({
             aria-label={`${title} table`}
             tabIndex={0}
           >
-            <table className="directory-table">
+            <table aria-labelledby="directory-table-title" className="directory-table">
               <TableHeader>
                 {table.getHeaderGroups().map((headerGroup) => (
                   <TableRow key={headerGroup.id} isHeaderRow>

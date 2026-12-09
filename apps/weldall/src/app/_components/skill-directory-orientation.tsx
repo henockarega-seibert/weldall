@@ -22,16 +22,18 @@ export function SkillDirectoryOrientation({ skills }: { skills: readonly Visible
     .slice(0, RECENT_SKILL_LIMIT);
 
   return (
-    <section className="skill-directory-intro" aria-label="About the skill directory">
+    <section className="skill-directory-intro">
       <div>
-        <h1>Skills</h1>
-        <p>
-          This directory lists the agent skills this deployment publishes, with a lock on the ones
-          your scopes do not unlock yet.
-        </p>
-        <p>
-          {available.length} of {skills.length} skills available to you
-        </p>
+        <div role="region" aria-label="About the skill directory">
+          <h1>Skills</h1>
+          <p>
+            This directory lists the agent skills this deployment publishes, with a lock on the
+            ones your scopes do not unlock yet.
+          </p>
+          <p>
+            {available.length} of {skills.length} skills available to you
+          </p>
+        </div>
         <SkillDirectorySearch />
         {available.length === 0 ? (
           <p>

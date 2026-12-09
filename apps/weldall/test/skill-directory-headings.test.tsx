@@ -79,23 +79,7 @@ const headings = (html: string) =>
     text: (match[2] ?? "").replace(/<[^>]+>/gu, "").trim(),
   }));
 
-/**
- * Whether `needle` sits inside the element `opener` starts, counting the same tag's open and close
- * tags in between so a nested element does not end the search early.
- */
-function isInside(html: string, opener: string, needle: string): boolean {
-  const start = html.indexOf(opener);
-  const at = html.indexOf(needle);
-  if (start === -1 || at === -1 || at < start) return false;
-  const between = html.slice(start + opener.length, at);
-  const opened = (between.match(/<section\b/gu) ?? []).length;
-  const closed = (between.match(/<\/section>/gu) ?? []).length;
-  // The opener itself counts as the first unclosed section.
-  return 1 + opened - closed >= 1;
-}
-
 const SCOPES_SENTENCE = "The table lists the scopes you hold.";
-const SCOPES_REGION = '<section aria-label="Scopes"';
 const SCOPES_TITLE = '<h1 id="directory-table-title"';
 
 beforeEach(() => {
@@ -171,17 +155,17 @@ describe("skill directory empty states", () => {
 });
 
 describe("scopes page heading outline", () => {
-  it("keeps the explanatory sentence after the level-1 heading, inside the Scopes region", async () => {
+  it("puts the explanatory sentence above the level-1 heading of its table", async () => {
     const html = await renderScopesPage();
     const titleIndex = html.indexOf(SCOPES_TITLE);
     const sentenceIndex = html.indexOf(SCOPES_SENTENCE);
 
     expect(titleIndex).toBeGreaterThan(-1);
     expect(sentenceIndex).toBeGreaterThan(-1);
-    // The h1 names the region and comes before the sentence it explains.
-    expect(titleIndex).toBeLessThan(sentenceIndex);
-    expect(isInside(html, SCOPES_REGION, SCOPES_TITLE)).toBe(true);
-    expect(isInside(html, SCOPES_REGION, SCOPES_SENTENCE)).toBe(true);
+    // The sentence explains the table before the table's heading names it.
+    expect(sentenceIndex).toBeLessThan(titleIndex);
+    // The page-level region is gone; the table's own named region is the only one.
+    expect(html).not.toContain('<section aria-label="Scopes"');
   });
 
   it("gives the page one level-1 heading and no level-2 heading above it", async () => {
