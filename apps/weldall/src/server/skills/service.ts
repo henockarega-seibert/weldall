@@ -81,6 +81,8 @@ function createSkillPreview(content: string): string {
   return `${plainText.slice(0, 319).trimEnd()}…`;
 }
 
+// The held set here is the one the scope directory renders from (effectiveScopesFor), so a lock card
+// can only name a scope /scopes does not list as held.
 export async function listVisibleSkills(email: string): Promise<VisibleSkillsEnvelope> {
   return listVisibleSkillsForScopes(await effectiveScopesFor(email));
 }
