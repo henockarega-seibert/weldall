@@ -1,12 +1,15 @@
 "use client";
 
+import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { parseAsString, parseAsStringEnum, useQueryStates } from "nuqs";
-import { useEffect, useMemo, type CSSProperties, type SVGProps } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type SVGProps } from "react";
+import { authClient } from "@/lib/auth-client";
 import type { VisibleSkill } from "@/server/skills/service";
+import { RequestAccess } from "./request-access";
 import type { SkillAppearanceIconNode } from "./skill-appearance";
 import { SkillIconTile, type SkillTileBrand } from "./skill-icon-tile";
 import { formatTagLabel, normalizeTag, uniqueTags } from "./format-tag";
@@ -59,6 +62,11 @@ export function SkillDirectory({
   retrievalCounts: Record<string, number>;
   skills: DirectorySkill[];
 }) {
+  // The request block names the reader's own address, so the card takes it from the session once.
+  const session = authClient.useSession();
+  const viewerEmail = session.data?.user.email ?? "";
+  // One card's request block is open at a time: 73 locked cards never render 73 copy blocks.
+  const [openRequestSlug, setOpenRequestSlug] = useState<string | null>(null);
   const [{ q: query, resource: resourceFilter, sort, tag: tagFilter }, setDirectoryQuery] =
     useQueryStates(
       {
@@ -216,7 +224,12 @@ export function SkillDirectory({
             {sortedSkills.map((skill, index) => (
               <SkillCard
                 animationOrder={Math.min(index, 8)}
+                email={viewerEmail}
+                isRequestOpen={openRequestSlug === skill.slug}
                 key={skill.slug}
+                onToggleRequest={() =>
+                  setOpenRequestSlug((current) => (current === skill.slug ? null : skill.slug))
+                }
                 retrievalCount={retrievalCounts[skill.slug] ?? 0}
                 skill={skill}
               />
@@ -233,12 +246,18 @@ export function SkillDirectory({
   );
 }
 
-function SkillCard({
+export function SkillCard({
   animationOrder,
+  email,
+  isRequestOpen,
+  onToggleRequest,
   retrievalCount,
   skill,
 }: {
   animationOrder: number;
+  email: string;
+  isRequestOpen: boolean;
+  onToggleRequest: () => void;
   retrievalCount: number;
   skill: DirectorySkill;
 }) {
@@ -287,7 +306,28 @@ function SkillCard({
           <p className="skill-card-preview">{skill.preview}</p>
         ) : null}
         {!skill.available && skill.missingScopes.length ? (
-          <p className="skill-card-missing-scopes">{formatMissingScopes(skill.missingScopes)}</p>
+          <>
+            <p className="skill-card-missing-scopes">{formatMissingScopes(skill.missingScopes)}</p>
+            {/* The card link covers the tile at z-index 2, so the request controls sit above it. */}
+            <div className="relative z-30 flex flex-col items-start gap-2">
+              <Button
+                aria-expanded={isRequestOpen}
+                aria-label={`Request access to ${skill.title}`}
+                label="Request access"
+                onClick={onToggleRequest}
+                size="sm"
+                type="button"
+                variant="ghost"
+              />
+              {isRequestOpen && email ? (
+                <RequestAccess
+                  email={email}
+                  route={`/skill/${encodeURIComponent(skill.slug)}`}
+                  scopes={skill.missingScopes}
+                />
+              ) : null}
+            </div>
+          </>
         ) : null}
         {resourceName || skill.meta?.tags?.length ? (
           <div className="skill-card-tags">
