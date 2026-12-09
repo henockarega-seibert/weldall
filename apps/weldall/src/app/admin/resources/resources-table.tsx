@@ -4,7 +4,6 @@ import { useMemo } from "react";
 import type { ColumnDef, SortingState, Updater } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import { Card } from "@astryxdesign/core/Card";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -29,18 +28,46 @@ import {
   TableRowAction,
 } from "../resizable-table";
 import { createSortingParser, resolveUpdater } from "../table-state";
+import { StatusBadge } from "../status-badge";
 
 const PAGE_SIZE = 200;
 const sortingParser = createSortingParser(new Set(["name"]), [{ id: "name", desc: false }]);
 const emptyResources: ResourceDto[] = [];
+type CatalogState = NonNullable<ResourceDto["catalogStatus"]>["state"];
 const discoveryStatuses = {
   fresh: { icon: "success", color: "success", label: "Fresh" },
   stale: { icon: "warning", color: "warning", label: "Stale" },
   failed: { icon: "error", color: "error", label: "Failed" },
   expired: { icon: "error", color: "error", label: "Expired" },
   pending: { icon: "info", color: "accent", label: "Pending" },
-  disabled: { icon: "info", color: "accent", label: "Disabled" },
 } as const;
+
+/**
+ * A discovery side has its own switch, so a switched-off side reads "Off" with its cause rather
+ * than borrowing the row's "Disabled": one word, one meaning.
+ */
+function DiscoveryStatus({
+  enabled,
+  state,
+  count,
+}: {
+  enabled: boolean;
+  state: CatalogState;
+  count: number;
+}) {
+  if (!enabled || state === "disabled") {
+    return <StatusBadge cause="discovery-off" state="disabled" />;
+  }
+  const status = discoveryStatuses[state];
+  return (
+    <HStack gap={2} vAlign="center">
+      <Text type="body">
+        {status.label} ({count})
+      </Text>
+      <Icon icon={status.icon} color={status.color} size="sm" />
+    </HStack>
+  );
+}
 
 export function ResourcesTable() {
   const router = useRouter();
@@ -129,12 +156,12 @@ export function ResourcesTable() {
         minSize: 100,
         maxSize: 160,
         enableSorting: false,
-        cell: ({ getValue }) => (
-          <Badge
-            label={getValue<boolean>() ? "Enabled" : "Disabled"}
-            variant={getValue<boolean>() ? "neutral" : "purple"}
-          />
-        ),
+        cell: ({ getValue }) =>
+          getValue<boolean>() ? (
+            <StatusBadge state="enabled" />
+          ) : (
+            <StatusBadge cause="switched-off" state="disabled" />
+          ),
       },
       {
         accessorKey: "skillDiscoveryEnabled",
@@ -143,20 +170,13 @@ export function ResourcesTable() {
         minSize: 140,
         maxSize: 240,
         enableSorting: false,
-        cell: ({ row, getValue }) => {
-          const state = getValue<boolean>()
-            ? (row.original.catalogStatus?.state ?? "pending")
-            : "disabled";
-          const status = discoveryStatuses[state];
-          return (
-            <HStack gap={2} vAlign="center">
-              <Text type="body">
-                {status.label} ({row.original.catalogStatus?.skillCount ?? 0})
-              </Text>
-              <Icon icon={status.icon} color={status.color} size="sm" />
-            </HStack>
-          );
-        },
+        cell: ({ row, getValue }) => (
+          <DiscoveryStatus
+            count={row.original.catalogStatus?.skillCount ?? 0}
+            enabled={getValue<boolean>()}
+            state={row.original.catalogStatus?.state ?? "pending"}
+          />
+        ),
       },
       {
         // The agent side is read with the skills but fails on its own, so it has its own state.
@@ -166,20 +186,13 @@ export function ResourcesTable() {
         minSize: 140,
         maxSize: 240,
         enableSorting: false,
-        cell: ({ row, getValue }) => {
-          const state = getValue<boolean>()
-            ? (row.original.catalogStatus?.agents?.state ?? "pending")
-            : "disabled";
-          const status = discoveryStatuses[state];
-          return (
-            <HStack gap={2} vAlign="center">
-              <Text type="body">
-                {status.label} ({row.original.catalogStatus?.agentCount ?? 0})
-              </Text>
-              <Icon icon={status.icon} color={status.color} size="sm" />
-            </HStack>
-          );
-        },
+        cell: ({ row, getValue }) => (
+          <DiscoveryStatus
+            count={row.original.catalogStatus?.agentCount ?? 0}
+            enabled={getValue<boolean>()}
+            state={row.original.catalogStatus?.agents?.state ?? "pending"}
+          />
+        ),
       },
       {
         // Read with the skills and agents, but fails on its own like the agent side.
@@ -189,20 +202,13 @@ export function ResourcesTable() {
         minSize: 140,
         maxSize: 240,
         enableSorting: false,
-        cell: ({ row, getValue }) => {
-          const state = getValue<boolean>()
-            ? (row.original.catalogStatus?.apps?.state ?? "pending")
-            : "disabled";
-          const status = discoveryStatuses[state];
-          return (
-            <HStack gap={2} vAlign="center">
-              <Text type="body">
-                {status.label} ({row.original.catalogStatus?.appCount ?? 0})
-              </Text>
-              <Icon icon={status.icon} color={status.color} size="sm" />
-            </HStack>
-          );
-        },
+        cell: ({ row, getValue }) => (
+          <DiscoveryStatus
+            count={row.original.catalogStatus?.appCount ?? 0}
+            enabled={getValue<boolean>()}
+            state={row.original.catalogStatus?.apps?.state ?? "pending"}
+          />
+        ),
       },
     ],
     [],
