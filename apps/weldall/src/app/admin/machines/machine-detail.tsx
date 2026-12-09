@@ -27,7 +27,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ManagementBadge } from "@/components/admin/management-badge";
 import type { MachineClientDto } from "@/server/machines/service";
 import { useTRPC } from "@/trpc/react";
-import { HerocrumbsActions } from "../../_components/herocrumbs";
+import { HerocrumbsActions, HerocrumbsTitle } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
@@ -35,33 +35,17 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 
-const KEY_USAGE_WINDOW = 200;
-
-type MachineTokenEvent = { clientId: string | null; occurredAt: string; metadata?: unknown };
-
 /**
- * Last token issue per key ID in the audit window, matched on the event's key ID. A key whose ID
- * appears in no event has no entry, and events carrying an unregistered ID match no key.
+ * `machine` is the record the page already read, so the first paint is the machine itself rather
+ * than a spinner. The query keeps it live after a save, a key registration or a revoke.
  */
-export function keyLastUse(
-  clientId: string,
-  events: readonly MachineTokenEvent[],
-): Map<string, string> {
-  const lastUse = new Map<string, string>();
-  for (const event of events) {
-    if (event.clientId !== clientId) continue;
-    const kid =
-      event.metadata && typeof event.metadata === "object" && "kid" in event.metadata
-        ? (event.metadata as { kid?: unknown }).kid
-        : undefined;
-    if (typeof kid !== "string") continue;
-    const previous = lastUse.get(kid);
-    if (!previous || event.occurredAt > previous) lastUse.set(kid, event.occurredAt);
-  }
-  return lastUse;
-}
-
-export function MachineDetail({ machineId }: { machineId: string | null }) {
+export function MachineDetail({
+  machineId,
+  machine: loadedMachine,
+}: {
+  machineId: string | null;
+  machine?: MachineClientDto;
+}) {
   const trpc = useTRPC();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -75,20 +59,9 @@ export function MachineDetail({ machineId }: { machineId: string | null }) {
   const machineQuery = useQuery({
     ...trpc.admin.machineClients.get.queryOptions({ id: machineId ?? "new" }),
     enabled: !isNew,
+    ...(loadedMachine ? { initialData: loadedMachine } : {}),
   });
   const accessOptionsQuery = useQuery(trpc.admin.machineClients.accessOptions.queryOptions());
-  // Keys carry no usage of their own; the audit log records the key ID on every issued token.
-  // shortcut: only the 200 most recent issues are read, so a quiet key can show no recorded use;
-  // add a client filter to the audit query when complete per-key usage is required.
-  const keyUsageQuery = useQuery({
-    ...trpc.admin.auditEvents.list.queryOptions({
-      page: 1,
-      pageSize: KEY_USAGE_WINDOW,
-      eventType: "machine_token.issued",
-      sort: "occurredAt.desc",
-    }),
-    enabled: !isNew,
-  });
 
   const syncMachine = async (machine: MachineClientDto) => {
     queryClient.setQueryData(trpc.admin.machineClients.get.queryKey({ id: machine.id }), machine);
@@ -223,24 +196,32 @@ export function MachineDetail({ machineId }: { machineId: string | null }) {
     });
   }, [accessForm, machineForm, machineQuery.data]);
 
+  const machine = machineQuery.data;
+  // The open machine names the tab and the h1, so both say which one it is.
+  const title = isNew ? "Register machine" : (machine?.name ?? "Machine");
+
   if (!isNew && machineQuery.isPending) {
-    return <Text color="secondary">Loading machine…</Text>;
+    return (
+      <>
+        <HerocrumbsTitle title={title} />
+        <Text color="secondary">Loading machine…</Text>
+      </>
+    );
   }
   if (machineQuery.error) {
     return (
-      <Banner
-        container="card"
-        description={machineQuery.error.message}
-        status="error"
-        title="Could not load machine"
-      />
+      <>
+        <HerocrumbsTitle title={title} />
+        <Banner
+          container="card"
+          description={machineQuery.error.message}
+          status="error"
+          title="Could not load machine"
+        />
+      </>
     );
   }
 
-  const machine = machineQuery.data;
-  const lastUseByKid = machine
-    ? keyLastUse(machine.clientId, keyUsageQuery.data?.items ?? [])
-    : new Map<string, string>();
   const accessOptions = accessOptionsQuery.data;
   const resourceOptions = (accessOptions?.resources ?? []).map((resource) => ({
     value: resource.id,
@@ -254,6 +235,7 @@ export function MachineDetail({ machineId }: { machineId: string | null }) {
 
   return (
     <>
+      <HerocrumbsTitle title={title} />
       <HerocrumbsActions>
         <Button href="/admin/machines" label="Cancel" variant="secondary" />
         <machineForm.Subscribe selector={(state) => state.canSubmit}>
@@ -286,7 +268,7 @@ export function MachineDetail({ machineId }: { machineId: string | null }) {
           <section className="grid gap-4" aria-labelledby="machine-details-title">
             <div className="grid gap-1">
               <h2 className="m-0 text-xl font-semibold" id="machine-details-title">
-                {isNew ? "Register machine" : machine?.name}
+                {title}
               </h2>
               {machine ? <ManagementBadge management={machine.management} /> : null}
               <Text color="secondary">
@@ -467,7 +449,7 @@ export function MachineDetail({ machineId }: { machineId: string | null }) {
           <>
             <section className="grid grid-cols-1 gap-4" aria-labelledby="registered-keys-title">
               <SectionHeading
-                description="A key stays valid until it is revoked, so rotate by registering the new key before revoking the old one. Last use is the most recent token issue in the audit log that names the key ID."
+                description="A key stays valid until it is revoked, so rotate by registering the new key before revoking the old one."
                 id="registered-keys-title"
                 title="Registered public keys"
               />
@@ -475,7 +457,6 @@ export function MachineDetail({ machineId }: { machineId: string | null }) {
                 access={machine.access}
                 isRevoking={revokeKeyMutation.isPending}
                 keys={machine.keys}
-                lastUseByKid={lastUseByKid}
                 onRevoke={setKeyToRevoke}
               />
               <Card padding={6}>
@@ -686,13 +667,11 @@ function AccessOptionsError({ query }: { query: { error: { message: string } | n
 function RegisteredKeysTable({
   keys,
   access,
-  lastUseByKid,
   isRevoking,
   onRevoke,
 }: {
   keys: MachineClientDto["keys"];
   access: MachineClientDto["access"];
-  lastUseByKid: ReadonlyMap<string, string>;
   isRevoking: boolean;
   onRevoke: (key: MachineClientDto["keys"][number]) => void;
 }) {
@@ -715,78 +694,66 @@ function RegisteredKeysTable({
               <TableRow isHeaderRow>
                 <TableHeaderCell scope="col">Key ID</TableHeaderCell>
                 <TableHeaderCell scope="col">Status</TableHeaderCell>
-                <TableHeaderCell scope="col">Issued</TableHeaderCell>
-                <TableHeaderCell scope="col">Expires</TableHeaderCell>
-                <TableHeaderCell scope="col">Last use</TableHeaderCell>
+                <TableHeaderCell scope="col">Created</TableHeaderCell>
                 <TableHeaderCell scope="col">Access</TableHeaderCell>
                 <TableHeaderCell scope="col">Thumbprint</TableHeaderCell>
                 <TableHeaderCell scope="col" />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {keys.map((key) => {
-                const lastUse = lastUseByKid.get(key.kid);
-                return (
-                  <TableRow key={key.id}>
-                    <TableCell>
-                      <code className="text-sm">{key.kid}</code>
-                    </TableCell>
-                    <TableCell>
+              {keys.map((key) => (
+                <TableRow key={key.id}>
+                  <TableCell>
+                    <code className="text-sm">{key.kid}</code>
+                  </TableCell>
+                  <TableCell>
+                    <div className="grid gap-1">
                       <Badge
                         label={key.revokedAt ? "Revoked" : "Active"}
                         variant={key.revokedAt ? "purple" : "success"}
                       />
-                    </TableCell>
-                    <TableCell>
-                      <time dateTime={key.createdAt}>
-                        {dateFormatter.format(new Date(key.createdAt))}
-                      </time>
-                    </TableCell>
-                    <TableCell>
                       {key.revokedAt ? (
                         <time dateTime={key.revokedAt}>
-                          {`Revoked ${dateFormatter.format(new Date(key.revokedAt))}`}
+                          <Text color="secondary" type="supporting">
+                            {dateFormatter.format(new Date(key.revokedAt))}
+                          </Text>
                         </time>
-                      ) : (
-                        "No expiry"
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {lastUse ? (
-                        <time dateTime={lastUse}>{dateFormatter.format(new Date(lastUse))}</time>
-                      ) : (
-                        "No recorded use"
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <div className="grid gap-1">
-                        <Text color="secondary" type="supporting">
-                          {`Resources: ${resourceNames.length ? resourceNames.join(", ") : "none"}`}
-                        </Text>
-                        <Text color="secondary" type="supporting">
-                          {`Scopes: ${access.scopeKeys.length ? access.scopeKeys.join(", ") : "none"}`}
-                        </Text>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <code className="text-xs">{key.thumbprint}</code>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end">
-                        {!key.revokedAt ? (
-                          <Button
-                            isDisabled={isRevoking}
-                            label="Revoke"
-                            onClick={() => onRevoke(key)}
-                            size="sm"
-                            variant="destructive"
-                          />
-                        ) : null}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
+                      ) : null}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <time dateTime={key.createdAt}>
+                      {dateFormatter.format(new Date(key.createdAt))}
+                    </time>
+                  </TableCell>
+                  <TableCell>
+                    <div className="grid gap-1">
+                      <Text color="secondary" type="supporting">
+                        {`Resources: ${resourceNames.length ? resourceNames.join(", ") : "none"}`}
+                      </Text>
+                      <Text color="secondary" type="supporting">
+                        {`Scopes: ${access.scopeKeys.length ? access.scopeKeys.join(", ") : "none"}`}
+                      </Text>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <code className="text-xs">{key.thumbprint}</code>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex justify-end">
+                      {!key.revokedAt ? (
+                        <Button
+                          isDisabled={isRevoking}
+                          label="Revoke"
+                          onClick={() => onRevoke(key)}
+                          size="sm"
+                          variant="destructive"
+                        />
+                      ) : null}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
             </TableBody>
           </table>
         </div>
