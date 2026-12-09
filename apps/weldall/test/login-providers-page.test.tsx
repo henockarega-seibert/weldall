@@ -1,16 +1,22 @@
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ providers: [] as unknown[] }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+// The page renders the real client table, so its hooks answer from the mocked provider list.
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/admin/login-providers",
+  useRouter: () => ({ push: vi.fn() }),
+}));
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: () => ({ data: mocks.providers, error: null, isPending: false }),
+}));
 vi.mock("@/server/auth/auth", () => ({
   auth: { api: { getSession: async () => ({ user: { id: "admin-1" } }) } },
 }));
 vi.mock("@/server/admin/login-providers", () => ({
   listLoginProviders: async () => mocks.providers,
-}));
-vi.mock("../src/app/admin/login-providers/providers-page", () => ({
-  LoginProvidersPage: () => null,
 }));
 
 import {
@@ -19,29 +25,37 @@ import {
   validateSortOrder,
   type FormValues,
 } from "../src/app/admin/login-providers/oidc-admin-api";
+import { StatusBadge } from "../src/app/_components/status-badge";
 import {
   isDevelopmentFixture,
   loginProviderStatus,
-  StatusBadge,
   statusBadge,
-} from "../src/app/_components/status-badge";
+} from "../src/app/_components/status-badge-state";
 import Page from "../src/app/admin/login-providers/page";
 
 const fixtureProvider = {
   id: "00000000-0000-4000-8000-000000000002",
   name: "Development fixture",
+  buttonLabel: "Development login",
+  buttonColor: "#2563eb",
+  sortOrder: 0,
   issuer: "https://dev-idp.seibert.localdev",
   allowedEmailDomains: ["example.com"],
   enabled: true,
   hasClientSecret: true,
+  management: { type: "manual" },
 };
 const productionProvider = {
   id: "00000000-0000-4000-8000-000000000003",
   name: "Company",
+  buttonLabel: "Continue with SSO",
+  buttonColor: "#2563eb",
+  sortOrder: 10,
   issuer: "https://login.acme.com",
   allowedEmailDomains: ["acme.com"],
   enabled: true,
   hasClientSecret: true,
+  management: { type: "manual" },
 };
 
 const draft = {
@@ -212,6 +226,31 @@ describe("development login provider marking", () => {
 });
 
 describe("login providers page", () => {
+  it("renders a row for each configured provider", async () => {
+    mocks.providers = [fixtureProvider, productionProvider];
+    const html = renderToStaticMarkup(await Page());
+    // The route shipped an error boundary while its body called a client module's function, so a
+    // page that renders its own rows is the regression this asserts.
+    expect(html).not.toContain("Something went wrong");
+    expect(html).toContain("Development fixture");
+    expect(html).toContain("Development login");
+    expect(html).toContain("https://dev-idp.seibert.localdev");
+    expect(html).toContain("Company");
+    expect(html).toContain("https://login.acme.com");
+    expect(html).toContain("Enabled");
+    expect(html).toContain("Configured");
+    expect(html).toContain("Edit Development fixture");
+  });
+
+  it("explains what an OIDC provider grants beside the table", async () => {
+    mocks.providers = [];
+    const html = renderToStaticMarkup(await Page());
+    expect(html).toContain("OIDC providers assert identity, not Weldall permissions.");
+    expect(html).toContain("A provider asserts identity and grants no Weldall permissions.");
+    expect(html).toContain("scope assignments");
+    expect(html).toContain("group assignments");
+  });
+
   it("marks the development fixture above the table", async () => {
     mocks.providers = [fixtureProvider];
     const html = renderToStaticMarkup(await Page());
@@ -244,5 +283,30 @@ describe("login providers page", () => {
     expect(html).toContain('data-status="enabled"');
     expect(html).toContain('data-status="disabled"');
     expect(html).toContain('data-status="test"');
+  });
+});
+
+describe("login providers page server boundary", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+  it("keeps the page's helpers in a module a server component may call", () => {
+    const state = read("../src/app/_components/status-badge-state.ts");
+    // A helper module that pulls anything in can pull in the client badge again.
+    expect(state).not.toContain('"use client"');
+    expect(state).not.toMatch(/^import /m);
+
+    // A server component may render the client component, but calling a plain function that lives
+    // in a "use client" module throws React #441 at request time: that is how this route shipped
+    // an error boundary.
+    const page = read("../src/app/admin/login-providers/page.tsx");
+    const clientImports = [
+      ...page.matchAll(
+        /import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+"[^"]*_components\/status-badge"/g,
+      ),
+    ]
+      .flatMap((match) => (match[1] ?? "").split(","))
+      .map((name) => name.trim())
+      .filter(Boolean);
+    expect(clientImports).toEqual(["StatusBadge"]);
   });
 });

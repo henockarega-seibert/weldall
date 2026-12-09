@@ -5,11 +5,8 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Text } from "@astryxdesign/core/Text";
 import { auth } from "@/server/auth/auth";
 import { listLoginProviders } from "@/server/admin/login-providers";
-import {
-  isDevelopmentFixture,
-  StatusBadge,
-  type StatusInput,
-} from "../../_components/status-badge";
+import { StatusBadge } from "../../_components/status-badge";
+import { isDevelopmentFixture, type StatusInput } from "../../_components/status-badge-state";
 import { LoginProvidersPage } from "./providers-page";
 
 export const metadata: Metadata = { title: "Login providers" };
