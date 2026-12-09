@@ -11,6 +11,7 @@ import { StatusBadge } from "../_components/status-badge";
 import type { StatusInput } from "../_components/status-badge-state";
 import { isAdminEmail } from "@/server/admin/service";
 import { auth } from "@/server/auth/auth";
+import { canAccessConnector } from "@/server/connectors/access";
 import { ConnectorError, type ConnectorConfig } from "@/server/connectors/contracts";
 import { listManagedConnectorConfiguration } from "@/server/connectors/configuration";
 import { startConnection } from "@/server/connectors/core/connections";
@@ -39,17 +40,27 @@ type ConnectorState = {
   permissions: string[];
 };
 
+/** An authenticated caller who holds no Weldall scope: the "everyone signed in" baseline. */
+const noScopes = { scopeKeys: [] };
+
+/** The relational shape canAccessConnector reads, rebuilt from the payload's scope keys. */
+function requiredScopePolicy(requiredScopes: readonly string[]) {
+  return { requiredScopes: requiredScopes.map((key) => ({ scope: { key } })) };
+}
+
 /**
- * Who may use a connector, in the words /admin/connectors prints for the same connector. Stated
- * once here and once in admin/connectors/configuration-page.tsx, because a server page cannot call
- * a function that lives in a client module; connector-provider-ui.test.tsx asserts the two copies
- * agree. The admin copy appends the holder count when its payload carries one, which this page has
- * no count to state.
+ * Who may use a connector, in the words /admin/connectors prints for the same connector. The
+ * sentence is not a second rule: it reports the verdict of canAccessConnector, the predicate
+ * startConnection enforces, for a caller holding no Weldall scope. Stated once here and once in
+ * admin/connectors/configuration-page.tsx, because a server page cannot call a function that lives
+ * in a client module; both call that predicate, and connectors-permissions.test.tsx pins them to
+ * it. The admin copy appends the holder count when its payload carries one, which this page has no
+ * count to state.
  */
 export function connectorAudience(requiredScopes: readonly string[]): string {
-  return requiredScopes.length
-    ? `Anyone holding ${requiredScopes.join(", ")} can use it`
-    : "Everyone signed in";
+  return canAccessConnector({ connector: requiredScopePolicy(requiredScopes), actor: noScopes })
+    ? "Everyone signed in"
+    : `Anyone holding ${requiredScopes.join(", ")} can use it`;
 }
 
 /** A provider that needs no client secret was switched off; naming a missing secret would be wrong. */

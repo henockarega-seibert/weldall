@@ -27,6 +27,7 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import type { ConnectorConfigInput } from "@/server/connectors/contracts";
+import { canAccessConnector } from "@/server/connectors/access";
 import type { listManagedConnectorConfiguration } from "@/server/connectors/configuration";
 import type { listScopeOptions } from "@/server/admin/service";
 import { scopeCatalog } from "@/server/connectors/providers/google/setup";
@@ -73,10 +74,20 @@ function allowedPermissionLabels(config: ConnectorRow["config"]): string[] {
   return config.provider.allowedScopes.map((id) => labels.get(id) ?? id);
 }
 
+/** An authenticated caller who holds no Weldall scope: the "everyone signed in" baseline. */
+const noScopes = { scopeKeys: [] };
+
+/** The relational shape canAccessConnector reads, rebuilt from the payload's scope keys. */
+function requiredScopePolicy(requiredScopes: readonly string[]) {
+  return { requiredScopes: requiredScopes.map((key) => ({ scope: { key } })) };
+}
+
 /**
- * Who may create a connection through a connector, and why one is off. Stated once here and once
- * on /connectors, because a server page cannot call a function that lives in a client module;
- * connector-provider-ui.test.tsx asserts the two copies agree. G20: the holder count is stated
+ * Who may create a connection through a connector, and why one is off. The sentence is not a
+ * second rule: it reports the verdict of canAccessConnector, the predicate startConnection
+ * enforces, for a caller holding no Weldall scope. Stated once here and once on /connectors,
+ * because a server page cannot call a function that lives in a client module; both call that
+ * predicate, and connectors-permissions.test.tsx pins them to it. G20: the holder count is stated
  * only when the payload carries one, so the public copy is this sentence without the count.
  */
 export function connectorAudience({
@@ -86,9 +97,15 @@ export function connectorAudience({
   requiredScopes: readonly string[];
   holders?: number | undefined;
 }): string {
-  if (!requiredScopes.length) return "Everyone signed in";
-  const audience = `Anyone holding ${requiredScopes.join(", ")} can use it`;
-  if (typeof holders !== "number") return audience;
+  const openToEveryone = canAccessConnector({
+    connector: requiredScopePolicy(requiredScopes),
+    actor: noScopes,
+  });
+  const audience = openToEveryone
+    ? "Everyone signed in"
+    : `Anyone holding ${requiredScopes.join(", ")} can use it`;
+  // The count qualifies a required set; an ungated connector has no set to count.
+  if (openToEveryone || typeof holders !== "number") return audience;
   return `${audience} (${holders.toLocaleString()} ${holders === 1 ? "person" : "people"})`;
 }
 
