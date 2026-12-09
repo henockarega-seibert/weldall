@@ -27,7 +27,11 @@ import {
 } from "@tanstack/react-table";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { AUDIT_EVENT_TYPES, type AuditEventDto, type AuditEventType } from "@/lib/audit";
-import { auditEventCopy, auditEventRowName, auditResultCountText } from "@/lib/audit-event-labels";
+import {
+  auditEventCopy,
+  auditResultCountText,
+  formatAuditTimestamp,
+} from "@/lib/audit-event-labels";
 import { useTRPC } from "@/trpc/react";
 import { FixtureBadge, isFixtureEmail } from "../fixture-badge";
 import {
@@ -45,21 +49,12 @@ const sortingParser = createSortingParser(new Set(["occurredAt"]), [
 ]);
 const outcomes = ["success", "denied", "failed"] as const;
 const outcomeOptions = outcomes.map((value) => ({ value, label: value }));
-/**
- * The plain name for the family whose shared label leads with an acronym. A reader meets what
- * happened first, and the label and the raw code stay underneath it.
- */
-const PLAIN_EVENT_NAMES: Record<string, string> = {
-  "id_jag.issued": "Desktop client access grant issued",
-  "id_jag.denied": "Desktop client access grant refused",
-  "id_jag.failed": "Desktop client access grant could not be signed",
-};
-/** One sentence, printed once above the rows, that defines the acronym those labels lead with. */
+/** One sentence, printed once above the rows, that defines the acronym their labels lead with. */
 const ID_JAG_DEFINITION =
   "An ID-JAG is the short-lived signed grant Weldall gives a desktop client so it can obtain access to one downstream service, and one row means one client received one.";
 const eventTypeOptions = AUDIT_EVENT_TYPES.map((value) => ({
   value,
-  label: `${auditEventName(value)} (${value})`,
+  label: `${auditEventCopy(value).label} (${value})`,
 }));
 type AuditListFilters = {
   from?: string;
@@ -188,13 +183,10 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         enableSorting: false,
         cell: ({ getValue }) => {
           const eventType = getValue<string>();
-          const label = auditEventCopy(eventType).label;
-          const plainName = PLAIN_EVENT_NAMES[eventType];
           return (
             <div className="grid gap-0.5">
-              <Text type="body">{plainName ?? label}</Text>
+              <Text type="body">{auditEventCopy(eventType).label}</Text>
               <Text color="secondary" type="supporting">
-                {plainName ? `${label} · ` : null}
                 <code>{eventType}</code>
               </Text>
             </div>
@@ -279,7 +271,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         <DateRangeInput
           hasClear
           isLabelHidden
-          label="Occurred between"
+          label="Occurred"
           onChange={(range) =>
             void setTableQuery({
               from: range?.start ?? null,
@@ -294,7 +286,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         <Selector
           hasClear
           isLabelHidden
-          label="Event type"
+          label="Type"
           onChange={(value) => void setTableQuery({ eventType: value, page: 1 })}
           options={eventTypeOptions}
           placeholder="All event types"
@@ -315,9 +307,9 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           <TextInput
             hasClear
             isLabelHidden
-            label="User email"
+            label="User / actor"
             onChange={(value) => void setTableQuery({ actorEmail: value || null, page: 1 })}
-            placeholder="User email contains…"
+            placeholder="User / actor email contains…"
             startIcon="search"
             value={actorEmail}
             width={280}
@@ -391,32 +383,35 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
             >
               <ResizableTableHeader table={table} />
               <TableBody>
-                {table.getRowModel().rows.map((row) => (
-                  <TableRow
-                    key={row.id}
-                    aria-label={`Show details for ${auditEventRowName(row.original)}`}
-                    data-clickable="true"
-                    onClick={(event) => {
-                      if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
-                      setSelectedEvent(row.original);
-                    }}
-                  >
-                    {row.getVisibleCells().map((cell, index) => (
-                      <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                        {index === 0 ? (
-                          <TableRowAction
-                            label={`Show details for ${auditEventRowName(row.original)}`}
-                            onActivate={() => setSelectedEvent(row.original)}
-                          >
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                          </TableRowAction>
-                        ) : (
-                          flexRender(cell.column.columnDef.cell, cell.getContext())
-                        )}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
+                {table.getRowModel().rows.map((row) => {
+                  const rowName = auditRowName(row.original);
+                  return (
+                    <TableRow
+                      key={row.id}
+                      aria-label={rowName}
+                      data-clickable="true"
+                      onClick={(event) => {
+                        if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
+                        setSelectedEvent(row.original);
+                      }}
+                    >
+                      {row.getVisibleCells().map((cell, index) => (
+                        <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
+                          {index === 0 ? (
+                            <TableRowAction
+                              label={`Show details for ${rowName}`}
+                              onActivate={() => setSelectedEvent(row.original)}
+                            >
+                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            </TableRowAction>
+                          ) : (
+                            flexRender(cell.column.columnDef.cell, cell.getContext())
+                          )}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  );
+                })}
                 {!auditQuery.isPending && table.getRowModel().rows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={columns.length}>
@@ -467,7 +462,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
                 onOpenChange={(isOpen) => {
                   if (!isOpen) setSelectedEvent(null);
                 }}
-                title={auditEventName(selectedEvent.eventType)}
+                title={auditEventCopy(selectedEvent.eventType).label}
               />
             }
             content={
@@ -530,8 +525,18 @@ function auditExportHref(filters: AuditListFilters, subject: string, sort: strin
   return `/admin/audit/export?${params.toString()}`;
 }
 
-function auditEventName(eventType: string): string {
-  return PLAIN_EVENT_NAMES[eventType] ?? auditEventCopy(eventType).label;
+/**
+ * The row's accessible name: one labelled field per column, so a reader hears where each value
+ * starts. The overview names its link with auditEventRowName, which reads as a sentence.
+ */
+function auditRowName(event: AuditRow): string {
+  return [
+    `Occurred: ${formatAuditTimestamp(event.occurredAt)}`,
+    `Type: ${auditEventCopy(event.eventType).label} (${event.eventType})`,
+    `User / actor: ${event.actorEmail ?? event.actorId}`,
+    `Outcome: ${event.outcome}`,
+    `Subject: ${event.subjectLabel ?? event.subjectId ?? "None"}`,
+  ].join("; ");
 }
 
 function outcomeVariant(outcome: AuditEventDto["outcome"]): BadgeVariant {

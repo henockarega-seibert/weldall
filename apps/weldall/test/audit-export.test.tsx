@@ -52,6 +52,7 @@ vi.mock("nuqs", () => ({
 
 import { AuditEventsTable } from "../src/app/admin/audit/audit-events-table";
 import AdminIndex from "../src/app/admin/page";
+import { AUDIT_EVENT_COPY } from "../src/lib/audit-event-labels";
 import { parseAuditExportQuery, type AuditEventRecord } from "../src/server/audit/service";
 
 const ID_JAG_DEFINITION =
@@ -110,6 +111,16 @@ function tableBody(html: string): string {
 /** What a reader sees: text nodes only, so an aria-label cannot stand in for a printed name. */
 function visibleText(html: string): string {
   return [...html.matchAll(/>([^<>]+)</g)].map((match) => match[1]).join(" ");
+}
+
+/** The label of every filter control, in the order the bar renders them. */
+function filterLabels(html: string): string[] {
+  return [...html.matchAll(/<label[^>]*>([^<]*)<\/label>/g)].map((match) => match[1]);
+}
+
+/** The name each column header announces, which is also the text it prints. */
+function columnLabels(html: string): string[] {
+  return [...html.matchAll(/<th[^>]*aria-label="([^"]*)"/g)].map((match) => match[1]);
 }
 
 beforeEach(() => {
@@ -218,6 +229,14 @@ describe("audit subject naming", () => {
     expect(html).not.toContain("Object, key or client id");
   });
 
+  it("names each filter after the column it filters", () => {
+    const html = renderTable();
+    const filterBar = html.slice(html.indexOf("admin-audit-filters"), html.indexOf("<table"));
+
+    // The bar and the header order their controls differently, so only the words are compared.
+    expect(filterLabels(filterBar).sort()).toEqual(columnLabels(html).sort());
+  });
+
   it("keeps the URL parameter on the same word", () => {
     mocks.useQueryStates.mockReturnValue([{ ...noQueryState, subject: "weldall-cli" }, vi.fn()]);
 
@@ -225,17 +244,83 @@ describe("audit subject naming", () => {
   });
 });
 
+describe("one event vocabulary", () => {
+  it("prints one name per event in the row, the filter and the overview", async () => {
+    for (const eventType of [
+      "id_jag.issued",
+      "cli_settings.updated",
+      "login.provider.saved",
+    ] as const) {
+      const label = AUDIT_EVENT_COPY[eventType].label;
+      mocks.useQuery.mockReturnValue({
+        data: { items: [auditEvent({ eventType })], total: 1 },
+        error: null,
+        isPending: false,
+      });
+      mocks.listAuditEvents.mockResolvedValue({ items: [auditEvent({ eventType })], total: 1 });
+
+      const table = renderTable();
+
+      expect(visibleText(tableBody(table)), eventType).toContain(label);
+      expect(table, eventType).toContain(`${label} (${eventType})`);
+      expect(visibleText(renderToStaticMarkup(await AdminIndex())), eventType).toContain(label);
+    }
+  });
+
+  it("keeps no second name for the desktop grant events", () => {
+    expect(renderTable()).not.toContain("Desktop client access grant");
+  });
+
+  it("names each overview filter link by the value it filters to, and states the window", async () => {
+    mocks.listAuditEvents.mockResolvedValue({
+      items: [
+        auditEvent({ subjectLabel: "dev-invoice-sync" }),
+        auditEvent({
+          id: "audit-2",
+          eventType: "login.provider.saved",
+          subjectId: "provider-1",
+          subjectLabel: null,
+          actorEmail: "bob@example.com",
+        }),
+        auditEvent({
+          id: "audit-3",
+          eventType: "login.provider.saved",
+          subjectId: "provider-2",
+          subjectLabel: null,
+          actorEmail: "carol@example.com",
+        }),
+        auditEvent({
+          id: "audit-4",
+          eventType: "skill.created",
+          subjectId: null,
+          subjectLabel: null,
+          actorEmail: null,
+        }),
+      ],
+      total: 4,
+    });
+
+    const html = renderToStaticMarkup(await AdminIndex());
+    const text = visibleText(html);
+
+    expect(text).toContain("Filtered log: dev-invoice-sync");
+    expect(text).toContain("Filtered log: events by bob@example.com");
+    expect(text).toContain("Filtered log: events by carol@example.com");
+    expect(text).toContain("Filtered log: Skill added events");
+    // Two rows of one event type used to share the event's name, so neither link said what it
+    // opened. Only the row that carries no object and no actor still falls back to the type.
+    expect(html.match(/>Filtered log: Login provider saved</g)).toBeNull();
+    expect(text).toContain("The newest five events, with no date limit.");
+    expect(html).toContain("subject=dev-invoice-sync");
+  });
+});
+
 describe("ID-JAG rows", () => {
-  it("prints a plain name before the acronym and the raw code", () => {
-    const body = tableBody(renderTable());
-    const text = visibleText(body);
+  it("prints the label, then the raw code underneath it", () => {
+    const text = visibleText(tableBody(renderTable()));
 
-    const plain = text.indexOf("Desktop client access grant issued");
-    const acronym = text.indexOf("ID-JAG issued");
-
-    expect(plain).toBeGreaterThan(-1);
-    expect(acronym).toBeGreaterThan(plain);
-    expect(text.indexOf("id_jag.issued")).toBeGreaterThan(acronym);
+    expect(text.indexOf("ID-JAG issued")).toBeGreaterThan(-1);
+    expect(text.indexOf("id_jag.issued")).toBeGreaterThan(text.indexOf("ID-JAG issued"));
   });
 
   it("defines the acronym once above the rows", () => {
