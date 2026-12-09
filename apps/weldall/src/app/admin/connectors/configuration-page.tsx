@@ -34,6 +34,8 @@ import { scopeCatalog as atlassianScopeCatalog } from "@/server/connectors/provi
 import { scopeCatalog as microsoftScopeCatalog } from "@/server/connectors/providers/microsoft/setup";
 import { ATLASSIAN_MCP_SCOPES } from "@weldall/sdk/mcp";
 import { useTRPC } from "@/trpc/react";
+import { StatusBadge } from "../../_components/status-badge";
+import type { StatusInput } from "../../_components/status-badge-state";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
 import {
@@ -72,20 +74,45 @@ function allowedPermissionLabels(config: ConnectorRow["config"]): string[] {
 }
 
 /**
- * Who may create a connection through a connector: everyone signed in, or anyone holding every
- * permission it requires. G20: the holder count is stated only when the payload carries one.
+ * Who may create a connection through a connector, and why one is off. Stated once here and once
+ * on /connectors, because a server page cannot call a function that lives in a client module;
+ * connector-provider-ui.test.tsx asserts the two copies agree. G20: the holder count is stated
+ * only when the payload carries one, so the public copy is this sentence without the count.
  */
 export function connectorAudience({
   requiredScopes,
   holders,
 }: {
-  requiredScopes: string[];
+  requiredScopes: readonly string[];
   holders?: number | undefined;
 }): string {
   if (!requiredScopes.length) return "Everyone signed in";
   const audience = `Anyone holding ${requiredScopes.join(", ")} can use it`;
   if (typeof holders !== "number") return audience;
   return `${audience} (${holders.toLocaleString()} ${holders === 1 ? "person" : "people"})`;
+}
+
+/**
+ * The cause belongs in the row, so Disabled never stands alone. A provider that needs no client
+ * secret was switched off; naming a missing secret there would state a cause that does not apply.
+ */
+export function connectorStatus({
+  enabled,
+  secretConfigured,
+  secretRequired,
+}: {
+  enabled: boolean;
+  secretConfigured: boolean;
+  secretRequired: boolean;
+}): StatusInput {
+  if (enabled) return { state: "enabled" };
+  return {
+    state: "disabled",
+    reason:
+      !secretRequired || secretConfigured
+        ? "Switched off by an administrator."
+        : "No client secret is stored.",
+  };
 }
 
 /** Coordinates connector administration, filtering, editing, and lifecycle mutations. */
@@ -156,7 +183,7 @@ export function ManagedConfiguration() {
       {
         id: "permissions",
         accessorFn: (row) => allowedPermissionLabels(row.config),
-        header: "Permissions",
+        header: "Permissions it can request",
         size: 320,
         minSize: 200,
         maxSize: 460,
@@ -227,14 +254,17 @@ export function ManagedConfiguration() {
         id: "enabled",
         accessorFn: (row) => row.config.enabled,
         header: "Status",
-        size: 130,
-        minSize: 110,
-        maxSize: 180,
-        cell: ({ row, getValue }) => (
-          <div className="flex flex-wrap gap-1">
-            <Badge
-              label={getValue<boolean>() ? "Enabled" : "Disabled"}
-              variant={getValue<boolean>() ? "success" : "neutral"}
+        size: 240,
+        minSize: 180,
+        maxSize: 380,
+        cell: ({ row }) => (
+          <div className="flex flex-wrap items-center gap-1">
+            <StatusBadge
+              {...connectorStatus({
+                enabled: row.original.config.enabled,
+                secretConfigured: row.original.secretConfigured,
+                secretRequired: row.original.config.type !== "atlassian-mcp",
+              })}
             />
             {row.original.managed ? <Badge label="IaC" variant="purple" /> : null}
           </div>
@@ -267,9 +297,12 @@ export function ManagedConfiguration() {
       </HerocrumbsActions>
       <Text color="secondary">
         A connector is one provider integration; each connection under it is one account's stored
-        credential. Configure provider clients and the permissions users may grant. The Audience
-        column names who may create a connection through it: everyone signed in, or anyone holding
-        every permission it requires. Client secrets are write-only.
+        credential. Configure provider clients and the permissions users may grant. The Permissions
+        it can request column names what this connector may ask the provider for; the connections
+        page names what each account requested beside what the provider granted, and marks the
+        difference. The Audience column names who may create a connection through it: everyone
+        signed in, or anyone holding every permission it requires, in the same words /connectors
+        prints. Client secrets are write-only.
       </Text>
       <Text color="secondary">{storageModel}</Text>
       {configurationQuery.error ? (

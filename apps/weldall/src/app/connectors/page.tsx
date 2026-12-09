@@ -7,6 +7,8 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/Stack";
 import { ATLASSIAN_MCP_SCOPES } from "@weldall/sdk/mcp";
+import { StatusBadge } from "../_components/status-badge";
+import type { StatusInput } from "../_components/status-badge-state";
 import { isAdminEmail } from "@/server/admin/service";
 import { auth } from "@/server/auth/auth";
 import type { ConnectorConfig } from "@/server/connectors/contracts";
@@ -26,10 +28,45 @@ export const metadata: Metadata = {
 type ConnectorState = {
   key: string;
   name: string;
-  enabled: boolean;
+  status: StatusInput;
+  /** Who may use it, in the sentence /admin/connectors prints for the same connector. */
+  audience: string;
   /** The permission labels this connector offers, in the words the admin table uses. */
   permissions: string[];
 };
+
+/**
+ * Who may use a connector, in the words /admin/connectors prints for the same connector. Stated
+ * once here and once in admin/connectors/configuration-page.tsx, because a server page cannot call
+ * a function that lives in a client module; connector-provider-ui.test.tsx asserts the two copies
+ * agree. The admin copy appends the holder count when its payload carries one, which this page has
+ * no count to state.
+ */
+export function connectorAudience(requiredScopes: readonly string[]): string {
+  return requiredScopes.length
+    ? `Anyone holding ${requiredScopes.join(", ")} can use it`
+    : "Everyone signed in";
+}
+
+/** A provider that needs no client secret was switched off; naming a missing secret would be wrong. */
+export function connectorStatus({
+  enabled,
+  secretConfigured,
+  secretRequired,
+}: {
+  enabled: boolean;
+  secretConfigured: boolean;
+  secretRequired: boolean;
+}): StatusInput {
+  if (enabled) return { state: "enabled" };
+  return {
+    state: "disabled",
+    reason:
+      !secretRequired || secretConfigured
+        ? "Switched off by an administrator."
+        : "No client secret is stored.",
+  };
+}
 
 /**
  * Names each allowed provider permission, keeping ids the provider catalog does not describe.
@@ -84,7 +121,7 @@ export function ConnectorsNotice({
   isAdmin: boolean;
   connectors: ConnectorState[];
 }) {
-  const enabled = connectors.filter((connector) => connector.enabled).length;
+  const enabled = connectors.filter((connector) => connector.status.state === "enabled").length;
 
   return (
     <VStack gap={4} hAlign="start">
@@ -124,21 +161,18 @@ export function ConnectorsNotice({
                 <li key={connector.key} className="flex flex-wrap items-center gap-2">
                   <span>{connector.name}</span>
                   <code className="font-mono">{connector.key}</code>
-                  {isAdmin ? (
-                    <Badge
-                      label={connector.enabled ? "Enabled" : "Disabled"}
-                      variant={connector.enabled ? "success" : "neutral"}
-                    />
-                  ) : null}
-                  {connector.permissions.length === 0 ? (
-                    <Text color="secondary">None allowed</Text>
-                  ) : (
-                    <span className="flex flex-wrap gap-1">
-                      {connector.permissions.map((label) => (
+                  {isAdmin ? <StatusBadge {...connector.status} /> : null}
+                  <span>{connector.audience}</span>
+                  <span className="flex flex-wrap items-center gap-1">
+                    <Text color="secondary">Permissions:</Text>
+                    {connector.permissions.length === 0 ? (
+                      <Text color="secondary">None allowed</Text>
+                    ) : (
+                      connector.permissions.map((label) => (
                         <Badge key={label} label={label} variant="neutral" />
-                      ))}
-                    </span>
-                  )}
+                      ))
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -187,13 +221,18 @@ export default async function ConnectorsPage() {
   // CLI already prints; disabled rows, the count and the administration link stay with the admin.
   const configuration = await listManagedConnectorConfiguration();
   const connectors = configuration.connectors
-    .map(({ config }) => ({
+    .map(({ config, secretConfigured }) => ({
       key: config.key,
       name: config.name,
-      enabled: config.enabled,
+      status: connectorStatus({
+        enabled: config.enabled,
+        secretConfigured,
+        secretRequired: config.type !== "atlassian-mcp",
+      }),
+      audience: connectorAudience(config.requiredScopes),
       permissions: allowedPermissionLabels(config),
     }))
-    .filter((connector) => isAdmin || connector.enabled);
+    .filter((connector) => isAdmin || connector.status.state === "enabled");
 
   return (
     <PublicPage>
