@@ -1,6 +1,18 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+const mocks = vi.hoisted(() => ({ pathname: { current: "/admin/cli" } }));
+
+vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname.current }));
+vi.mock("../src/app/providers", () => ({
+  useThemeMode: () => ({ mode: "light", toggleMode: vi.fn() }),
+}));
+vi.mock("../src/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
+// The toasts belong to a provider this render has none of; the nav and the form are what this file checks.
+vi.mock("../src/app/_components/use-operation-toast", () => ({
+  useOperationToast: () => ({ success: vi.fn(), error: vi.fn() }),
+  queueOperationSuccess: vi.fn(),
+}));
 // The page sets its title through the admin chrome, whose override lands in an
 // effect the static renderer never runs; the mock records what the page passes.
 vi.mock("../src/app/_components/herocrumbs", async (importOriginal) => ({
@@ -8,10 +20,30 @@ vi.mock("../src/app/_components/herocrumbs", async (importOriginal) => ({
   HerocrumbsTitle: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 
-// The appearance form is a client page with its own query client; this file
-// checks the page that frames it.
+// The appearance form is a client page with its own query client; the page tests
+// below check the frame, and the last block renders the real form through
+// importActual with the query layer mocked instead.
 vi.mock("../src/app/admin/cli/cli-settings", () => ({
   CliSettings: () => <p>Appearance form</p>,
+}));
+vi.mock("@/trpc/react", () => ({
+  useTRPC: () => ({
+    admin: {
+      cli: {
+        get: { queryOptions: () => ({ queryKey: ["cli"] }) },
+        update: { mutationOptions: () => ({ mutationKey: ["cli-update"] }) },
+      },
+    },
+  }),
+}));
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: () => ({
+    data: { appendix: "", logoUrl: "", darkLogoUrl: "", version: 1 },
+    error: null,
+    isPending: false,
+  }),
+  useMutation: () => ({ isPending: false, mutateAsync: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 
 // The real shell resolves its own session and logos, which the install page's
@@ -25,6 +57,7 @@ vi.mock("../src/app/_components/public-page", () => ({
 }));
 
 import CliPage, { metadata as cliMetadata } from "../src/app/admin/cli/page";
+import { AdminFrame } from "../src/app/_components/admin-frame";
 import InstallPage, {
   metadata as installMetadata,
   npmCommands,
@@ -35,10 +68,30 @@ import { WELDALL_CLIENT_ID, WELDALL_ISSUER } from "../src/server/oauth/constants
 
 const discoveryUrl = `${WELDALL_ISSUER}/.well-known/oauth-authorization-server`;
 
-describe("CLI appearance page", () => {
-  it("is named for the appearance it edits, not for the CLI", () => {
-    expect(cliMetadata.title).toBe("CLI appearance");
-    expect(renderToStaticMarkup(<CliPage />)).toContain("<h1>CLI appearance</h1>");
+describe("CLI page", () => {
+  it("is named CLI in the tab, the heading and the sidebar", () => {
+    expect(cliMetadata.title).toBe("CLI");
+    const page = renderToStaticMarkup(<CliPage />);
+    expect(page).toContain("<h1>CLI</h1>");
+
+    const nav = renderToStaticMarkup(
+      <AdminFrame>
+        <p>page</p>
+      </AdminFrame>,
+    );
+    const item = nav.match(/<a[^>]*href="\/admin\/cli"[^>]*>(.*?)<\/a>/)?.[1] ?? "";
+    expect(item).toContain(">CLI<");
+  });
+
+  it("keeps the old name out of the page and the sidebar", () => {
+    expect(renderToStaticMarkup(<CliPage />)).not.toContain("CLI appearance");
+    expect(
+      renderToStaticMarkup(
+        <AdminFrame>
+          <p>page</p>
+        </AdminFrame>,
+      ),
+    ).not.toContain("CLI appearance");
   });
 
   it("links to the install guide as a rendered page", () => {
@@ -55,7 +108,9 @@ describe("CLI appearance page", () => {
     expect(html).toContain(WELDALL_ISSUER);
     expect(html).toContain("Discovery document");
     expect(html).toContain(discoveryUrl);
-    expect(html).toContain("Client id");
+    // The same casing the machine clients page prints.
+    expect(html).toContain(">Client ID<");
+    expect(html).not.toContain(">Client id<");
     expect(html).toContain(WELDALL_CLIENT_ID);
   });
 
@@ -66,6 +121,18 @@ describe("CLI appearance page", () => {
     expect(html).toContain(
       "id, registered at the authorization server of that resource as its downstream client ID, so the two are not interchangeable.",
     );
+  });
+});
+
+describe("CLI settings form", () => {
+  it("labels the appendix character counter instead of printing a bare fraction", async () => {
+    const { CliSettings } = await vi.importActual<
+      typeof import("../src/app/admin/cli/cli-settings")
+    >("../src/app/admin/cli/cli-settings");
+
+    const html = renderToStaticMarkup(<CliSettings />);
+    expect(html).toContain("0 of 100,000 characters");
+    expect(html).not.toContain("0/100000");
   });
 });
 
