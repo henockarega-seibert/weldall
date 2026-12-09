@@ -92,7 +92,7 @@ describe("public agents and apps empty states", () => {
 
     expect(text).toContain("No agents are published yet");
     expect(text).toContain(
-      "Agents stay off until an administrator turns on “Discover agents from this resource” on a resource’s page in Administration.",
+      "Agents stay off until an administrator turns on “Discover agents from this resource” on a resource’s page in Resources.",
     );
     expect(text).toContain(
       "Agents that resource publishes, and that you own or hold a permission for, then appear here.",
@@ -104,7 +104,7 @@ describe("public agents and apps empty states", () => {
 
     expect(text).toContain("No apps are published yet");
     expect(text).toContain(
-      "Apps stay off until an administrator turns on “Discover apps from this resource” on a resource’s page in Administration.",
+      "Apps stay off until an administrator turns on “Discover apps from this resource” on a resource’s page in Resources.",
     );
     expect(text).toContain(
       "Apps that resource publishes, and that you own or hold a permission for, then appear here.",
