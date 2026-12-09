@@ -53,20 +53,13 @@ vi.mock("@tanstack/react-form", () => ({
   useForm: (options: { defaultValues: Record<string, unknown> }) => {
     const values = options.defaultValues;
     return {
-      Field: ({
-        children,
-        name,
-      }: {
-        children: (field: unknown) => ReactNode;
-        name: string;
-      }) =>
+      Field: ({ children, name }: { children: (field: unknown) => ReactNode; name: string }) =>
         children({
           handleBlur: vi.fn(),
           handleChange: vi.fn(),
           state: { meta: { errors: [], isValid: true }, value: values[name] },
         }),
-      Subscribe: ({ children }: { children: (canSubmit: boolean) => ReactNode }) =>
-        children(true),
+      Subscribe: ({ children }: { children: (canSubmit: boolean) => ReactNode }) => children(true),
       handleSubmit: vi.fn(),
       reset: vi.fn(),
     };

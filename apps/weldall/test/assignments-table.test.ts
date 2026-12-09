@@ -122,7 +122,11 @@ describe("assignments and machines table wrapper", () => {
   });
 
   it("announces the assignment count in a polite live region", () => {
-    mocks.useQuery.mockReturnValue({ data: { items: [], total: 12 }, isPending: false, error: null });
+    mocks.useQuery.mockReturnValue({
+      data: { items: [], total: 12 },
+      isPending: false,
+      error: null,
+    });
 
     const html = renderToStaticMarkup(createElement(AssignmentsTable));
 
@@ -132,7 +136,11 @@ describe("assignments and machines table wrapper", () => {
 
   it("re-announces the assignment count as matching the active search", () => {
     mocks.useQueryStates.mockReturnValue([{ ...noSearch, q: "ada" }, vi.fn()]);
-    mocks.useQuery.mockReturnValue({ data: { items: [], total: 3 }, isPending: false, error: null });
+    mocks.useQuery.mockReturnValue({
+      data: { items: [], total: 3 },
+      isPending: false,
+      error: null,
+    });
 
     const html = renderToStaticMarkup(createElement(AssignmentsTable));
 
@@ -142,7 +150,11 @@ describe("assignments and machines table wrapper", () => {
   });
 
   it("announces the machine count in a polite live region", () => {
-    mocks.useQuery.mockReturnValue({ data: [machine, { ...machine, id: "machine-2" }], isPending: false, error: null });
+    mocks.useQuery.mockReturnValue({
+      data: [machine, { ...machine, id: "machine-2" }],
+      isPending: false,
+      error: null,
+    });
 
     const html = renderToStaticMarkup(createElement(MachinesTable));
 
