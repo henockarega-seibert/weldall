@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   redirect: vi.fn(),
+  requireAdminUser: vi.fn(),
   adminAssignments: vi.fn(),
   verifiedUsers: vi.fn(),
 }));
@@ -20,6 +21,7 @@ vi.mock("@weldall/db", () => ({
 }));
 vi.mock("@/server/admin/service", () => ({
   ADMIN_SCOPE_KEY: "weldall:administer",
+  requireAdminUser: mocks.requireAdminUser,
   // The real helper lowercases both sides; the count only decides the fresh-install copy.
   countVerifiedAdminEmails: (assigned: string[], verified: string[]) => {
     const verifiedEmails = new Set(verified.map((address) => address.trim().toLowerCase()));
@@ -43,13 +45,24 @@ vi.mock("../src/app/_components/public-page", () => ({
 }));
 
 import { STATISTICS_SCOPE_KEY } from "@weldall/db";
-import AccessDeniedPage, { AccessDeniedNotice, metadata } from "../src/app/access-denied/page";
+import { ADMIN_SCOPE_KEY, requireAdminUser } from "@/server/admin/service";
+import AccessDeniedPage, {
+  AccessDeniedNotice,
+  ADMIN_DENIAL,
+  dynamic,
+  metadata,
+} from "../src/app/access-denied/page";
 
 const viewer = "sam@example.com";
+const viewerId = "user-sam";
 const administrator = "admin@example.com";
 
 function signedIn() {
-  mocks.getSession.mockResolvedValue({ user: { email: viewer } });
+  mocks.getSession.mockResolvedValue({ user: { id: viewerId, email: viewer } });
+}
+
+function adminSession() {
+  mocks.requireAdminUser.mockResolvedValue({ id: viewerId, email: viewer });
 }
 
 function adminsExist(emails: string[] = [administrator]) {
@@ -66,6 +79,7 @@ beforeEach(() => {
   mocks.redirect.mockReset().mockImplementation(() => {
     throw new Error("redirect");
   });
+  mocks.requireAdminUser.mockReset().mockRejectedValue(new Error("FORBIDDEN"));
   mocks.adminAssignments.mockReset().mockResolvedValue([]);
   mocks.verifiedUsers.mockReset().mockResolvedValue([]);
 });
@@ -141,6 +155,9 @@ describe("access denied page", () => {
   it("explains the setup flow when no administrator exists", async () => {
     signedIn();
     adminsExist([]);
+    // The fresh-install copy is rendered by the server component, never by a client bundle.
+    expect(Object.prototype.toString.call(AccessDeniedPage)).toBe("[object AsyncFunction]");
+    expect(dynamic).toBe("force-dynamic");
     const html = await render();
 
     expect(html).toContain("no administrator yet");
@@ -149,6 +166,51 @@ describe("access denied page", () => {
     expect(html).toContain('href="/skills"');
     expect(html).not.toContain("bootstrap");
     expect(html).not.toContain("Please grant the");
+  });
+
+  it("sends a session the guard admits to the administration area, not a denial", async () => {
+    signedIn();
+    adminsExist();
+    adminSession();
+
+    await expect(AccessDeniedPage()).rejects.toThrow("redirect");
+
+    expect(mocks.redirect).toHaveBeenCalledWith(ADMIN_DENIAL.route);
+    expect(mocks.redirect).not.toHaveBeenCalledWith("/login");
+  });
+
+  it("renders the denial when the guard refuses the session", async () => {
+    signedIn();
+    adminsExist();
+    const html = await render();
+
+    expect(mocks.requireAdminUser).toHaveBeenCalledWith(viewerId);
+    expect(mocks.redirect).not.toHaveBeenCalled();
+    expect(html).toContain("Administrator access required");
+  });
+
+  it("takes the scope it shows from the guard, and names no scope of its own", () => {
+    // The guard is held by reference, so the page cannot consult a lookalike.
+    expect(ADMIN_DENIAL.guard).toBe(requireAdminUser);
+    expect(ADMIN_DENIAL.scopeKey).toBe(ADMIN_SCOPE_KEY);
+    expect(ADMIN_DENIAL.route).toBe("/admin");
+  });
+
+  it("shows the scope key the guard exports, not a literal in the page", async () => {
+    vi.resetModules();
+    vi.doMock("@/server/admin/service", () => ({
+      ADMIN_SCOPE_KEY: "test:administer",
+      requireAdminUser: () => Promise.reject(new Error("FORBIDDEN")),
+      countVerifiedAdminEmails: () => 0,
+    }));
+    signedIn();
+    const page = await import("../src/app/access-denied/page");
+    const html = renderToStaticMarkup(await page.default());
+    vi.doUnmock("@/server/admin/service");
+    vi.resetModules();
+
+    expect(html).toContain("test:administer");
+    expect(html).not.toContain("weldall:administer");
   });
 
   it("redirects a signed-out visitor to the login page", async () => {

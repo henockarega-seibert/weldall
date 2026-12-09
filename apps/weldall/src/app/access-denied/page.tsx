@@ -6,7 +6,11 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/Stack";
 import { db, STATISTICS_SCOPE_KEY } from "@weldall/db";
-import { ADMIN_SCOPE_KEY, countVerifiedAdminEmails } from "@/server/admin/service";
+import {
+  ADMIN_SCOPE_KEY,
+  countVerifiedAdminEmails,
+  requireAdminUser,
+} from "@/server/admin/service";
 import { auth } from "@/server/auth/auth";
 import { PublicPage } from "../_components/public-page";
 import { SignOutButton } from "./sign-out-button";
@@ -35,6 +39,27 @@ const REQUESTABLE_SCOPES = {
 } as const;
 
 export type RequestableScope = keyof typeof REQUESTABLE_SCOPES;
+
+/**
+ * The denial this page serves, taken from the guard that produced it. `app/admin/layout.tsx`
+ * redirects here when `requireAdminUser` refuses the session, so the page asks that same guard
+ * again rather than assuming a verdict. The scope key travels with the guard, not with the visitor.
+ */
+export const ADMIN_DENIAL = {
+  scopeKey: ADMIN_SCOPE_KEY,
+  route: "/admin",
+  guard: requireAdminUser,
+} as const;
+
+/** The scope the guard refuses this session, or `null` when the session passes it. */
+export async function denialScopeFor(session: { id: string }): Promise<RequestableScope | null> {
+  try {
+    await ADMIN_DENIAL.guard(session.id);
+    return null;
+  } catch {
+    return ADMIN_DENIAL.scopeKey;
+  }
+}
 
 /**
  * True when no verified person holds `weldall:administer`, counted the way the last-administrator
@@ -94,6 +119,13 @@ export function AccessDeniedNotice({
 export default async function AccessDeniedPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user.email) redirect("/login");
+
+  // A session the guard admits is not denied, so it is sent to the surface the guard protects
+  // instead of being told it lacks a scope it holds.
+  const scopeKey = await denialScopeFor(session.user);
+  if (!scopeKey) redirect(ADMIN_DENIAL.route);
+
+  // Only the fresh-install copy needs the administrator count, so it is read after the verdict.
   const freshInstall = await hasNoAdministrators();
 
   return (
@@ -101,7 +133,7 @@ export default async function AccessDeniedPage() {
       <AccessDeniedNotice
         email={session.user.email}
         freshInstall={freshInstall}
-        scopeKey={ADMIN_SCOPE_KEY}
+        scopeKey={scopeKey}
       />
     </PublicPage>
   );
