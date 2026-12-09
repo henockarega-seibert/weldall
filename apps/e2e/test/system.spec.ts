@@ -497,8 +497,8 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   await expect(page).toHaveURL("https://weldall.seibert.localdev/admin/resources");
   await expect(page.getByRole("row").filter({ hasText: "reports" })).toHaveCount(0);
 
-  await page.getByRole("link", { name: "CLI branding", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "CLI branding", exact: true })).toBeVisible({
+  await page.getByRole("link", { name: "CLI appearance", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "CLI appearance", exact: true })).toBeVisible({
     timeout: 90_000,
   });
   const appendix = "Gude! Use Weldall for everything related to Seibert.";
