@@ -284,6 +284,7 @@ export function SkillCard({
   skill: DirectorySkill;
 }) {
   const resourceName = skill.source.type === "resource" ? skill.source.name.trim() : "";
+  const preview = formatCardPreview(skill);
   const style = {
     "--skill-card-animation-order": animationOrder,
   } as CSSProperties;
@@ -324,9 +325,7 @@ export function SkillCard({
             <SkillRetrievalFlame count={retrievalCount} />
           </div>
         </div>
-        {skill.preview && skill.preview.trim() !== skill.title.trim() ? (
-          <p className="skill-card-preview">{skill.preview}</p>
-        ) : null}
+        {preview ? <p className="skill-card-preview">{preview}</p> : null}
         {!skill.available && skill.missingScopes.length ? (
           <>
             <p className="skill-card-missing-scopes">{formatMissingScopes(skill.missingScopes)}</p>
@@ -368,6 +367,18 @@ export function SkillCard({
       </div>
     </article>
   );
+}
+
+/**
+ * The card's description: the preview without the title the card already shows, and without the
+ * "Expected result" tail every skill carries, which says the same thing on every card.
+ */
+function formatCardPreview(skill: DirectorySkill): string {
+  const title = skill.title.trim();
+  const body = skill.preview.trim();
+  const rest = body.startsWith(title) ? body.slice(title.length).trim() : body;
+  const tail = rest.search(/\bexpected result\b/iu);
+  return tail === -1 ? rest : rest.slice(0, tail).trim();
 }
 
 function skillMatchesSearch(skill: VisibleSkill, terms: readonly string[]): boolean {
