@@ -52,13 +52,14 @@ export default async function ScopesPage({
       </DirectoryHeader>
       <main className="public-page-main">
         {/* The table names its own region from its own heading, so the page adds no second
-            landmark; the explanation sits above the data it explains. */}
+            landmark. That heading is the page's only one, so the sentence follows the table
+            rather than the heading: the page name comes first. */}
         <div className="directory-table-layout">
+          <ScopeDirectoryTable scopes={scopes} selectedKey={selectedKey} />
           {/* No request action here: this page refuses nothing, so the grant is offered where a refusal happens. */}
           <p className="skill-detail-muted">
             {`The table lists the scopes you hold. You hold ${scopes.length} of ${total} scopes in this deployment. Scopes you do not hold are granted by an administrator.`}
           </p>
-          <ScopeDirectoryTable scopes={scopes} selectedKey={selectedKey} />
         </div>
       </main>
     </div>
