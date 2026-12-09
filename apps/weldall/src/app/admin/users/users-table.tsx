@@ -19,7 +19,9 @@ import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
   isInteractiveTableTarget,
   OverflowFade,
+  ResizableTable,
   ResizableTableHeader,
+  tableResultCountText,
   TableRowAction,
 } from "../resizable-table";
 import { createSortingParser, resolveUpdater } from "../table-state";
@@ -54,6 +56,14 @@ export function UsersTable() {
     }),
   );
   const users = usersQuery.data?.items ?? emptyUsers;
+  const status = usersQuery.isPending
+    ? "Loading people…"
+    : usersQuery.error
+      ? "Users could not be loaded."
+      : tableResultCountText(usersQuery.data?.total ?? 0, Boolean(q), {
+          one: "person",
+          many: "people",
+        });
   const columns = useMemo<ColumnDef<UserDto>[]>(
     () => [
       {
@@ -155,60 +165,64 @@ export function UsersTable() {
           }}
         >
           <Card>
-            <div className="w-full overflow-x-auto" role="group" aria-label="Users table">
-              <table
-                className="admin-resizable-table table-fixed border-collapse text-left"
-                style={{ minWidth: "100%", width: table.getTotalSize() }}
-              >
-                <ResizableTableHeader table={table} />
-                <TableBody>
-                  {table.getRowModel().rows.map((row) => {
-                    const href = `/admin/users/${encodeURIComponent(row.original.id)}`;
-                    return (
-                      <TableRow
-                        key={row.id}
-                        aria-label={`Open ${row.original.name}`}
-                        data-clickable="true"
-                        onClick={(event) => {
-                          if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
-                          router.push(href);
-                        }}
-                      >
-                        {row.getVisibleCells().map((cell, index) => (
-                          <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                            {index === 0 ? (
-                              <TableRowAction href={href} label={`Open ${row.original.name}`}>
-                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                              </TableRowAction>
-                            ) : (
-                              flexRender(cell.column.columnDef.cell, cell.getContext())
-                            )}
-                          </TableCell>
-                        ))}
-                      </TableRow>
-                    );
-                  })}
-                  {!usersQuery.isPending && table.getRowModel().rows.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={columns.length}>
-                        <Text color="secondary">
-                          {q
-                            ? "No people match this search."
-                            : "No people are known to this server yet."}
-                        </Text>
-                      </TableCell>
+            <ResizableTable
+              className="admin-resizable-table table-fixed border-collapse text-left"
+              name="Users"
+              status={
+                <Text color="secondary" type="supporting">
+                  {status}
+                </Text>
+              }
+              style={{ minWidth: "100%", width: table.getTotalSize() }}
+            >
+              <ResizableTableHeader table={table} />
+              <TableBody>
+                {table.getRowModel().rows.map((row) => {
+                  const href = `/admin/users/${encodeURIComponent(row.original.id)}`;
+                  return (
+                    <TableRow
+                      key={row.id}
+                      aria-label={`Open ${row.original.name}`}
+                      data-clickable="true"
+                      onClick={(event) => {
+                        if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
+                        router.push(href);
+                      }}
+                    >
+                      {row.getVisibleCells().map((cell, index) => (
+                        <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
+                          {index === 0 ? (
+                            <TableRowAction href={href} label={`Open ${row.original.name}`}>
+                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            </TableRowAction>
+                          ) : (
+                            flexRender(cell.column.columnDef.cell, cell.getContext())
+                          )}
+                        </TableCell>
+                      ))}
                     </TableRow>
-                  ) : null}
-                  {usersQuery.isPending ? (
-                    <TableRow>
-                      <TableCell colSpan={columns.length}>
-                        <Text color="secondary">Loading people…</Text>
-                      </TableCell>
-                    </TableRow>
-                  ) : null}
-                </TableBody>
-              </table>
-            </div>
+                  );
+                })}
+                {!usersQuery.isPending && table.getRowModel().rows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={columns.length}>
+                      <Text color="secondary">
+                        {q
+                          ? "No people match this search."
+                          : "No people are known to this server yet."}
+                      </Text>
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+                {usersQuery.isPending ? (
+                  <TableRow>
+                    <TableCell colSpan={columns.length}>
+                      <Text color="secondary">Loading people…</Text>
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </TableBody>
+            </ResizableTable>
           </Card>
         </TableContext.Provider>
         <div className="admin-table-footer">
