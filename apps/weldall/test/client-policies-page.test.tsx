@@ -8,7 +8,10 @@ const state = vi.hoisted(() => ({
   groups: [] as Record<string, unknown>[],
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock("@/trpc/react", () => ({
   useTRPC: () => ({
     admin: {
@@ -42,8 +45,27 @@ vi.mock("@astryxdesign/core/Selector", () => ({
 vi.mock("../src/app/_components/herocrumbs", () => ({
   HerocrumbsActions: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
+// The public apps page owns the other title; its server graph is stubbed down to the metadata.
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("next/server", () => ({ after: vi.fn() }));
+vi.mock("@/server/admin/service", () => ({ isAdminEmail: () => false }));
+vi.mock("@/server/agents/service", () => ({ agentsOffered: async () => false }));
+vi.mock("@/server/apps/service", () => ({
+  appsOffered: async () => false,
+  listVisibleApps: async () => ({ items: [], total: 0 }),
+  ownerLabel: () => "",
+  reviewDueSoon: () => false,
+}));
+vi.mock("@/server/auth/auth", () => ({ auth: { api: { getSession: async () => null } } }));
+vi.mock("@/server/branding", () => ({
+  getEffectiveCliLogoUrls: async () => ({ light: "", dark: "" }),
+}));
+vi.mock("@/server/skills/catalogs", () => ({ refreshDueCatalogs: async () => {} }));
+vi.mock("@/server/statistics/access", () => ({ canViewStatistics: () => false }));
 
+import { metadata as adminAppsMetadata } from "../src/app/admin/apps/layout";
 import { ClientPoliciesPage } from "../src/app/admin/client-policies/client-policies-page";
+import { metadata as appsMetadata } from "../src/app/apps/page";
 
 beforeEach(() => {
   state.defaultPending = false;
@@ -171,11 +193,18 @@ describe("built-in default values", () => {
     );
   });
 
-  it("links the person page that shows the result", () => {
+  it("links the Users page that shows the result, under the noun its heading uses", () => {
     const html = render();
-    expect(readableText(html)).toContain("A person's page shows the result.");
-    expect(html).toMatch(/<a[^>]*href="\/admin\/users"[^>]*>A person&#x27;s page<\/a>/);
-    expect(readableText(html)).toContain("The result for one person is on their page: People.");
+    expect(readableText(html)).toContain("A user's page shows the result.");
+    expect(html).toMatch(/<a[^>]*href="\/admin\/users"[^>]*>A user&#x27;s page<\/a>/);
+    expect(readableText(html)).toContain("The result for one user is on their page: Users.");
+    expect(html).toMatch(/<a[^>]*href="\/admin\/users"[^>]*>Users<\/a>/);
+  });
+
+  it("calls the users list Users everywhere on this surface, never People", () => {
+    const text = readableText(render());
+    expect(text).not.toMatch(/\bpeople\b/iu);
+    expect(text).not.toMatch(/\bpersons?\b/iu);
   });
 
   it("prints no value that the docs do not state", () => {
@@ -196,6 +225,15 @@ describe("built-in default values", () => {
     const html = render();
     expect(html).not.toContain("Built-in values");
     expect(html).toContain("approvalMode: approve");
+  });
+});
+
+/** The two apps lists sit behind one noun, so their tabs must not share a title. */
+describe("apps document titles", () => {
+  it("gives /apps and /admin/apps a title of their own", () => {
+    expect(appsMetadata.title).toBe("All apps");
+    expect(adminAppsMetadata.title).toBe("Apps");
+    expect(appsMetadata.title).not.toBe(adminAppsMetadata.title);
   });
 });
 
