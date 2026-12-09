@@ -7,6 +7,8 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Card } from "@astryxdesign/core/Card";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { Divider } from "@astryxdesign/core/Divider";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack } from "@astryxdesign/core/Layout";
@@ -133,8 +135,11 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
       skillDiscoveryEnabled: false,
       agentDiscoveryEnabled: false,
       appDiscoveryEnabled: false,
+      repointConfirmed: false,
     },
     onSubmit: async ({ value }) => {
+      // Save is disabled until a repoint is confirmed; only a stray Enter reaches this guard.
+      if (repointWarning(resourceQuery.data, value) && !value.repointConfirmed) return;
       const requestPrefixes = parsePrefixLines(value.requestPrefixes);
       if (resourceQuery.data) {
         await updateMutation.mutateAsync({
@@ -184,6 +189,7 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
       skillDiscoveryEnabled: resourceQuery.data.skillDiscoveryEnabled,
       agentDiscoveryEnabled: resourceQuery.data.agentDiscoveryEnabled,
       appDiscoveryEnabled: resourceQuery.data.appDiscoveryEnabled,
+      repointConfirmed: false,
     });
   }, [form, resourceQuery.data]);
 
@@ -257,28 +263,6 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
             variant="secondary"
           />
         ) : null}
-        {current ? (
-          <Button
-            isDisabled={mutation.isPending || refreshSkillsMutation.isPending}
-            label="Delete resource"
-            onClick={() => setIsDeleteOpen(true)}
-            type="button"
-            variant="destructive"
-          />
-        ) : null}
-        <Button href="/admin/resources" label="Cancel" variant="secondary" />
-        <form.Subscribe selector={(state) => state.canSubmit}>
-          {(canSubmit) => (
-            <Button
-              form={formId}
-              isDisabled={!canSubmit || deleteMutation.isPending || refreshSkillsMutation.isPending}
-              isLoading={mutation.isPending}
-              label={isNew ? "Create resource" : "Save resource"}
-              type="submit"
-              variant="primary"
-            />
-          )}
-        </form.Subscribe>
       </HerocrumbsActions>
       <div className="skill-detail-surface">
         <div className="grid gap-1">
@@ -397,6 +381,8 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
               <form.Field name="key" validators={{ onSubmit: ({ value }) => validateKey(value) }}>
                 {(field) => (
                   <TextInput
+                    description="The key names this resource in the CLI, in IaC files and in audit events. It is fixed once the resource exists."
+                    disabledMessage="The resource key is fixed after creation: the CLI, IaC files and audit records already reference it."
                     isDisabled={!isNew}
                     isRequired
                     label="Resource key"
@@ -436,6 +422,8 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
               >
                 {(field) => (
                   <TextInput
+                    description="The identifier is the audience every token for this resource is minted for. It is fixed once the resource exists."
+                    disabledMessage="The resource identifier is fixed after creation: every token already minted for this audience would be invalidated."
                     isDisabled={!isNew}
                     isRequired
                     label="Resource identifier"
@@ -454,6 +442,7 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
               >
                 {(field) => (
                   <TextInput
+                    description="Where this resource's tokens are minted. Repointing it breaks every client that is configured against the current server."
                     isRequired
                     label="Authorization server"
                     onBlur={field.handleBlur}
@@ -473,6 +462,7 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
               >
                 {(field) => (
                   <TextInput
+                    description="The client the CLI and machine clients authenticate as at the authorization server. Repointing it breaks every client that still presents the current one."
                     isRequired
                     label="Downstream client ID"
                     onBlur={field.handleBlur}
@@ -484,6 +474,30 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
                   />
                 )}
               </form.Field>
+              <form.Subscribe selector={(state) => repointWarning(current, state.values)}>
+                {(warning) =>
+                  warning ? (
+                    <>
+                      <Banner
+                        container="card"
+                        description={warning}
+                        status="warning"
+                        title="Repointing breaks every existing client"
+                      />
+                      <form.Field name="repointConfirmed">
+                        {(field) => (
+                          <CheckboxInput
+                            description="Each connection and each token issued against the old values keeps failing until the client is reconfigured and reconnected."
+                            label="I understand that repointing this resource breaks its existing clients"
+                            onChange={field.handleChange}
+                            value={Boolean(field.state.value)}
+                          />
+                        )}
+                      </form.Field>
+                    </>
+                  ) : null
+                }
+              </form.Subscribe>
               <form.Field
                 name="requestPrefixes"
                 validators={{ onSubmit: ({ value }) => validatePrefixes(value) }}
@@ -576,6 +590,53 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
             </FormLayout>
           </form>
         </Card>
+        <HStack gap={2} justify="end" vAlign="center">
+          <form.Subscribe selector={(state) => state.canSubmit}>
+            {(canSubmit) => (
+              <form.Subscribe
+                selector={(state) =>
+                  repointWarning(current, state.values) !== undefined &&
+                  !state.values.repointConfirmed
+                }
+              >
+                {(needsConfirmation) => (
+                  <Button
+                    form={formId}
+                    isDisabled={
+                      !canSubmit ||
+                      needsConfirmation ||
+                      deleteMutation.isPending ||
+                      refreshSkillsMutation.isPending
+                    }
+                    isLoading={mutation.isPending}
+                    label={isNew ? "Create resource" : "Save resource"}
+                    type="submit"
+                    variant="primary"
+                  />
+                )}
+              </form.Subscribe>
+            )}
+          </form.Subscribe>
+          <Button href="/admin/resources" label="Cancel" variant="secondary" />
+        </HStack>
+        {current ? (
+          <>
+            <Divider />
+            <HStack gap={3} justify="between" vAlign="center">
+              <Text color="secondary" type="body">
+                Deleting this resource removes its request prefixes and everything discovered through
+                it, and tokens already issued against it stop working. This cannot be undone.
+              </Text>
+              <Button
+                isDisabled={mutation.isPending || refreshSkillsMutation.isPending}
+                label="Delete resource"
+                onClick={() => setIsDeleteOpen(true)}
+                type="button"
+                variant="destructive"
+              />
+            </HStack>
+          </>
+        ) : null}
       </div>
       <AlertDialog
         actionLabel="Delete resource"
@@ -601,6 +662,26 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
       />
     </>
   );
+}
+
+// What a change to the two fields that decide where tokens are minted and exchanged breaks.
+function repointWarning(
+  current:
+    | { authorizationServer: string; downstreamClientId: string; name: string }
+    | undefined,
+  next: { authorizationServer: string; downstreamClientId: string },
+) {
+  if (!current) return undefined;
+  const changed = [
+    next.authorizationServer.trim() === current.authorizationServer
+      ? undefined
+      : "authorization server",
+    next.downstreamClientId.trim() === current.downstreamClientId
+      ? undefined
+      : "downstream client ID",
+  ].filter((field): field is string => Boolean(field));
+  if (!changed.length) return undefined;
+  return `Changing the ${listing(changed)} changes where tokens are minted and exchanged. Every connection and every token already issued against ${current.name} stops working until each client is reconfigured and reconnected.`;
 }
 
 const parsePrefixLines = (value: string) => [
