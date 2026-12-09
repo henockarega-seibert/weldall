@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { Badge } from "@astryxdesign/core/Badge";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuditEventDto, AuditEventType } from "../src/lib/audit";
@@ -13,10 +14,11 @@ const pageMocks = vi.hoisted(() => ({
 }));
 
 const dbMocks = vi.hoisted(() => ({
-  loginProviderCount: vi.fn(),
+  loginProviders: vi.fn(),
+  groupProviders: vi.fn(),
+  groupAssignments: vi.fn(),
+  scopeAssignments: vi.fn(),
   groupProviderCount: vi.fn(),
-  groupScopeAssignmentCount: vi.fn(),
-  emailScopeAssignmentCount: vi.fn(),
 }));
 
 const providersMocks = vi.hoisted(() => ({ list: vi.fn() }));
@@ -45,10 +47,10 @@ vi.mock("@/server/admin/login-providers", () => ({
 }));
 vi.mock("@weldall/db", () => ({
   db: {
-    loginProvider: { count: dbMocks.loginProviderCount },
-    groupProvider: { count: dbMocks.groupProviderCount },
-    groupScopeAssignment: { count: dbMocks.groupScopeAssignmentCount },
-    emailScopeAssignment: { count: dbMocks.emailScopeAssignmentCount },
+    loginProvider: { findMany: dbMocks.loginProviders },
+    groupProvider: { findMany: dbMocks.groupProviders, count: dbMocks.groupProviderCount },
+    groupScopeAssignment: { findMany: dbMocks.groupAssignments },
+    emailScopeAssignment: { findMany: dbMocks.scopeAssignments },
   },
 }));
 // The group assignments table is a client page with its own query client; the gate is what this
@@ -85,7 +87,6 @@ vi.mock("../src/app/_components/use-operation-toast", () => ({
 }));
 
 import AdminIndex, * as adminPage from "../src/app/admin/page";
-import { AdminOverview } from "../src/app/admin/admin-overview";
 import GroupAssignmentsRoute from "../src/app/admin/group-assignments/page";
 import { GroupProvidersPage } from "../src/app/admin/group-providers/providers-page";
 import LoginProvidersRoute from "../src/app/admin/login-providers/page";
@@ -120,14 +121,34 @@ function auditEvent(index: number): AuditEventDto {
   };
 }
 
-/**
- * The page loads the four volume counts and hands them to the overview, which resolves its own
- * read-only access counts. Rendering the page element alone would leave that async child pending,
- * so the test awaits the overview with the props the page built.
- */
+/** A login provider that can serve a sign-in: switched on, validated, with a secret and a production issuer. */
+function provider(overrides: Record<string, unknown> = {}) {
+  return {
+    enabled: true,
+    encryptedClientSecret: "sealed",
+    validatedAt: new Date("2026-01-01T00:00:00.000Z"),
+    issuer: "https://identity.seibert.example",
+    allowedEmailDomains: [],
+    ...overrides,
+  };
+}
+
+/** The local development identity provider the fixture seed installs. */
+const fixtureProvider = () => provider({ issuer: "https://identity.seibert.localdev" });
+
+const enabledRows = (count: number) => Array.from({ length: count }, () => ({ enabled: true }));
+
+const groupAssignmentRows = (count: number, providerEnabled = true) =>
+  Array.from({ length: count }, () => ({ provider: { enabled: providerEnabled } }));
+
+const addresses = (count: number, domain = "seibert.example") =>
+  Array.from({ length: count }, (_, index) => ({ normalizedEmail: `person${index}@${domain}` }));
+
+const fixtureAddresses = (count: number) => addresses(count, "example.com");
+
+/** The page awaits every read before it renders, so the element itself is the whole page. */
 async function render() {
-  const page = await AdminIndex();
-  return renderToStaticMarkup(await AdminOverview(page.props));
+  return renderToStaticMarkup(await AdminIndex());
 }
 
 beforeEach(() => {
@@ -138,10 +159,11 @@ beforeEach(() => {
     .mockResolvedValue([{ id: "machine-1" }, { id: "machine-2" }]);
   pageMocks.listConnections.mockReset().mockResolvedValue([{ id: "connection-1" }]);
   pageMocks.listAuditEvents.mockReset().mockResolvedValue({ items: [auditEvent(1)], total: 1 });
-  dbMocks.loginProviderCount.mockReset().mockResolvedValue(1);
+  dbMocks.loginProviders.mockReset().mockResolvedValue([provider()]);
+  dbMocks.groupProviders.mockReset().mockResolvedValue(enabledRows(2));
+  dbMocks.groupAssignments.mockReset().mockResolvedValue(groupAssignmentRows(3));
+  dbMocks.scopeAssignments.mockReset().mockResolvedValue(addresses(4));
   dbMocks.groupProviderCount.mockReset().mockResolvedValue(2);
-  dbMocks.groupScopeAssignmentCount.mockReset().mockResolvedValue(3);
-  dbMocks.emailScopeAssignmentCount.mockReset().mockResolvedValue(4);
 });
 
 describe("admin overview", () => {
@@ -245,7 +267,7 @@ describe("admin overview", () => {
   });
 
   it("states each chain step's state in words", async () => {
-    dbMocks.loginProviderCount.mockResolvedValue(0);
+    dbMocks.loginProviders.mockResolvedValue([]);
 
     const html = await render();
 
@@ -258,8 +280,8 @@ describe("admin overview", () => {
   });
 
   it("marks the group path optional and says email assignments cover the same job", async () => {
-    dbMocks.groupProviderCount.mockResolvedValue(0);
-    dbMocks.groupScopeAssignmentCount.mockResolvedValue(0);
+    dbMocks.groupProviders.mockResolvedValue([]);
+    dbMocks.groupAssignments.mockResolvedValue([]);
 
     const html = await render();
 
@@ -271,8 +293,8 @@ describe("admin overview", () => {
   });
 
   it("says a step needs action instead of counting zero", async () => {
-    dbMocks.loginProviderCount.mockResolvedValue(0);
-    dbMocks.emailScopeAssignmentCount.mockResolvedValue(0);
+    dbMocks.loginProviders.mockResolvedValue([]);
+    dbMocks.scopeAssignments.mockResolvedValue([]);
 
     const html = await render();
 
@@ -281,19 +303,53 @@ describe("admin overview", () => {
     expect(html).not.toContain("0 configured");
   });
 
+  it("counts a login provider only while it can serve a sign-in", async () => {
+    dbMocks.loginProviders.mockResolvedValue([
+      provider({ enabled: false }),
+      provider({ encryptedClientSecret: null }),
+      provider({ validatedAt: null }),
+    ]);
+
+    const html = await render();
+
+    expect(html).toContain(
+      'aria-label="Login providers, Needs action, 3 configured, none ready to sign in"',
+    );
+    expect(html).not.toContain("Login providers, Done");
+  });
+
+  it("counts a group assignment only while its provider is switched on", async () => {
+    dbMocks.groupAssignments.mockResolvedValue(groupAssignmentRows(3, false));
+
+    const html = await render();
+
+    expect(html).toContain(
+      'aria-label="Group assignments, Needs action, 3 configured, provider switched off"',
+    );
+    expect(html).not.toContain("Group assignments, Done");
+  });
+
   it("counts scope assignments the same way the scope assignments list does", async () => {
     await render();
 
-    expect(dbMocks.emailScopeAssignmentCount).toHaveBeenCalledWith({
+    expect(dbMocks.scopeAssignments).toHaveBeenCalledWith({
       where: { grants: { some: {} } },
+      select: { normalizedEmail: true },
     });
   });
 
-  it("reads each volume list and each access count once, and nothing else", async () => {
+  it("reads each volume list and each access read once, and nothing else", async () => {
     await render();
 
     for (const list of Object.values(pageMocks)) expect(list).toHaveBeenCalledTimes(1);
-    for (const count of Object.values(dbMocks)) expect(count).toHaveBeenCalledTimes(1);
+    for (const read of [
+      dbMocks.loginProviders,
+      dbMocks.groupProviders,
+      dbMocks.groupAssignments,
+      dbMocks.scopeAssignments,
+    ])
+      expect(read).toHaveBeenCalledTimes(1);
+    expect(dbMocks.groupProviderCount).not.toHaveBeenCalled();
   });
 
   it("lists at most five recent audit events, each linking to the audit log", async () => {
@@ -363,11 +419,34 @@ describe("admin overview", () => {
     expect(await render()).toContain("No audit events have been recorded yet.");
   });
 
+  it("marks fixture rows as test data on the chain, the same way /admin/users marks a row", async () => {
+    dbMocks.loginProviders.mockResolvedValue([fixtureProvider()]);
+    dbMocks.scopeAssignments.mockResolvedValue(fixtureAddresses(3));
+
+    const html = await render();
+
+    expect(html).toContain('aria-label="Login providers, Test, 1 fixture configured, test data"');
+    expect(html).toContain('aria-label="Scope assignments, Test, 3 fixture addresses, test data"');
+    expect(html).toContain(renderToStaticMarkup(<Badge label="Test" variant="neutral" />));
+    expect(html).toContain('aria-label="Group providers, Done, 2 configured"');
+    expect(html).not.toContain("Login providers, Done");
+  });
+
+  it("states a step whose target fails to load as failed, and still reads the rest", async () => {
+    dbMocks.loginProviders.mockRejectedValue(new Error("the database is unreachable"));
+
+    const html = await render();
+
+    expect(html).toContain('aria-label="Login providers, Failed, could not be read"');
+    expect(html).toContain(">Failed<");
+    expect(html).toContain('aria-label="Group providers, Done, 2 configured"');
+    expect(html).toContain('aria-label="Group assignments, Done, 3 configured"');
+    expect(html).toContain('aria-label="Scope assignments, Done, 4 configured"');
+    expect(html).toContain('aria-label="Users, 12"');
+  });
+
   it("adds no server action, route handler or other page export of its own", () => {
-    const source = readFileSync(
-      new URL("../src/app/admin/admin-overview.tsx", import.meta.url),
-      "utf8",
-    );
+    const source = readFileSync(new URL("../src/app/admin/page.tsx", import.meta.url), "utf8");
 
     expect(Object.keys(adminPage).sort()).toEqual(["default", "metadata"]);
     expect(source).not.toContain('"use server"');

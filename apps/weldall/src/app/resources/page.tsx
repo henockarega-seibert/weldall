@@ -1,20 +1,75 @@
+import { Card } from "@astryxdesign/core/Card";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { db } from "@weldall/db";
 import { isAdminEmail } from "@/server/admin/service";
-import { auth } from "@/server/auth/auth";
-import { getEffectiveCliLogoUrls } from "@/server/branding";
-import { listDirectoryResources } from "@/server/directory/search";
 import { agentsOffered } from "@/server/agents/service";
 import { appsOffered } from "@/server/apps/service";
+import { auth } from "@/server/auth/auth";
+import { getEffectiveCliLogoUrls } from "@/server/branding";
+import { effectiveScopesFor } from "@/server/policy/resources";
 import { canViewStatistics } from "@/server/statistics/access";
+import { ResizableTable, tableResultCountText } from "../admin/resizable-table";
 import { DirectoryHeader } from "../_components/directory-header";
-import { ResourceDirectoryTable } from "../_components/directory-table";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Resources" };
+
+interface ResourceRow {
+  key: string;
+  name: string;
+  description: string;
+  available: boolean;
+  missingScopes: string[];
+  /** Read only for the detail view of a resource the viewer may reach. */
+  resourceIdentifier: string;
+}
+
+const cellClassName = "border-b border-[color:var(--color-border)] px-3 py-2 align-middle";
+
+/** The public list: names, descriptions and availability, never the internal address. */
+async function loadResourceRows(email: string, isAdmin: boolean): Promise<ResourceRow[]> {
+  const [resources, heldScopes] = await Promise.all([
+    db.downstreamResource.findMany({
+      where: { enabled: true },
+      orderBy: [{ name: "asc" }, { key: "asc" }],
+      select: {
+        key: true,
+        name: true,
+        resourceIdentifier: true,
+        scopes: {
+          orderBy: { scope: { key: "asc" } },
+          select: { scope: { select: { key: true, description: true } } },
+        },
+      },
+    }),
+    effectiveScopesFor(email),
+  ]);
+  const held = new Set<string>(heldScopes);
+  return resources.map((resource) => {
+    // A resource that publishes no scopes lists with an empty description.
+    const scopes = (resource.scopes ?? []).map(({ scope }) => scope);
+    const missingScopes = scopes.filter((scope) => !held.has(scope.key)).map((scope) => scope.key);
+    return {
+      key: resource.key,
+      name: resource.name,
+      description: scopes.map((scope) => scope.description).join(" "),
+      available: isAdmin || missingScopes.length < scopes.length,
+      missingScopes,
+      resourceIdentifier: resource.resourceIdentifier,
+    };
+  });
+}
+
+function formatMissingScopes(missingScopes: readonly string[]): string {
+  const isSingle = missingScopes.length === 1;
+  return `Missing ${isSingle ? "scope" : "scopes"}: ${missingScopes.join(", ")}. An administrator must grant ${
+    isSingle ? "it" : "them"
+  }.`;
+}
 
 export default async function ResourcesPage({
   searchParams,
@@ -27,15 +82,16 @@ export default async function ResourcesPage({
   ]);
   if (!session?.user.email) redirect("/login");
 
-  const [resources, isAdmin, canSeeStatistics, showAgents, showApps, params] = await Promise.all([
-    listDirectoryResources(),
+  const [isAdmin, canSeeStatistics, showAgents, showApps, params] = await Promise.all([
     isAdminEmail(session.user.email),
     canViewStatistics(session.user.email),
     agentsOffered(),
     appsOffered(),
     searchParams,
   ]);
+  const rows = await loadResourceRows(session.user.email, isAdmin);
   const selectedKey = typeof params.resource === "string" ? params.resource : undefined;
+  const selected = rows.find((row) => row.key === selectedKey);
 
   return (
     <div className="public-page">
@@ -49,7 +105,88 @@ export default async function ResourcesPage({
         />
       </DirectoryHeader>
       <main className="public-page-main">
-        <ResourceDirectoryTable resources={resources} selectedKey={selectedKey} />
+        <section className="directory-table-layout" aria-labelledby="resources-table-title">
+          <div className="directory-table-heading">
+            <h1 id="resources-table-title">Resources</h1>
+          </div>
+          <Card>
+            <ResizableTable
+              className="directory-table"
+              name="Resources table"
+              status={
+                <p className="directory-table-empty">
+                  {tableResultCountText(rows.length, false, { one: "resource", many: "resources" })}
+                </p>
+              }
+            >
+              <thead>
+                <tr>
+                  <th className={cellClassName} scope="col">
+                    Name
+                  </th>
+                  <th className={cellClassName} scope="col">
+                    Description
+                  </th>
+                  <th className={cellClassName} scope="col">
+                    Availability
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr
+                    data-selected={row.key === selectedKey ? "true" : undefined}
+                    id={`directory-row-${row.key}`}
+                    key={row.key}
+                  >
+                    <td className={cellClassName}>
+                      <a
+                        className="directory-table-name"
+                        href={`/resources?resource=${encodeURIComponent(row.key)}`}
+                      >
+                        {row.name}
+                      </a>
+                    </td>
+                    <td className={cellClassName}>{row.description}</td>
+                    <td className={cellClassName}>{row.available ? "Available" : "Locked"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </ResizableTable>
+          </Card>
+        </section>
+        {selected ? (
+          <section aria-labelledby="resource-detail-title" className="directory-table-layout">
+            <div className="directory-table-heading">
+              <h2 id="resource-detail-title">{selected.name}</h2>
+              <a className="directory-table-empty" href="/resources">
+                Back to resources
+              </a>
+            </div>
+            <Card padding={6}>
+              <p>{selected.description}</p>
+              <dl>
+                <div>
+                  <dt>Resource ID</dt>
+                  <dd>
+                    <code>{selected.key}</code>
+                  </dd>
+                </div>
+                {selected.available ? (
+                  <div>
+                    <dt>Internal address</dt>
+                    <dd>
+                      <code>{selected.resourceIdentifier}</code>
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+              {selected.available || selected.missingScopes.length === 0 ? null : (
+                <p>{formatMissingScopes(selected.missingScopes)}</p>
+              )}
+            </Card>
+          </section>
+        ) : null}
       </main>
     </div>
   );

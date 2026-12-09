@@ -24,6 +24,26 @@ export function requestAccessSentence({
   return `Please grant the ${scopes.join(", ")} ${noun} to ${email} so I can open ${route}.`;
 }
 
+/** Where a scope is granted, used instead of the request when the reader can grant it themselves. */
+export const ASSIGNMENTS_ROUTE = "/admin/assignments";
+
+/**
+ * The counterpart of the request for a reader holding `weldall:administer`: the grant happens on the
+ * assignment page, so there is nothing to send to anybody.
+ */
+export function GrantScopeLink({ scopes }: { scopes: readonly string[] }) {
+  const keys = scopes.join(", ");
+
+  return (
+    <p className="m-0 max-w-prose text-sm leading-relaxed">
+      {`You hold the administrator scope, so you can grant the ${keys} scope yourself.`}{" "}
+      <a className="underline" href={ASSIGNMENTS_ROUTE}>
+        {`Grant ${keys} in scope assignments`}
+      </a>
+    </p>
+  );
+}
+
 /** What the live region says after a copy attempt. */
 export const COPY_ANNOUNCEMENT: Record<CopyState, string> = {
   idle: "",

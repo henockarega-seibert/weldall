@@ -13,7 +13,7 @@ import {
   resolveStatisticsInterval,
 } from "@/server/statistics/interval";
 import { getUsageStatistics } from "@/server/statistics/service";
-import { AccessDeniedNotice, hasNoAdministrators } from "../access-denied/page";
+import { AccessDeniedNotice, canGrantScopes, hasNoAdministrators } from "../access-denied/page";
 import { DirectoryHeader } from "../_components/directory-header";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
 import { StatisticsDashboard } from "../_components/statistics-dashboard";
@@ -50,6 +50,8 @@ export default async function StatisticsPage({
   const statistics = canSeeStatistics ? await getUsageStatistics(interval).catch(() => null) : null;
   // Only the denial copy changes on a fresh install, so the count runs only when access is denied.
   const freshInstall = canSeeStatistics ? false : await hasNoAdministrators();
+  // The same granter check the access-denied page runs: a holder of the scope grants it there.
+  const canGrant = canSeeStatistics ? false : await canGrantScopes(session.user);
 
   return (
     <div className="public-page">
@@ -70,6 +72,7 @@ export default async function StatisticsPage({
             email={session.user.email}
             freshInstall={freshInstall}
             scopeKey={STATISTICS_SCOPE_KEY}
+            canGrant={canGrant}
           />
         )}
       </main>

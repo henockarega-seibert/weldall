@@ -33,12 +33,18 @@ vi.mock("@tanstack/react-query", () => ({
 vi.mock("../src/trpc/react", () => ({
   useTRPC: () => ({
     admin: {
-      auditEvents: { list: { queryOptions: () => ({}) } },
+      auditEvents: { list: { queryOptions: () => ({ key: "audit" }) } },
       scopes: {
-        list: { queryOptions: () => ({}) },
+        list: { queryOptions: () => ({ key: "scopes" }) },
         delete: { mutationOptions: () => ({}) },
       },
-      users: { list: { queryOptions: () => ({}) } },
+      users: { list: { queryOptions: () => ({ key: "users" }) } },
+      managed: { connections: { queryOptions: () => ({ key: "connections" }) } },
+      skills: {
+        list: { queryOptions: () => ({ key: "skills" }) },
+        sources: { queryOptions: () => ({ key: "sources" }) },
+      },
+      resources: { list: { queryOptions: () => ({ key: "resources" }) } },
     },
   }),
 }));
@@ -57,7 +63,10 @@ vi.mock("nuqs", () => ({
 }));
 
 import { AuditEventsTable } from "../src/app/admin/audit/audit-events-table";
+import { ConnectionsTable } from "../src/app/admin/connections/connections-table";
+import { ResourcesTable } from "../src/app/admin/resources/resources-table";
 import { ScopesTable } from "../src/app/admin/scopes/scopes-table";
+import { SkillsTable } from "../src/app/admin/skills/skills-table";
 import { UsersTable } from "../src/app/admin/users/users-table";
 
 type Person = { name: string; email: string };
@@ -73,6 +82,9 @@ const noQueryState = {
 };
 const noScopeFilters = { page: 1, q: "", sort: [{ id: "key", desc: false }] };
 const noUserFilters = { page: 1, q: "", sort: [{ id: "createdAt", desc: true }] };
+const noConnectionFilters = { search: "", status: "", connector: "", access: "" };
+const noSkillFilters = { q: "", source: "", page: 1, sort: [{ id: "title", desc: false }] };
+const noResourceFilters = { q: "", page: 1, sort: [{ id: "name", desc: false }] };
 
 function emptyResult() {
   return { data: { items: [], total: 0 }, error: null, isPending: false };
@@ -127,6 +139,14 @@ function headerCells(html: string) {
 
 function attributeReader(attributes: string) {
   return (name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(attributes)?.[1];
+}
+
+/** Every aria-label a role=group element carries, so a table still wrapped in one is visible here. */
+function groupLabels(html: string) {
+  return [...html.matchAll(/<[a-z]+\b([^>]*)>/g)]
+    .map((match) => match[1] ?? "")
+    .filter((attributes) => /\brole="group"/.test(attributes))
+    .map((attributes) => attributeReader(attributes)("aria-label") ?? "");
 }
 
 function regionAttributes(html: string) {
@@ -414,5 +434,157 @@ describe("resizable table header", () => {
     expect(resizeColumnByKey("ArrowRight", 296, false, limits)).toBe(300);
     expect(resizeColumnByKey("ArrowLeft", 104, false, limits)).toBe(100);
     expect(resizeColumnByKey("a", 200, false, limits)).toBeNull();
+  });
+});
+
+type ConnectionFixture = Record<string, unknown>;
+
+function connectionRow(overrides: ConnectionFixture): ConnectionFixture {
+  return {
+    id: "connection-1",
+    name: "Connection",
+    accountName: "account",
+    accessMode: "SCOPED",
+    key: "connection-key",
+    owner: { name: "Alice", email: "alice@example.test" },
+    connectorKey: "atlassian",
+    status: "READY",
+    enabled: true,
+    hasCredential: true,
+    connectorEnabled: true,
+    grantedScopes: [],
+    scopeLabels: {},
+    useScopes: [],
+    management: { type: "manual" },
+    lastUsedAt: null,
+    ...overrides,
+  };
+}
+
+describe("connections table name and count announcement", () => {
+  const rows = [
+    connectionRow({ id: "connection-1", name: "Team Atlassian", key: "team-bot" }),
+    connectionRow({
+      id: "connection-2",
+      name: "Personal mailbox",
+      accessMode: "OWNER_ONLY",
+      accountName: "alice@example.test",
+    }),
+  ];
+
+  beforeEach(() => {
+    mocks.useQueryStates.mockReturnValue([noConnectionFilters, vi.fn()]);
+    mocks.useQuery.mockReset();
+    mocks.useQuery.mockImplementation(() => ({ data: rows, error: null, isPending: false }));
+  });
+
+  it("names the table and the region that scrolls it, without a local group wrapper", () => {
+    const html = renderToStaticMarkup(<ConnectionsTable />);
+    const region = regionAttributes(html);
+
+    expect(html).toMatch(/<table[^>]*aria-label="User connections table"/);
+    expect(region("role")).toBe("region");
+    expect(region("aria-label")).toBe("User connections table");
+    expect(region("tabindex")).toBe("0");
+    expect(region("class")).toBe("directory-table-viewport");
+    expect(html.match(/role="region"/g)).toHaveLength(1);
+    expect(groupLabels(html)).not.toContain("User connections table");
+  });
+
+  it("announces the shown and read count in a polite live region above the table", () => {
+    const html = renderToStaticMarkup(<ConnectionsTable />);
+
+    expect(html).toMatch(/<div[^>]*aria-live="polite"[^>]*role="status"/);
+    expect(html).toContain("2 of 2 connections shown.");
+    expect(html.indexOf('role="status"')).toBeLessThan(html.indexOf('role="region"'));
+  });
+
+  it("keeps both figures when a filter narrows the page", () => {
+    mocks.useQueryStates.mockReturnValue([{ ...noConnectionFilters, search: "team" }, vi.fn()]);
+    const html = renderToStaticMarkup(<ConnectionsTable />);
+
+    expect(html).toContain("1 of 2 connections shown.");
+  });
+});
+
+describe("skills table name and count announcement", () => {
+  beforeEach(() => {
+    mocks.useQueryStates.mockReturnValue([noSkillFilters, vi.fn()]);
+    mocks.useQuery.mockReset();
+    mocks.useQuery.mockImplementation((options: { key?: string } = {}) =>
+      options.key === "sources"
+        ? { data: [], error: null, isPending: false }
+        : { data: { items: [], total: 12 }, error: null, isPending: false },
+    );
+  });
+
+  it("names the table and the region that scrolls it, without a local group wrapper", () => {
+    const html = renderToStaticMarkup(<SkillsTable />);
+    const region = regionAttributes(html);
+
+    expect(html).toMatch(/<table[^>]*aria-label="Skills table"/);
+    expect(region("role")).toBe("region");
+    expect(region("aria-label")).toBe("Skills table");
+    expect(region("tabindex")).toBe("0");
+    expect(region("class")).toBe("directory-table-viewport");
+    expect(html.match(/role="region"/g)).toHaveLength(1);
+    expect(groupLabels(html)).not.toContain("Skills table");
+  });
+
+  it("announces the skill count above the table in a polite live region", () => {
+    const html = renderToStaticMarkup(<SkillsTable />);
+
+    expect(html).toMatch(/<div[^>]*aria-live="polite"[^>]*role="status"/);
+    expect(html).toContain("12 skills in total.");
+    expect(html.indexOf('role="status"')).toBeLessThan(html.indexOf('role="region"'));
+  });
+
+  it("re-announces the count as matching the active filters", () => {
+    mocks.useQueryStates.mockReturnValue([{ ...noSkillFilters, source: "resource-1" }, vi.fn()]);
+    const html = renderToStaticMarkup(<SkillsTable />);
+
+    expect(html).toContain("12 skills match these filters.");
+    expect(html).not.toContain("12 skills in total.");
+  });
+});
+
+describe("resources table name and count announcement", () => {
+  beforeEach(() => {
+    mocks.useQueryStates.mockReturnValue([noResourceFilters, vi.fn()]);
+    mocks.useQuery.mockReset();
+    mocks.useQuery.mockImplementation(() => ({
+      data: { items: [], total: 1 },
+      error: null,
+      isPending: false,
+    }));
+  });
+
+  it("names the table and the region that scrolls it, without a local group wrapper", () => {
+    const html = renderToStaticMarkup(<ResourcesTable />);
+    const region = regionAttributes(html);
+
+    expect(html).toMatch(/<table[^>]*aria-label="Resources table"/);
+    expect(region("role")).toBe("region");
+    expect(region("aria-label")).toBe("Resources table");
+    expect(region("tabindex")).toBe("0");
+    expect(region("class")).toBe("directory-table-viewport");
+    expect(html.match(/role="region"/g)).toHaveLength(1);
+    expect(groupLabels(html)).not.toContain("Resources table");
+  });
+
+  it("announces the resource count above the table in a polite live region", () => {
+    const html = renderToStaticMarkup(<ResourcesTable />);
+
+    expect(html).toMatch(/<div[^>]*aria-live="polite"[^>]*role="status"/);
+    expect(html).toContain("1 resource in total.");
+    expect(html.indexOf('role="status"')).toBeLessThan(html.indexOf('role="region"'));
+  });
+
+  it("re-announces the count as matching the active search", () => {
+    mocks.useQueryStates.mockReturnValue([{ ...noResourceFilters, q: "wiki" }, vi.fn()]);
+    const html = renderToStaticMarkup(<ResourcesTable />);
+
+    expect(html).toContain("1 resource matches these filters.");
+    expect(html).not.toContain("1 resource in total.");
   });
 });
