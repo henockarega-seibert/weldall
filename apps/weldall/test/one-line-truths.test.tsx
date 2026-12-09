@@ -162,7 +162,8 @@ describe("H38 the scopes sentence follows the page heading", () => {
     const sentence = html.indexOf(SCOPES_SENTENCE);
 
     expect(firstHeading).toBeGreaterThan(-1);
-    expect(sentence).toBeGreaterThan(firstHeading);
+    // The qualifier meets the reader before the table heading, so the count precedes the data.
+    expect(sentence).toBeLessThan(firstHeading);
     expect(occurrences(html, SCOPES_SENTENCE)).toBe(1);
   });
 });

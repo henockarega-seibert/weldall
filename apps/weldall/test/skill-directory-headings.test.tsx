@@ -162,8 +162,8 @@ describe("scopes page heading outline", () => {
 
     expect(titleIndex).toBeGreaterThan(-1);
     expect(sentenceIndex).toBeGreaterThan(-1);
-    // The table's heading names it, then the sentence explains it.
-    expect(titleIndex).toBeLessThan(sentenceIndex);
+    // The sentence meets the reader before the table heading that names the data.
+    expect(sentenceIndex).toBeLessThan(titleIndex);
     // The page-level region is gone; the table's own named region is the only one.
     expect(html).not.toContain('<section aria-label="Scopes"');
   });
