@@ -114,8 +114,7 @@ export default async function ResourcesPage({
           <Card>
             <p className="directory-table-empty">
               Your access answers for you: Available to you means you hold at least one of the
-              scopes this resource supports, and Locked means you hold none. An administrator holds
-              every scope.
+              scopes this resource supports, and Locked means you hold none.
             </p>
             <ResizableTable
               className="directory-table"

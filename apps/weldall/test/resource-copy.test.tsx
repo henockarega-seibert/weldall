@@ -97,13 +97,15 @@ describe("the resources list says what access each reader has", () => {
     expect(html).toContain("Locked");
   });
 
-  it("states what the column answers, above the table", async () => {
+  it("states what the column answers, above the table, and claims no scope for anyone else", async () => {
     const html = await renderResourcesPage();
 
     expect(html).toContain(
       "Available to you means you hold at least one of the scopes this resource supports",
     );
-    expect(html).toContain("An administrator holds every scope.");
+    expect(html).toContain("Locked means you hold none.");
+    // M10: the page claimed an administrator holds every scope, which /scopes contradicts.
+    expect(html).not.toContain("An administrator holds every scope.");
   });
 });
 
