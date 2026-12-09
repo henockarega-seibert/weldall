@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/Stack";
 import { WeldallLogo } from "./_components/weldall-logo";
+
+export const metadata: Metadata = { title: "Not found" };
 
 export default function NotFound() {
   return (

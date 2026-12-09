@@ -51,6 +51,37 @@ const adminSectionTitles: Record<AdminRoute, string> = {
   apps: "Apps",
 };
 
+function resolveAdminRoute(pathname: string): AdminRoute | null {
+  if (pathname.startsWith("/admin/connectors")) return "connectors";
+  if (pathname.startsWith("/admin/connections")) return "connections";
+  if (pathname.startsWith("/admin/audit")) return "audit";
+  if (pathname.startsWith("/admin/client-policies")) return "client-policies";
+  if (pathname.startsWith("/admin/cli")) return "cli";
+  if (pathname.startsWith("/admin/machines")) return "machines";
+  if (pathname.startsWith("/admin/resources")) return "resources";
+  if (pathname.startsWith("/admin/assignments")) return "assignments";
+  if (pathname.startsWith("/admin/group-assignments")) return "group-assignments";
+  if (pathname.startsWith("/admin/group-providers")) return "group-providers";
+  if (pathname.startsWith("/admin/login-providers")) return "login-providers";
+  if (pathname.startsWith("/admin/users")) return "users";
+  if (pathname.startsWith("/admin/skills")) return "skills";
+  if (pathname.startsWith("/admin/agents")) return "agents";
+  if (pathname.startsWith("/admin/apps")) return "apps";
+  if (pathname.startsWith("/admin/scopes")) return "scopes";
+  return null;
+}
+
+/** The herocrumb title an admin path renders, or null where the page sets its own. */
+export function adminRouteTitle(pathname: string): string | null {
+  const route = resolveAdminRoute(pathname);
+  return route ? adminSectionTitles[route] : null;
+}
+
+/** Writes the herocrumb title to the tab; null leaves it to the next route. */
+export function applyDocumentTitle(title: string | null) {
+  if (title) document.title = `${title}: Weldall`;
+}
+
 const ActionsContext = createContext<HTMLDivElement | null>(null);
 const TitleContext = createContext<Dispatch<SetStateAction<string | null>>>(() => undefined);
 
@@ -58,31 +89,13 @@ export function AdminPageChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(null);
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
-  const route = useMemo<AdminRoute | null>(() => {
-    if (pathname.startsWith("/admin/connectors")) return "connectors";
-    if (pathname.startsWith("/admin/connections")) return "connections";
-    if (pathname.startsWith("/admin/audit")) return "audit";
-    if (pathname.startsWith("/admin/client-policies")) return "client-policies";
-    if (pathname.startsWith("/admin/cli")) return "cli";
-    if (pathname.startsWith("/admin/machines")) return "machines";
-    if (pathname.startsWith("/admin/resources")) return "resources";
-    if (pathname.startsWith("/admin/assignments")) return "assignments";
-    if (pathname.startsWith("/admin/group-assignments")) return "group-assignments";
-    if (pathname.startsWith("/admin/group-providers")) return "group-providers";
-    if (pathname.startsWith("/admin/login-providers")) return "login-providers";
-    if (pathname.startsWith("/admin/users")) return "users";
-    if (pathname.startsWith("/admin/skills")) return "skills";
-    if (pathname.startsWith("/admin/agents")) return "agents";
-    if (pathname.startsWith("/admin/apps")) return "apps";
-    if (pathname.startsWith("/admin/scopes")) return "scopes";
-    return null;
-  }, [pathname]);
-  const title = titleOverride ?? (route ? adminSectionTitles[route] : null);
+  const routeTitle = useMemo(() => adminRouteTitle(pathname), [pathname]);
+  const title = titleOverride ?? routeTitle;
 
   // Admin titles resolve in the client, so the root layout's %s template never
   // sees them; set the same title here. Without one, leave it to the next route.
   useEffect(() => {
-    if (title) document.title = `${title}: Weldall`;
+    applyDocumentTitle(title);
   }, [title]);
 
   return (

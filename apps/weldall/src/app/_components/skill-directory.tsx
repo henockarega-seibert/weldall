@@ -27,6 +27,31 @@ type DirectorySkill = VisibleSkill & {
 
 const skillSortOptions = [...SKILL_DIRECTORY_SORT_OPTIONS];
 
+/**
+ * The directory's search box. It lives in the orientation band, above the grid, and reads and
+ * writes the same `q` query parameter the grid filters on.
+ */
+export function SkillDirectorySearch() {
+  const [{ q: query }, setDirectoryQuery] = useQueryStates(
+    { q: parseAsString.withDefault("") },
+    { history: "replace", shallow: true },
+  );
+
+  return (
+    <TextInput
+      hasClear
+      isLabelHidden
+      label="Search skills"
+      onChange={(value) => void setDirectoryQuery({ q: value || null })}
+      placeholder="Search skills"
+      size="lg"
+      startIcon="search"
+      value={query}
+      width="100%"
+    />
+  );
+}
+
 export function SkillDirectory({
   retrievalCounts,
   skills,
@@ -134,7 +159,9 @@ export function SkillDirectory({
     <section className="skill-directory-layout" aria-label="Available skills">
       <div className="skill-directory-results">
         <div className="skill-directory-results-heading">
-          <h1>{activeTagFilter ? formatTagLabel(activeTagFilter) : "All skills"}</h1>
+          <h2 className="m-0 text-lg font-semibold capitalize">
+            {activeTagFilter ? formatTagLabel(activeTagFilter) : "All skills"}
+          </h2>
           <div className="directory-heading-actions">
             <Selector
               changeAction={async (value) => {
@@ -174,19 +201,6 @@ export function SkillDirectory({
               value={activeResourceFilter || null}
               width={190}
             />
-            <div className="directory-inline-search">
-              <TextInput
-                hasClear
-                isLabelHidden
-                label="Search skills"
-                onChange={(value) => void setDirectoryQuery({ q: value || null })}
-                placeholder="Search skills"
-                size="lg"
-                startIcon="search"
-                value={query}
-                width="100%"
-              />
-            </div>
           </div>
         </div>
         {sortedSkills.length ? (

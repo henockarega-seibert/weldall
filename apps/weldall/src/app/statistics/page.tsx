@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { STATISTICS_SCOPE_KEY } from "@weldall/db";
 import { isAdminEmail } from "@/server/admin/service";
 import { auth } from "@/server/auth/auth";
 import { getEffectiveCliLogoUrls } from "@/server/branding";
@@ -12,9 +13,10 @@ import {
   resolveStatisticsInterval,
 } from "@/server/statistics/interval";
 import { getUsageStatistics } from "@/server/statistics/service";
+import { AccessDeniedNotice, hasNoAdministrators } from "../access-denied/page";
 import { DirectoryHeader } from "../_components/directory-header";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
-import { StatisticsAccessDenied, StatisticsDashboard } from "../_components/statistics-dashboard";
+import { StatisticsDashboard } from "../_components/statistics-dashboard";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -46,6 +48,8 @@ export default async function StatisticsPage({
   );
   // A failed server render leaves the first load to the client query instead of failing the page.
   const statistics = canSeeStatistics ? await getUsageStatistics(interval).catch(() => null) : null;
+  // Only the denial copy changes on a fresh install, so the count runs only when access is denied.
+  const freshInstall = canSeeStatistics ? false : await hasNoAdministrators();
 
   return (
     <div className="public-page">
@@ -62,7 +66,11 @@ export default async function StatisticsPage({
         {canSeeStatistics ? (
           <StatisticsDashboard initialInterval={interval} initialStatistics={statistics} />
         ) : (
-          <StatisticsAccessDenied />
+          <AccessDeniedNotice
+            email={session.user.email}
+            freshInstall={freshInstall}
+            scopeKey={STATISTICS_SCOPE_KEY}
+          />
         )}
       </main>
     </div>

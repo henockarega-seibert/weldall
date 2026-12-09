@@ -234,17 +234,17 @@ function UsersOnboarding() {
         <a className="underline" href="/admin/login-providers">
           login provider
         </a>
-        , and it holds no permissions until an{" "}
+        , and it holds no permissions until a{" "}
         <a className="underline" href="/admin/assignments/new">
-          email assignment
+          scope assignment
         </a>{" "}
         grants scopes to its address.
       </Text>
       <Text color="secondary">
-        Administrator rights come from an email assignment that grants{" "}
+        Administrator rights come from a scope assignment that grants{" "}
         <code>weldall:administer</code>, not from the account itself. Manage them in{" "}
         <a className="underline" href="/admin/assignments">
-          email assignments
+          scope assignments
         </a>
         .
       </Text>
