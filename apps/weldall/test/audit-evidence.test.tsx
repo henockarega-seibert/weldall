@@ -296,6 +296,50 @@ describe("audit row timestamp", () => {
   });
 });
 
+describe("audit fixture marker legend", () => {
+  it("defines the marker once beside the rows that repeat it", () => {
+    mocks.useQuery.mockReturnValue({
+      data: {
+        items: [
+          auditEvent({ actorEmail: "alice@example.com" }),
+          auditEvent({ id: "audit-2", actorEmail: "carol@example.com" }),
+        ],
+        total: 2,
+      },
+      error: null,
+      isPending: false,
+    });
+
+    const html = renderTable();
+    const legend = html.split('aria-label="Audit row marker legend"')[1]?.split("<table")[0] ?? "";
+    const legendText = visibleText(legend);
+
+    // One label: the marker's words are printed once, and the sentence beside it does not repeat them.
+    expect(legendText).toContain("Test data");
+    expect(legendText.match(/\bTest\b/g)).toHaveLength(1);
+    expect(legend.match(/data-fixture="true"/g)).toHaveLength(1);
+    // One definition sentence, printed once even though the marker repeats on both rows.
+    expect(legendText).toContain("Rows carrying this marker are fixture accounts");
+    expect(legendText).toContain("example.com");
+    expect(html.match(/Rows carrying this marker are fixture accounts/g)).toHaveLength(1);
+    // The rows keep the marker the legend explains: two rows plus the legend itself.
+    expect(html.match(/data-fixture="true"/g)).toHaveLength(3);
+  });
+
+  it("prints no legend on a page where no row carries the marker", () => {
+    mocks.useQuery.mockReturnValue({
+      data: { items: [auditEvent({ actorEmail: "ops@seibert.example" })], total: 1 },
+      error: null,
+      isPending: false,
+    });
+
+    const html = renderTable();
+
+    expect(html).not.toContain("Audit row marker legend");
+    expect(html).not.toContain("data-fixture");
+  });
+});
+
 describe("audit export", () => {
   it("reads the table's filters from the link", () => {
     const query = parseAuditExportQuery(

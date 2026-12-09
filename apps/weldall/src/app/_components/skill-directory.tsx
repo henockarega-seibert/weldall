@@ -9,7 +9,12 @@ import { parseAsString, parseAsStringEnum, useQueryStates } from "nuqs";
 import { useEffect, useMemo, useState, type CSSProperties, type SVGProps } from "react";
 import { authClient } from "@/lib/auth-client";
 import type { VisibleSkill } from "@/server/skills/service";
-import { RequestAccess, RequestedAccess, useRequestedRoutes } from "./request-access";
+import {
+  ASSIGNMENTS_ROUTE,
+  RequestAccess,
+  RequestedAccess,
+  useRequestedRoutes,
+} from "./request-access";
 import type { SkillAppearanceIconNode } from "./skill-appearance";
 import { SkillIconTile, type SkillTileBrand } from "./skill-icon-tile";
 import { formatTagLabel, normalizeTag, uniqueTags } from "./format-tag";
@@ -61,9 +66,12 @@ export function SkillDirectorySearch() {
 }
 
 export function SkillDirectory({
+  canGrant = false,
   retrievalCounts,
   skills,
 }: {
+  /** The reader holds `weldall:administer`, so a locked card links the grant instead. */
+  canGrant?: boolean;
   retrievalCounts: Record<string, number>;
   skills: DirectorySkill[];
 }) {
@@ -235,6 +243,12 @@ export function SkillDirectory({
             />
           </div>
         </div>
+        {lockedCount && !canGrant ? (
+          <p className="m-0 max-w-prose text-sm leading-relaxed">
+            A locked card offers a sentence you copy and send to an administrator yourself. Weldall
+            keeps no request queue.
+          </p>
+        ) : null}
         {sortedSkills.length ? (
           <div className="skill-directory-list">
             {sortedSkills.map((skill, index) => {
@@ -242,6 +256,7 @@ export function SkillDirectory({
               return (
                 <SkillCard
                   animationOrder={Math.min(index, 8)}
+                  canGrant={canGrant}
                   email={viewerEmail}
                   isRequestOpen={openRequestSlug === skill.slug}
                   isRequested={requestedRoutes.includes(route)}
@@ -268,6 +283,7 @@ export function SkillDirectory({
 
 export function SkillCard({
   animationOrder,
+  canGrant = false,
   email,
   isRequestOpen,
   isRequested,
@@ -276,6 +292,8 @@ export function SkillCard({
   skill,
 }: {
   animationOrder: number;
+  /** The reader holds `weldall:administer`, so the card links the grant instead of the request. */
+  canGrant?: boolean;
   email: string;
   isRequestOpen: boolean;
   isRequested: boolean;
@@ -284,6 +302,7 @@ export function SkillCard({
   skill: DirectorySkill;
 }) {
   const resourceName = skill.source.type === "resource" ? skill.source.name.trim() : "";
+  const preview = formatCardPreview(skill);
   const style = {
     "--skill-card-animation-order": animationOrder,
   } as CSSProperties;
@@ -324,15 +343,26 @@ export function SkillCard({
             <SkillRetrievalFlame count={retrievalCount} />
           </div>
         </div>
-        {skill.preview && skill.preview.trim() !== skill.title.trim() ? (
-          <p className="skill-card-preview">{skill.preview}</p>
-        ) : null}
+        {preview ? <p className="skill-card-preview">{preview}</p> : null}
         {!skill.available && skill.missingScopes.length ? (
           <>
-            <p className="skill-card-missing-scopes">{formatMissingScopes(skill.missingScopes)}</p>
+            <p className="skill-card-missing-scopes">
+              {formatMissingScopes(skill.missingScopes, canGrant)}
+            </p>
             {/* The card link covers the tile at z-index 2, so the request controls sit above it. */}
             <div className="relative z-30 flex flex-col items-start gap-2">
-              {isRequested ? (
+              {canGrant ? (
+                <p className="m-0 max-w-prose text-sm leading-relaxed">
+                  You hold the administrator scope, so you can grant the missing scopes yourself.{" "}
+                  <a
+                    aria-label={`Grant it for ${skill.title}`}
+                    className="underline"
+                    href={ASSIGNMENTS_ROUTE}
+                  >
+                    Grant it
+                  </a>
+                </p>
+              ) : isRequested ? (
                 <RequestedAccess />
               ) : (
                 <>
@@ -368,6 +398,18 @@ export function SkillCard({
       </div>
     </article>
   );
+}
+
+/**
+ * The card's description: the preview without the title the card already shows, and without the
+ * "Expected result" tail every skill carries, which says the same thing on every card.
+ */
+function formatCardPreview(skill: DirectorySkill): string {
+  const title = skill.title.trim();
+  const body = skill.preview.trim();
+  const rest = body.startsWith(title) ? body.slice(title.length).trim() : body;
+  const tail = rest.search(/\bexpected result\b/iu);
+  return tail === -1 ? rest : rest.slice(0, tail).trim();
 }
 
 function skillMatchesSearch(skill: VisibleSkill, terms: readonly string[]): boolean {
@@ -426,10 +468,10 @@ function formatLockBadge(missingScopes: readonly string[]): string {
   return `Missing ${count} ${count === 1 ? "scope" : "scopes"}`;
 }
 
-function formatMissingScopes(missingScopes: readonly string[]): string {
+/** The missing-scope line. A reader who can grant is not told to ask somebody else. */
+function formatMissingScopes(missingScopes: readonly string[], canGrant = false): string {
   const isSingle = missingScopes.length === 1;
   const scopeList = missingScopes.join(", ");
-  return `Missing ${isSingle ? "scope" : "scopes"}: ${scopeList}. An administrator must grant ${
-    isSingle ? "it" : "them"
-  }.`;
+  const missing = `Missing ${isSingle ? "scope" : "scopes"}: ${scopeList}.`;
+  return canGrant ? missing : `${missing} An administrator must grant ${isSingle ? "it" : "them"}.`;
 }

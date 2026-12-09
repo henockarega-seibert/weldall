@@ -18,6 +18,13 @@ export const metadata: Metadata = { title: "Overview" };
 /** listConnections() reads at most 200 rows, so a full page means "at least this many". */
 const CONNECTION_LIST_LIMIT = 200;
 
+/** The overview shows the newest events and applies no date filter, so the copy says that window. */
+const RECENT_EVENT_COUNT = 5;
+
+/** One sentence that defines the acronym the ID-JAG row labels lead with. */
+const ID_JAG_DEFINITION =
+  "An ID-JAG is the short-lived signed grant Weldall gives a desktop client so it can obtain access to one downstream service, and one row means one client received one.";
+
 type VolumeCounts = {
   users: number;
   resources: number;
@@ -187,7 +194,7 @@ export default async function AdminIndex() {
     listResources({ page: 1, pageSize: 1 }),
     listMachineClients(),
     listConnections(),
-    listAuditEvents({ page: 1, pageSize: 5, sort: "occurredAt.desc" }),
+    listAuditEvents({ page: 1, pageSize: RECENT_EVENT_COUNT, sort: "occurredAt.desc" }),
   ]);
   const counts: VolumeCounts = {
     users: users.total,
@@ -196,7 +203,8 @@ export default async function AdminIndex() {
     connections: connections.length,
   };
   const chainStates = await Promise.allSettled(accessChain.map((step) => step.read()));
-  const events = audit.items.slice(0, 5);
+  const events = audit.items.slice(0, RECENT_EVENT_COUNT);
+  const showsIdJag = events.some((event) => event.eventType.startsWith("id_jag."));
   return (
     <VStack gap={6} hAlign="stretch">
       <VStack gap={1} hAlign="stretch">
@@ -222,7 +230,11 @@ export default async function AdminIndex() {
         <VStack gap={3} hAlign="stretch">
           <Heading level={2}>Access chain</Heading>
           <Text color="secondary">
-            Providers supply identities and groups. The two assignment lists grant scopes.
+            Providers supply identities and groups, and the two assignment lists grant scopes.
+          </Text>
+          <Text color="secondary">
+            A scope is a named permission, such as weldall:administer, that a person or a machine
+            client must hold before Weldall allows the action it names.
           </Text>
           <ul className="flex flex-col gap-2">
             {accessChain.map(({ label, href, supplies }, index) => {
@@ -258,47 +270,50 @@ export default async function AdminIndex() {
       <Card padding={5}>
         <VStack gap={3} hAlign="stretch">
           <Heading level={2}>Recent audit events</Heading>
+          <Text color="secondary">The newest five events, with no date limit.</Text>
+          {showsIdJag ? <Text color="secondary">{ID_JAG_DEFINITION}</Text> : null}
           {events.length === 0 ? (
             <Text color="secondary">No audit events have been recorded yet.</Text>
           ) : (
             <ul className="flex flex-col gap-2">
-              {events.map((event) => (
-                <li key={event.id}>
-                  <Link
-                    href="/admin/audit"
-                    label={auditEventRowName(event)}
-                    className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1"
-                  >
-                    <Text>{auditEventCopy(event.eventType).label}</Text>
-                    <Text color="secondary" size="sm">
-                      <code>{event.eventType}</code>
-                    </Text>
-                    {event.subjectLabel && event.subjectLabel !== event.actorEmail ? (
-                      <Text size="sm">{event.subjectLabel}</Text>
-                    ) : null}
-                    <Text color="secondary" size="sm">
-                      {event.actorEmail ?? event.actorId}
-                    </Text>
-                    <Text color="secondary" size="sm">
-                      {event.outcome}
-                    </Text>
-                    <time dateTime={event.occurredAt}>
+              {events.map((event) => {
+                // The filter narrows the log to the object the row names, or to the event itself
+                // when it names no object, so the visible link says which one it opens.
+                const filterObject = event.subjectLabel ?? auditEventCopy(event.eventType).label;
+                return (
+                  <li key={event.id}>
+                    <Link
+                      href="/admin/audit"
+                      label={auditEventRowName(event)}
+                      className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1"
+                    >
+                      <Text>{auditEventCopy(event.eventType).label}</Text>
                       <Text color="secondary" size="sm">
-                        {formatAuditTimestamp(event.occurredAt)}
+                        <code>{event.eventType}</code>
                       </Text>
-                    </time>
-                  </Link>
-                  <Link
-                    href={auditEventFilterHref(event)}
-                    label={`Show the audit log filtered to ${event.subjectLabel ?? auditEventCopy(event.eventType).label}`}
-                    className="ml-3 underline"
-                  >
-                    <Text color="secondary" size="sm">
-                      Filtered log
-                    </Text>
-                  </Link>
-                </li>
-              ))}
+                      {event.subjectLabel && event.subjectLabel !== event.actorEmail ? (
+                        <Text size="sm">{event.subjectLabel}</Text>
+                      ) : null}
+                      <Text color="secondary" size="sm">
+                        {event.actorEmail ?? event.actorId}
+                      </Text>
+                      <Text color="secondary" size="sm">
+                        {event.outcome}
+                      </Text>
+                      <time dateTime={event.occurredAt}>
+                        <Text color="secondary" size="sm">
+                          {formatAuditTimestamp(event.occurredAt)}
+                        </Text>
+                      </time>
+                    </Link>
+                    <Link href={auditEventFilterHref(event)} className="ml-3 underline">
+                      <Text color="secondary" size="sm">
+                        {`Filtered log: ${filterObject}`}
+                      </Text>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           )}
           <Link href="/admin/audit" className="underline">

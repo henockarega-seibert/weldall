@@ -53,6 +53,18 @@ type ResourceFormValues = {
 
 type RepointRequest = { description: string; value: ResourceFormValues };
 
+/**
+ * What a delete takes away, in one sentence. The warning above the button and the confirmation
+ * dialog both read it, so the dialog cannot state less than the warning.
+ */
+export const deleteConsequence =
+  "removes its request prefixes and everything discovered through it, and tokens already issued against it stop working. This cannot be undone.";
+
+/** The confirmation the delete dialog prints for the resource it deletes. */
+export function deleteResourceDescription(name: string): string {
+  return `Delete ${name}? It ${deleteConsequence}`;
+}
+
 export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
   const trpc = useTRPC();
   const router = useRouter();
@@ -610,9 +622,7 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
             <Divider />
             <HStack gap={3} justify="between" vAlign="center">
               <Text color="secondary" type="body">
-                Deleting this resource removes its request prefixes and everything discovered
-                through it, and tokens already issued against it stop working. This cannot be
-                undone.
+                {`Deleting this resource ${deleteConsequence}`}
               </Text>
               <Button
                 isDisabled={mutation.isPending || refreshSkillsMutation.isPending}
@@ -627,11 +637,7 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
       </div>
       <AlertDialog
         actionLabel="Delete resource"
-        description={
-          current
-            ? `Delete ${current.name}? Its request prefixes and discovered skills, agents and apps will be removed immediately.`
-            : "Delete this resource?"
-        }
+        description={deleteResourceDescription(current?.name ?? "this resource")}
         isActionLoading={deleteMutation.isPending}
         isOpen={isDeleteOpen}
         onAction={() => {

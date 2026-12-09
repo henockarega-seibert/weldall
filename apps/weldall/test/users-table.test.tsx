@@ -23,10 +23,43 @@ vi.mock("nuqs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("nuqs")>()),
   useQueryStates: () => [mocks.tableQuery, vi.fn()],
 }));
+// The directory names the reader's own address in the request, so the card needs a session.
+vi.mock("@/lib/auth-client", () => ({
+  authClient: { useSession: () => ({ data: { user: { email: "sam@example.com" } } }) },
+}));
 
+import type { VisibleSkill } from "@/server/skills/service";
+import { SkillCard, SkillDirectory } from "../src/app/_components/skill-directory";
 import { UsersTable } from "../src/app/admin/users/users-table";
 
 const emptyPage = { data: { items: [], total: 0 }, isPending: false, error: null };
+
+const lockedSkill: VisibleSkill = {
+  slug: "expense-review",
+  title: "Review expenses",
+  preview: "",
+  requiredScopes: ["expenses:read"],
+  visibility: "DEFAULT",
+  available: false,
+  missingScopes: ["expenses:read"],
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  source: { type: "admin" },
+};
+
+function lockedCard(canGrant = false): string {
+  return renderToStaticMarkup(
+    <SkillCard
+      animationOrder={0}
+      canGrant={canGrant}
+      email="sam@example.com"
+      isRequestOpen={false}
+      isRequested={false}
+      onToggleRequest={() => undefined}
+      retrievalCount={0}
+      skill={lockedSkill}
+    />,
+  );
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -46,7 +79,7 @@ describe("users table scopes column", () => {
     const text = readableText(renderToStaticMarkup(<UsersTable />));
 
     expect(text).toContain(
-      "Direct scopes are what this person's own email scope assignment grants. Group membership assignments grant scopes as well, and the person's page lists the two together.",
+      "Direct scopes are what this person's own email scope assignment grants. Group membership assignments grant scopes as well.",
     );
   });
 
@@ -54,6 +87,52 @@ describe("users table scopes column", () => {
     const text = readableText(renderToStaticMarkup(<UsersTable />));
 
     expect(text).not.toContain("Effective access");
+  });
+
+  it("names the section and the tab a support answer points at", () => {
+    const text = readableText(renderToStaticMarkup(<UsersTable />));
+
+    expect(text).toContain(
+      "The person's page lists the two together in its Access section, on the Scopes tab.",
+    );
+  });
+});
+
+describe("locked skill card request branch", () => {
+  it("links the grant for a reader holding welddall:administer", () => {
+    const html = lockedCard(true);
+
+    expect(html).toContain('href="/admin/assignments"');
+    expect(html).toContain(">Grant it<");
+    expect(html).not.toContain("Request access");
+    // The reader can grant, so nothing tells them an administrator has to.
+    expect(html).not.toContain("An administrator must grant");
+    expect(html).toContain("Missing scope: expenses:read.");
+  });
+
+  it("offers the request to a reader who cannot grant, and no grant link", () => {
+    const html = lockedCard();
+
+    expect(html).toContain('aria-label="Request access to Review expenses"');
+    expect(html).not.toContain("Grant it");
+    expect(html).not.toContain('href="/admin/assignments"');
+    expect(html).toContain("An administrator must grant it.");
+  });
+
+  it("says what the request does and denies a queue, once for the list", () => {
+    const requestable = readableText(
+      renderToStaticMarkup(<SkillDirectory retrievalCounts={{}} skills={[lockedSkill]} />),
+    );
+
+    expect(requestable).toContain(
+      "A locked card offers a sentence you copy and send to an administrator yourself. Weldall keeps no request queue.",
+    );
+
+    // A reader who grants needs no explanation of a request they never see.
+    const grantable = renderToStaticMarkup(
+      <SkillDirectory canGrant retrievalCounts={{}} skills={[lockedSkill]} />,
+    );
+    expect(grantable).not.toContain("Weldall keeps no request queue");
   });
 });
 

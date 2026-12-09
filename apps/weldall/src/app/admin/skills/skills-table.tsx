@@ -97,6 +97,8 @@ export function SkillsTable() {
     [setTableQuery],
   );
   const skills = skillsQuery.data?.items ?? emptySkills;
+  // listSkills counts every skill row the registry holds, which is the same inventory the /skills
+  // band reports as "N skills"; the band splits that N into available and locked for its viewer.
   const status = skillsQuery.isPending
     ? "Loading skills…"
     : skillsQuery.error

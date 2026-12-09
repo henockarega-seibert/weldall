@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode, type SVGProps } from "react";
+import { useEffect, useState, type ReactNode, type SVGProps } from "react";
 import { usePathname } from "next/navigation";
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
@@ -52,7 +52,7 @@ const navGroups: { title: string; items: NavEntry[] }[] = [
     items: [
       { label: "Connectors", href: "/admin/connectors", icon: ResourceIcon },
       { label: "Connections", href: "/admin/connections", icon: UserIcon },
-      { label: "CLI branding", href: "/admin/cli", icon: CliIcon },
+      { label: "CLI appearance", href: "/admin/cli", icon: CliIcon },
     ],
   },
   {
@@ -61,12 +61,25 @@ const navGroups: { title: string; items: NavEntry[] }[] = [
   },
 ];
 
+/** The id the shell's own skip link points at. */
+const SHELL_MAIN_ID = "astryx-app-shell-main";
+
+/**
+ * A skip link only moves focus to a target that can take it, and the shell's
+ * main landmark carries no tabindex of its own.
+ */
+export function focusSkipTarget(root: ParentNode) {
+  const main = root.querySelector<HTMLElement>(`#${SHELL_MAIN_ID}`);
+  if (main) main.tabIndex = -1;
+}
+
 export function AdminFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { mode, toggleMode } = useThemeMode();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const operationToast = useOperationToast();
+  useEffect(() => focusSkipTarget(document), []);
   const selected = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   const logOut = async () => {
     if (isLoggingOut) return;
@@ -141,6 +154,14 @@ export function AdminFrame({ children }: { children: ReactNode }) {
                 href="/admin"
                 icon={OverviewIcon}
                 isSelected={pathname === "/admin"}
+              />
+              {/* The page itself decides who reads it; an administrator without the scope
+                  lands on the notice that names the scope. */}
+              <SectionNavItem
+                label="Statistics"
+                href="/statistics"
+                icon={StatisticsIcon}
+                isSelected={selected("/statistics")}
               />
             </SideNavSection>
             {navGroups.map((group) => (
@@ -222,6 +243,15 @@ function OverviewIcon(props: IconProps) {
       <rect x="13" y="4" width="7" height="7" rx="1" />
       <rect x="4" y="13" width="7" height="7" rx="1" />
       <rect x="13" y="13" width="7" height="7" rx="1" />
+    </IconBase>
+  );
+}
+
+function StatisticsIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M4 20h16" />
+      <path d="M7 20v-7M12 20V6M17 20v-4" />
     </IconBase>
   );
 }

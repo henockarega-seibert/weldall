@@ -54,23 +54,32 @@ export default async function AppsPage() {
       </DirectoryHeader>
       <main className="public-page-main">
         {items.length ? (
-          <AppDirectory
-            apps={items.map((app) => ({
-              id: app.id,
-              name: app.name,
-              description: app.description,
-              own: app.own,
-              hasOwner: app.hasOwner,
-              owner: ownerLabel(app),
-              scopes: app.scopes,
-              resource: { key: app.source.key, name: app.source.name },
-              repository: app.repository?.name ?? null,
-              running: app.url !== null,
-              updatedAt: app.updatedAt,
-              expired: app.expired,
-              dueSoon: reviewDueSoon(app),
-            }))}
-          />
+          <>
+            {/* An app is not a consent record: say what it acts with, and that no approval is kept. */}
+            <p className="mb-6 mt-0 max-w-prose text-sm leading-relaxed">
+              An app acts with your scopes. It is published with a set of scopes; you see it because
+              you hold one of them, and it can do nothing beyond them. Weldall keeps no approval
+              record for an app: nothing here says you agreed to one, and there is nothing to
+              withdraw. A card&apos;s review date comes from the resource and records no approval.
+            </p>
+            <AppDirectory
+              apps={items.map((app) => ({
+                id: app.id,
+                name: app.name,
+                description: app.description,
+                own: app.own,
+                hasOwner: app.hasOwner,
+                owner: ownerLabel(app),
+                scopes: app.scopes,
+                resource: { key: app.source.key, name: app.source.name },
+                repository: app.repository?.name ?? null,
+                running: app.url !== null,
+                updatedAt: app.updatedAt,
+                expired: app.expired,
+                dueSoon: reviewDueSoon(app),
+              }))}
+            />
+          </>
         ) : (
           // Nothing published yet: say so and name the switch where it actually lives, on the
           // resource's own page in Administration. The resources list has no such control.

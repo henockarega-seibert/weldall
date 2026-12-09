@@ -30,13 +30,14 @@ export default async function SkillsPage() {
   if (!session?.user.email) redirect("/login");
 
   after(() => refreshDueCatalogs());
-  const [{ items: skills }, isAdmin, canSeeStatistics, showAgents, showApps] = await Promise.all([
-    listVisibleSkills(session.user.email),
-    isAdminEmail(session.user.email),
-    canViewStatistics(session.user.email),
-    agentsOffered(),
-    appsOffered(),
-  ]);
+  const [{ items: skills, counts }, isAdmin, canSeeStatistics, showAgents, showApps] =
+    await Promise.all([
+      listVisibleSkills(session.user.email),
+      isAdminEmail(session.user.email),
+      canViewStatistics(session.user.email),
+      agentsOffered(),
+      appsOffered(),
+    ]);
   const retrievalCounts = await getSkillRetrievalCountsBySlugs(skills.map(({ slug }) => slug));
 
   const directorySkills = await Promise.all(
@@ -63,7 +64,13 @@ export default async function SkillsPage() {
         />
       </DirectoryHeader>
       <main className="skill-directory-main">
-        <SkillDirectoryOrientation skills={directorySkills} />
+        {/* The first screen a signed-in person sees, so the product names itself before the list. */}
+        <p className="mb-6 mt-0 max-w-prose text-sm leading-relaxed">
+          Weldall is the access layer between your agents and your company&apos;s APIs: it publishes
+          the skills those agents can use and decides which scopes each person, group and machine
+          holds.
+        </p>
+        <SkillDirectoryOrientation counts={counts} skills={directorySkills} />
         <SkillDirectory retrievalCounts={retrievalCounts} skills={directorySkills} />
       </main>
     </div>

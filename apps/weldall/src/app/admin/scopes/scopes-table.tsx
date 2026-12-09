@@ -44,6 +44,22 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
 });
 const emptyScopes: ScopeDto[] = [];
 
+/**
+ * A system scope's description ships with the server and cannot be edited here, so the one that
+ * reads as jargon is glossed at render time.
+ * shortcut: this gloss is keyed by scope key and silently wins over the stored text; update it
+ * when the server description changes.
+ */
+const plainWordsSystemDescriptions: Record<string, string> = {
+  "weldall:subject-scopes-check":
+    "Check the scopes a person holds on behalf of a downstream resource that is allowed to ask.",
+};
+
+function scopeDescription(scope: ScopeDto): string {
+  const gloss = scope.isSystem ? plainWordsSystemDescriptions[scope.key] : undefined;
+  return gloss ?? scope.description;
+}
+
 export function ScopesTable() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
@@ -107,8 +123,8 @@ export function ScopesTable() {
         minSize: 220,
         maxSize: 900,
         enableSorting: false,
-        cell: ({ getValue }) => {
-          const description = getValue<string>();
+        cell: ({ row }) => {
+          const description = scopeDescription(row.original);
           return <OverflowFade title={description}>{description}</OverflowFade>;
         },
       },
@@ -143,7 +159,11 @@ export function ScopesTable() {
         maxSize: 200,
         enableSorting: false,
         cell: ({ row }) =>
-          row.original.isSystem ? null : (
+          row.original.isSystem ? (
+            <Text color="secondary" size="sm">
+              Not editable
+            </Text>
+          ) : (
             <Button
               label={`Delete ${row.original.key}`}
               onClick={() => setDeletingScope(row.original)}
@@ -190,6 +210,10 @@ export function ScopesTable() {
           <Button label="Create scope" onClick={() => setEditingScope(null)} variant="primary" />
         </div>
       </HerocrumbsActions>
+
+      <Text color="secondary" size="sm">
+        {`Application scopes are created here and can be edited or deleted. System scopes ship with Weldall and cannot be changed.`}
+      </Text>
 
       {scopesQuery.error ? (
         <Banner

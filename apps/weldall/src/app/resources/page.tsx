@@ -112,6 +112,11 @@ export default async function ResourcesPage({
             <h1 id="resources-table-title">Resources</h1>
           </div>
           <Card>
+            <p className="directory-table-empty">
+              Your access answers for you: Available to you means you hold at least one of the
+              scopes this resource supports, and Locked means you hold none. An administrator holds
+              every scope.
+            </p>
             <ResizableTable
               className="directory-table"
               name="Resources table"
@@ -130,7 +135,7 @@ export default async function ResourcesPage({
                     Description
                   </th>
                   <th className={cellClassName} scope="col">
-                    Availability
+                    Your access
                   </th>
                 </tr>
               </thead>
@@ -152,7 +157,7 @@ export default async function ResourcesPage({
                     <td className={cellClassName}>{row.description}</td>
                     <td className={cellClassName}>
                       {row.available ? (
-                        <StatusBadge label="Available" state="enabled" />
+                        <StatusBadge label="Available to you" state="enabled" />
                       ) : (
                         <StatusBadge cause="missing-permission" state="disabled" />
                       )}

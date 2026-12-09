@@ -199,6 +199,11 @@ export function ConnectorsNotice({
                 {`${enabled} of ${connectors.length} connectors enabled.`}
               </Text>
             ) : null}
+            <Text color="secondary">
+              Connecting opens the consent screen of the provider itself and links your own account
+              there to that connector. What it creates is a personal connection: it is yours alone,
+              and it does not connect the connector for anyone else.
+            </Text>
             <ul className="flex flex-col gap-2">
               {connectors.map((connector) => (
                 <li key={connector.key} className="flex flex-wrap items-center gap-2">

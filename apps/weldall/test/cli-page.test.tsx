@@ -58,6 +58,15 @@ describe("CLI appearance page", () => {
     expect(html).toContain("Client id");
     expect(html).toContain(WELDALL_CLIENT_ID);
   });
+
+  it("relates the per-resource client ids to the CLI client", () => {
+    const html = renderToStaticMarkup(<CliPage />);
+    expect(html).toContain("The CLI signs in with");
+    expect(html).toContain("weldall-cli-at-&lt;resource&gt;");
+    expect(html).toContain(
+      "id, registered at the authorization server of that resource as its downstream client ID, so the two are not interchangeable.",
+    );
+  });
 });
 
 describe("install page", () => {

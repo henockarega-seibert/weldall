@@ -1,5 +1,19 @@
+/** Tags that are acronyms, so their canonical label keeps the upper case. */
+const TAG_ACRONYMS = new Set(["nda", "rfp", "seo"]);
+
+/**
+ * One label per tag slug, whatever spelling reached it: "Contract-Review" and "contract review"
+ * both read "Contract Review".
+ */
 export function formatTagLabel(tag: string): string {
-  return tag.charAt(0).toLocaleUpperCase() + tag.slice(1);
+  return normalizeTag(tag)
+    .split(" ")
+    .map((word) =>
+      TAG_ACRONYMS.has(word)
+        ? word.toLocaleUpperCase()
+        : word.charAt(0).toLocaleUpperCase() + word.slice(1),
+    )
+    .join(" ");
 }
 
 /** Lowercase words, so "Contract-Review" and "contract review" are the same tag. */

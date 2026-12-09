@@ -34,9 +34,9 @@ export default async function Login({
             <div data-appear>
               <Text className="py-2">
                 Weldall publishes your organization&apos;s agent skills and connects company APIs to
-                the people, groups and machines that hold the scopes for them. Sign in with a
-                provider this deployment configured. There is no guided first-run setup: the
-                deployment is configured once on the setup page and in the admin area.
+                the people, groups and machines that hold the scopes for them. Signing in opens the
+                skills catalogue. There is no guided first-run setup, and nothing is configured
+                here: setup happens once on the setup page and in the admin area.
               </Text>
             </div>
             <div data-appear>
