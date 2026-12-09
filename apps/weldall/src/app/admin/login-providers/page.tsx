@@ -1,14 +1,70 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Link } from "@astryxdesign/core/Link";
+import { Banner } from "@astryxdesign/core/Banner";
 import { Text } from "@astryxdesign/core/Text";
+import { auth } from "@/server/auth/auth";
+import { listLoginProviders } from "@/server/admin/login-providers";
+import {
+  isDevelopmentFixture,
+  StatusBadge,
+  type StatusInput,
+} from "../../_components/status-badge";
 import { LoginProvidersPage } from "./providers-page";
 
 export const metadata: Metadata = { title: "Login providers" };
 
-export default function Page() {
+/** The three row states the table can show, read from the same source as the cells. */
+const statusLegend: readonly { status: StatusInput; meaning: string }[] = [
+  { status: { state: "enabled" }, meaning: "Weldall offers this provider at sign-in." },
+  {
+    status: { state: "disabled", reason: "No client secret is stored." },
+    meaning: "A disabled row states in the row why it is off.",
+  },
+  {
+    status: { state: "test", reason: "Development fixture." },
+    meaning: "A test provider is fixture data and cannot serve production sign-in.",
+  },
+];
+
+export default async function Page() {
+  const session = await auth.api.getSession({ headers: await headers() });
+  // The admin layout already refused a visitor without the administrator scope, and the table
+  // reports its own load failure, so this decoration must never be why the page fails.
+  const providers = session?.user.id
+    ? await listLoginProviders(session.user.id).catch(() => [])
+    : [];
+  const fixtures = providers.filter(isDevelopmentFixture);
+
   return (
     <>
+      {fixtures.length > 0 ? (
+        <Banner
+          container="card"
+          description={`${fixtures
+            .map((provider) => `${provider.name} (${provider.issuer})`)
+            .join(", ")} ${
+            fixtures.length === 1 ? "is a development fixture" : "are development fixtures"
+          }, not a production identity provider. Replace it with your own provider before a production deployment.`}
+          status="warning"
+          title="This deployment signs in through a test provider"
+        />
+      ) : null}
       <LoginProvidersPage />
+      <div
+        aria-label="Login provider status legend"
+        className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
+        role="group"
+      >
+        {statusLegend.map(({ status, meaning }) => (
+          <div className="flex flex-wrap items-center gap-2" key={status.state}>
+            <StatusBadge {...status} />
+            <Text color="secondary" type="supporting">
+              {meaning}
+            </Text>
+          </div>
+        ))}
+      </div>
       <Text color="secondary">
         A provider asserts identity and grants no Weldall permissions. Scopes come from{" "}
         <Link href="/admin/assignments" className="underline">
