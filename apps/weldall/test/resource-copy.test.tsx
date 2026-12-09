@@ -60,10 +60,19 @@ vi.mock("../src/app/_components/directory-user-menu", () => ({ DirectoryUserMenu
 vi.mock("../src/app/_components/directory-header", () => ({
   DirectoryHeader: ({ children }: { children?: React.ReactNode }) => <header>{children}</header>,
 }));
+// The real dialog keeps its description span in the markup while it is closed, so this one does too.
+vi.mock("@astryxdesign/core/AlertDialog", () => ({
+  AlertDialog: (props: { description: string; title: string }) => (
+    <div data-dialog={props.title}>{props.description}</div>
+  ),
+}));
 
 import {
   deleteConsequence,
   deleteResourceDescription,
+  RepointDialog,
+  repointConsequence,
+  scopeSelectionSummary,
 } from "../src/app/admin/resources/resource-detail";
 import { ConnectorsNotice } from "../src/app/connectors/page";
 import ResourcesPage from "../src/app/resources/page";
@@ -120,6 +129,32 @@ describe("the delete confirmation states what the warning states", () => {
     expect(deleteResourceDescription("Expense Service")).toBe(
       `Delete Expense Service? It ${deleteConsequence}`,
     );
+  });
+});
+
+describe("the repoint confirmation states what it costs", () => {
+  it("carries the breakage sentence while no change is pending", () => {
+    const html = renderToStaticMarkup(
+      <RepointDialog isSaving={false} onCancel={vi.fn()} onConfirm={vi.fn()} request={null} />,
+    );
+
+    expect(html).toContain("breaks every client configured against the current one");
+    expect(repointConsequence).toContain(
+      "Every token already issued against this resource stops working",
+    );
+  });
+});
+
+describe("the supported scopes field states its count", () => {
+  it("says how many of the selected scopes the picker is showing", () => {
+    expect(scopeSelectionSummary(6, 3)).toBe(
+      "Showing 3 of 6 selected scopes; open the list to see the rest.",
+    );
+  });
+
+  it("claims no truncation when every selected scope is on screen", () => {
+    expect(scopeSelectionSummary(2, 3)).toBe("Showing all 2 selected scopes.");
+    expect(scopeSelectionSummary(0, 3)).toBe("No scopes are selected yet.");
   });
 });
 

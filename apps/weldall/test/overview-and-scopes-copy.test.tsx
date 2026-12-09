@@ -70,9 +70,9 @@ vi.mock("nuqs", () => ({
 }));
 vi.mock("@astryxdesign/core/AlertDialog", () => ({ AlertDialog: () => null }));
 vi.mock("@astryxdesign/core/Button", () => ({
-  // The label is the whole contract here: which action a row offers, and whether it offers one.
-  Button: (props: { label: string }) => (
-    <button data-label={props.label} type="button">
+  // The label names the action a row offers; the variant says how loud it is.
+  Button: (props: { label: string; variant?: string }) => (
+    <button data-label={props.label} data-variant={props.variant} type="button">
       {props.label}
     </button>
   ),
@@ -85,14 +85,14 @@ vi.mock("../src/app/_components/herocrumbs", () => ({
 }));
 
 import AdminIndex from "../src/app/admin/page";
-import { ScopesTable } from "../src/app/admin/scopes/scopes-table";
+import { deleteScopeDescription, ScopesTable } from "../src/app/admin/scopes/scopes-table";
 
 const newestEvents = [
   { eventType: "skill.created", subjectLabel: "Skill registry" },
   { eventType: "connector.request", subjectLabel: "Atlassian MCP" },
   { eventType: "id_jag.issued", subjectLabel: "weldall:mcp" },
   { eventType: "machine_client.created", subjectLabel: "ci-runner" },
-  // An event that names no object is filtered by its own name, so the link still says which.
+  // An event that names no object is filtered by its actor, so the link says which filter it opens.
   { eventType: "login.installation.completed", subjectLabel: null },
 ].map(({ eventType, subjectLabel }, index) => ({
   id: `event-${index + 1}`,
@@ -175,7 +175,8 @@ describe("overview recent audit events", () => {
       "Atlassian MCP",
       "weldall:mcp",
       "ci-runner",
-      "First administrator installed",
+      // A row without a subject filters by its actor, so the link names that filter.
+      "events by admin@example.com",
     ]) {
       expect(html).toContain(`>Filtered log: ${object}<`);
     }
@@ -219,5 +220,30 @@ describe("scopes table copy", () => {
     expect(html.match(/>Not editable</g)).toHaveLength(1);
     expect(html).toContain('data-label="Delete contracts:approve"');
     expect(html).not.toContain("Delete weldall:subject-scopes-check");
+  });
+
+  it("offers the row's Delete action in the destructive variant", () => {
+    scopes.rows = [systemScope, appScope];
+
+    const html = renderToStaticMarkup(<ScopesTable />);
+
+    expect(html).toContain('data-label="Delete contracts:approve" data-variant="destructive"');
+  });
+});
+
+describe("delete scope confirmation", () => {
+  it("states the assignments the delete takes away", () => {
+    expect(deleteScopeDescription({ assignmentCount: 3, key: "contracts:approve" })).toBe(
+      "Delete contracts:approve? This atomically removes it from 3 assignments. This cannot be undone.",
+    );
+    expect(deleteScopeDescription({ assignmentCount: 1, key: "contracts:approve" })).toContain(
+      "from 1 assignment.",
+    );
+  });
+
+  it("claims no assignment when none holds the scope", () => {
+    expect(deleteScopeDescription({ assignmentCount: 0, key: "contracts:approve" })).toBe(
+      "Delete contracts:approve? No assignment holds it. This cannot be undone.",
+    );
   });
 });
