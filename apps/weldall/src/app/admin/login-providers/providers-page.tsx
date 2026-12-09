@@ -145,11 +145,14 @@ export function LoginProvidersPage() {
           variant="primary"
         />
       </HerocrumbsActions>
-      <Text color="secondary">
-        OIDC providers assert identity, not Weldall permissions. Disabling or editing does not
-        revoke existing sessions or downstream tokens. Disable to remove a login option; identity
-        bindings and audit are retained.
-      </Text>
+      {/* Disabling is one click from these rows, so the fact that it revokes nothing travels as an
+          alert beside the table instead of as body text a reader skips. */}
+      <Banner
+        container="card"
+        description="OIDC providers assert identity, not Weldall permissions. Disabling or editing revokes neither existing sessions nor downstream tokens. Disable to remove a login option; identity bindings and audit are retained."
+        status="warning"
+        title="Disabling a login provider does not revoke existing sessions"
+      />
       {providersQuery.error ? (
         <Banner
           container="card"

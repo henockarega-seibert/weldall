@@ -155,15 +155,15 @@ describe("skill directory empty states", () => {
 });
 
 describe("scopes page heading outline", () => {
-  it("puts the explanatory sentence above the level-1 heading of its table", async () => {
+  it("puts the explanatory sentence after the level-1 heading of its table", async () => {
     const html = await renderScopesPage();
     const titleIndex = html.indexOf(SCOPES_TITLE);
     const sentenceIndex = html.indexOf(SCOPES_SENTENCE);
 
     expect(titleIndex).toBeGreaterThan(-1);
     expect(sentenceIndex).toBeGreaterThan(-1);
-    // The sentence explains the table before the table's heading names it.
-    expect(sentenceIndex).toBeLessThan(titleIndex);
+    // The table's heading names it, then the sentence explains it.
+    expect(titleIndex).toBeLessThan(sentenceIndex);
     // The page-level region is gone; the table's own named region is the only one.
     expect(html).not.toContain('<section aria-label="Scopes"');
   });
