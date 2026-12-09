@@ -19,7 +19,7 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ManagementBadge } from "@/components/admin/management-badge";
 import { useTRPC } from "@/trpc/react";
-import { HerocrumbsActions } from "../../_components/herocrumbs";
+import { HerocrumbsActions, HerocrumbsTitle } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
 import { listing } from "@/lib/listing";
 import { failedSides, reloadedKinds, sideReloadFailureDetail } from "./catalog-reload";
@@ -187,23 +187,37 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
     });
   }, [form, resourceQuery.data]);
 
-  if (!isNew && resourceQuery.isPending) return <Text color="secondary">Loading resource…</Text>;
+  const current = resourceQuery.data;
+  // The open resource names the page, so the tab and the h1 both say which one it is.
+  const title = isNew ? "Create resource" : (current?.name ?? "Resource");
+
+  if (!isNew && resourceQuery.isPending) {
+    return (
+      <>
+        <HerocrumbsTitle title={title} />
+        <Text color="secondary">Loading resource…</Text>
+      </>
+    );
+  }
   if (resourceQuery.error) {
     return (
-      <Banner
-        container="card"
-        status="error"
-        title="Could not load resource"
-        description={resourceQuery.error.message}
-      />
+      <>
+        <HerocrumbsTitle title={title} />
+        <Banner
+          container="card"
+          status="error"
+          title="Could not load resource"
+          description={resourceQuery.error.message}
+        />
+      </>
     );
   }
   const scopeOptions = scopeOptionsQuery.data ?? [];
-  const current = resourceQuery.data;
   const discoversSides = Boolean(current?.agentDiscoveryEnabled || current?.appDiscoveryEnabled);
 
   return (
     <>
+      <HerocrumbsTitle title={title} />
       <HerocrumbsActions>
         {current ? (
           <HStack gap={1} vAlign="center">
@@ -268,7 +282,6 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
       </HerocrumbsActions>
       <div className="skill-detail-surface">
         <div className="grid gap-1">
-          <h2 className="m-0 text-xl font-semibold">{isNew ? "Create resource" : current?.name}</h2>
           {current ? <ManagementBadge management={current.management} /> : null}
           <Text color="secondary">
             {current
@@ -278,6 +291,12 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
               : "Register an OAuth resource and the HTTPS request areas it accepts."}
           </Text>
         </div>
+        {current ? (
+          <Text color="secondary" type="body">
+            Discovery is set with the switches below. The resources table's Skill discovery, Agent
+            discovery and App discovery columns report the state shown here; they cannot change it.
+          </Text>
+        ) : null}
         {current?.catalogStatus ? (
           <div className="grid gap-1">
             {current.skillDiscoveryEnabled || !discoversSides ? (
