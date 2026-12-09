@@ -84,11 +84,11 @@ export function UserDetail({ userId }: { userId: string }) {
       <section className="grid grid-cols-1 gap-5" aria-labelledby="user-access-title">
         <div className="grid gap-1">
           <h2 className="m-0 text-xl font-semibold" id="user-access-title">
-            Effective access
+            Access
           </h2>
           <Text color="secondary">
-            Computed from this person&apos;s direct email assignment and current group memberships.
-            Each effective scope keeps every assignment that grants it.
+            Direct scopes come from this person&apos;s email scope assignment. Group memberships add
+            the rest. Each scope keeps every assignment that grants it.
           </Text>
         </div>
         {user.access.unavailableGroupProviders.length > 0 ? (
@@ -162,7 +162,7 @@ function AccessTabs({ access }: { access: UserAccessDto }) {
   return (
     <div className="grid grid-cols-1 gap-4">
       <TabList
-        aria-label="Effective access categories"
+        aria-label="Access categories"
         hasDivider
         onChange={(value) => setActiveTab(value as AccessTab)}
         role="tablist"
