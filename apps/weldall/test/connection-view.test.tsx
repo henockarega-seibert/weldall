@@ -7,6 +7,7 @@ import {
   type ConnectionRow,
 } from "../src/app/admin/connections/connection-view";
 import { ConnectionSummary } from "../src/app/admin/connections/connection-detail";
+import { ManagedConfiguration } from "../src/app/admin/connectors/configuration-page";
 
 const mocks = vi.hoisted(() => ({
   connections: [] as unknown[],
@@ -23,16 +24,27 @@ vi.mock("@tanstack/react-query", () => ({
     data: queryKey[0] === "configuration" ? { connectors: mocks.connectors } : mocks.connections,
     isPending: false,
   }),
+  useMutation: () => ({ isPending: false, mutate: vi.fn(), mutateAsync: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 vi.mock("../src/trpc/react", () => ({
   useTRPC: () => ({
     admin: {
       managed: {
-        configuration: { queryOptions: () => ({ queryKey: ["configuration"] }) },
-        connections: { queryOptions: () => ({ queryKey: ["connections"] }) },
+        configuration: {
+          queryOptions: () => ({ queryKey: ["configuration"] }),
+          queryKey: () => [],
+        },
+        connections: { queryOptions: () => ({ queryKey: ["connections"] }), queryKey: () => [] },
+        connection: { queryKey: () => [] },
+        deleteConnector: { mutationOptions: () => ({}) },
       },
+      scopes: { options: { queryOptions: () => ({ queryKey: ["scopes"] }) } },
     },
   }),
+}));
+vi.mock("../src/app/_components/use-operation-toast", () => ({
+  useOperationToast: () => ({ success: vi.fn(), error: vi.fn() }),
 }));
 vi.mock("../src/app/_components/herocrumbs", () => ({
   HerocrumbsActions: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -84,16 +96,18 @@ const second: ConnectionRow = {
   owner: { name: "Bob", email: "bob@example.com" },
 };
 const clear = { search: "", status: "", connector: "", access: "" };
+const storageSentence =
+  "Weldall encrypts every connection credential at rest and keeps the wrapping key outside the database: Local environment key wraps it with the deployment's WELDALL_CONNECTOR_KEK variable, OpenBao wraps it with one Transit key per connector, and Weldall rotates neither.";
 
 describe("connections table", () => {
-  it("names the owner column, explains every status and states where credentials are stored", () => {
+  it("names the owner column and explains every status and access type", () => {
     mocks.connections = [connection];
-    mocks.connectors = [{ config: { key: "workspace", envelopeProvider: "OPENBAO" } }];
     const html = renderToStaticMarkup(<ConnectionsTable />);
     const headers = [...html.matchAll(/<th\b[\s\S]*?<\/th>/g)].map((match) => match[0]);
     expect(headers.some((header) => header.includes("Owner"))).toBe(true);
     expect(headers.some((header) => header.includes("Credential manager"))).toBe(false);
     expect(html).toContain("Connection status legend");
+    expect(html).toContain("Connection type legend");
     expect(html).toContain(
       "The credential is stored and the provider has not asked for a reconnect.",
     );
@@ -101,14 +115,43 @@ describe("connections table", () => {
       "The provider rejected the credential, so the owner has to connect again.",
     );
     expect(html).toContain("Access is withdrawn and provider revocation is not confirmed yet.");
-    expect(html).toContain("workspace uses an OpenBao transit key");
-    expect(html).toContain("not where its credential is stored");
+    const text = readableText(html);
+    expect(text).toContain("Missing credential: Weldall stores no credential for this connection.");
+    expect(text).toContain(
+      "Turned off: an administrator or the owner switched this connection off.",
+    );
+    expect(text).toContain(
+      "Personal: the person who connects a provider account is the only one who can use it.",
+    );
+    expect(text).toContain("Shared: an administrator creates it with a stable identifier");
+    expect(text).toContain("anyone holding all of its Weldall use scopes can use it.");
+    expect(text).toContain("not where its credential is stored");
   });
-  it("states the storage without naming a connector when no connector list is loaded", () => {
+  it("states the storage model once with both key types on each page", () => {
     mocks.connections = [connection];
+    for (const html of [
+      renderToStaticMarkup(<ConnectionsTable />),
+      renderToStaticMarkup(<ManagedConfiguration />),
+    ]) {
+      const text = readableText(html);
+      expect(text).toContain(storageSentence);
+      expect(text.split("Weldall encrypts every connection credential at rest")).toHaveLength(2);
+    }
+  });
+  it("names each connection link after the account the row shows", () => {
+    const scoped: ConnectionRow = {
+      ...connection,
+      id: "connection-3",
+      accessMode: "SCOPED",
+      key: "production-bot",
+      name: "Production bot",
+      accountName: "svc-bot@example.com",
+      useScopes: ["jira:shared"],
+    };
+    mocks.connections = [connection, scoped];
     const html = renderToStaticMarkup(<ConnectionsTable />);
-    expect(html).toContain("Credentials are stored encrypted at rest in Weldall.");
-    expect(html).toContain("The Owner column names the person responsible for a connection");
+    expect(html).toContain('aria-label="Open Work calendar (account@example.com)"');
+    expect(html).toContain('aria-label="Open Production bot (production-bot)"');
   });
 });
 
@@ -240,3 +283,14 @@ describe("connection detail rendering", () => {
     expect(html).not.toContain("<button");
   });
 });
+
+/** Text as a reader sees it: tags removed, entities decoded, whitespace collapsed. */
+function readableText(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, "")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}

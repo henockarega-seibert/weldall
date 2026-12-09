@@ -5,11 +5,39 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { describe, expect, it } from "vitest";
-import { ResizableTableHeader } from "../src/app/admin/resizable-table";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ResizableTable, ResizableTableHeader } from "../src/app/admin/resizable-table";
 import { resizeColumnByKey, sortGlyph } from "../src/app/admin/table-state";
 
+const mocks = vi.hoisted(() => ({
+  useQuery: vi.fn(),
+  useQueryStates: vi.fn(),
+}));
+
+vi.mock("@tanstack/react-query", () => ({ useQuery: mocks.useQuery }));
+vi.mock("../src/trpc/react", () => ({
+  useTRPC: () => ({ admin: { auditEvents: { list: { queryOptions: () => ({}) } } } }),
+}));
+vi.mock("nuqs", () => ({
+  createParser: () => ({ withDefault: () => ({}) }),
+  parseAsInteger: { withDefault: () => ({}) },
+  parseAsString: { withDefault: () => ({}) },
+  useQueryStates: mocks.useQueryStates,
+}));
+
+import { AuditEventsTable } from "../src/app/admin/audit/audit-events-table";
+
 type Person = { name: string; email: string };
+
+const noQueryState = {
+  from: "",
+  to: "",
+  eventType: "",
+  outcome: "",
+  actorEmail: "",
+  page: 1,
+  sort: [{ id: "occurredAt", desc: true }],
+};
 
 type HeaderCell = {
   attribute: (name: string) => string | undefined;
@@ -33,9 +61,9 @@ function Header({ sorting }: { sorting: SortingState }) {
     enableColumnResizing: true,
   });
   return (
-    <table>
+    <ResizableTable name="People">
       <ResizableTableHeader table={table} />
-    </table>
+    </ResizableTable>
   );
 }
 
@@ -84,6 +112,77 @@ function buttonText(content: string) {
   const match = /<button\b[^>]*>([\s\S]*?)<\/button>/.exec(content);
   return match ? text(match[1] ?? "") : null;
 }
+
+describe("resizable table name", () => {
+  it("names the table element itself and keeps column header semantics", () => {
+    const html = renderToStaticMarkup(<Header sorting={[]} />);
+    const cells = headerCells(html);
+
+    expect(html).toMatch(/<table[^>]*aria-label="People"/);
+    expect(cells.map((each) => each.attribute("scope"))).toEqual(["col", "col", "col"]);
+    expect(cells.map((each) => each.attribute("aria-label"))).toEqual(["Name", "Email", "Actions"]);
+  });
+
+  it("passes the table's own attributes through unchanged", () => {
+    const html = renderToStaticMarkup(
+      <ResizableTable className="admin-resizable-table" name="People" style={{ width: 320 }}>
+        <tbody />
+      </ResizableTable>,
+    );
+
+    expect(html).toContain('class="admin-resizable-table"');
+    expect(html).toContain("width:320px");
+  });
+});
+
+describe("audit table name and count announcement", () => {
+  beforeEach(() => {
+    mocks.useQueryStates.mockReturnValue([noQueryState, vi.fn()]);
+    mocks.useQuery.mockReturnValue({
+      data: { items: [], total: 0 },
+      error: null,
+      isPending: false,
+    });
+  });
+
+  it("names the audit table on the table element", () => {
+    const html = renderToStaticMarkup(<AuditEventsTable />);
+
+    expect(html).toMatch(/<table[^>]*aria-label="Audit events"/);
+    expect(html).toContain('aria-label="Occurred"');
+  });
+
+  it("names the user-scoped table for the section it sits in", () => {
+    const html = renderToStaticMarkup(<AuditEventsTable userId="user-1" />);
+
+    expect(html).toMatch(/<table[^>]*aria-label="User audit events"/);
+  });
+
+  it("announces the result count in a polite live region", () => {
+    const html = renderToStaticMarkup(<AuditEventsTable />);
+
+    expect(html).toMatch(/<div[^>]*aria-live="polite"[^>]*role="status"/);
+    expect(html).toContain("0 audit events in total.");
+  });
+
+  it("re-announces the count as matching the active filters", () => {
+    mocks.useQueryStates.mockReturnValue([
+      { ...noQueryState, eventType: "id_jag.issued" },
+      vi.fn(),
+    ]);
+    mocks.useQuery.mockReturnValue({
+      data: { items: [], total: 3 },
+      error: null,
+      isPending: false,
+    });
+
+    const html = renderToStaticMarkup(<AuditEventsTable />);
+
+    expect(html).toMatch(/<div[^>]*aria-live="polite"[^>]*role="status"/);
+    expect(html).toContain("3 audit events match these filters.");
+    expect(html).not.toContain("3 audit events in total.");
+  });
+});
 
 describe("resizable table header", () => {
   it("names every header cell with its plain column label", () => {

@@ -48,6 +48,9 @@ type ConnectorRow = Configuration["connectors"][number];
 type ScopeOption = Awaited<ReturnType<typeof listScopeOptions>>[number];
 type ConnectorAction = { connector: ConnectorRow };
 const emptyConnectors: ConnectorRow[] = [];
+/** Stated once here and once on /admin/connections; keep both pages in step. */
+const storageModel =
+  "Weldall encrypts every connection credential at rest and keeps the wrapping key outside the database: Local environment key wraps it with the deployment's WELDALL_CONNECTOR_KEK variable, OpenBao wraps it with one Transit key per connector, and Weldall rotates neither.";
 
 /** Names each allowed provider permission, keeping ids the provider catalog does not describe. */
 function allowedPermissionLabels(config: ConnectorRow["config"]): string[] {
@@ -242,6 +245,7 @@ export function ManagedConfiguration() {
         credential. Configure provider clients and the permissions users may grant. Client secrets
         are write-only.
       </Text>
+      <Text color="secondary">{storageModel}</Text>
       {configurationQuery.error ? (
         <Banner
           container="card"

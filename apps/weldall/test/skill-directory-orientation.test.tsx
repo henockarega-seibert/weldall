@@ -2,6 +2,8 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { VisibleAgent } from "../src/server/agents/service";
+import type { VisibleApp } from "../src/server/apps/service";
 import type { VisibleSkill } from "../src/server/skills/service";
 
 const mocks = vi.hoisted(() => ({
@@ -52,11 +54,25 @@ vi.mock("../src/server/apps/service", () => ({
 vi.mock("../src/server/statistics/access", () => ({
   canViewStatistics: vi.fn().mockResolvedValue(false),
 }));
+// The directories render the names they are given, so a page that stops passing its list through
+// (for example by swapping in an empty state) fails the test instead of rendering a bare shell.
 vi.mock("../src/app/_components/agent-directory", () => ({
-  AgentDirectory: () => <div data-testid="agent-directory" />,
+  AgentDirectory: ({ agents }: { agents: Array<{ name: string }> }) => (
+    <ul data-testid="agent-directory">
+      {agents.map((agent) => (
+        <li key={agent.name}>{agent.name}</li>
+      ))}
+    </ul>
+  ),
 }));
 vi.mock("../src/app/_components/app-directory", () => ({
-  AppDirectory: () => <div data-testid="app-directory" />,
+  AppDirectory: ({ apps }: { apps: Array<{ name: string }> }) => (
+    <ul data-testid="app-directory">
+      {apps.map((app) => (
+        <li key={app.name}>{app.name}</li>
+      ))}
+    </ul>
+  ),
 }));
 vi.mock("../src/app/_components/directory-header", () => ({
   DirectoryHeader: ({ children }: { children: React.ReactNode }) => <header>{children}</header>,
@@ -86,6 +102,45 @@ const skill = (
   missingScopes: available ? [] : missingScopes,
   updatedAt,
   source: { type: "admin" },
+});
+
+/** One agent as the agents page lists it. */
+const agent = (name: string): VisibleAgent => ({
+  id: `resource.${name}`,
+  sourceId: name,
+  name,
+  description: `${name} description`,
+  own: false,
+  ownerName: "Someone Else",
+  scopes: ["reports:read"],
+  config: { format: "weldall-agent", version: 1, definition: {} },
+  revision: 1,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-02T00:00:00.000Z",
+  expiresAt: "2027-01-01T00:00:00.000Z",
+  expired: false,
+  source: { type: "resource", key: "resource", name: "Resource" },
+});
+
+/** One app as the apps page lists it. */
+const app = (name: string): VisibleApp => ({
+  id: `resource.${name}`,
+  sourceId: name,
+  name,
+  description: `${name} description`,
+  own: false,
+  hasOwner: true,
+  ownerName: "Someone Else",
+  scopes: ["reports:read"],
+  repository: { name: "org/repo", url: "https://git.example.com/org/repo" },
+  url: "https://app.example.com",
+  revision: 1,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-02T00:00:00.000Z",
+  expiresAt: "2027-01-01T00:00:00.000Z",
+  expired: false,
+  expiringSoonDays: null,
+  source: { type: "resource", key: "resource", name: "Resource" },
 });
 
 /** Both the band and the grid read the directory query from the URL. */
@@ -227,7 +282,16 @@ describe("directory page titles", () => {
   });
 
   it("keeps the agents and apps directories rendering", async () => {
-    expect(renderToStaticMarkup(await AgentsPage())).toContain('data-testid="agent-directory"');
-    expect(renderToStaticMarkup(await AppsPage())).toContain('data-testid="app-directory"');
+    // A non-empty list, so the page renders its directory rather than an empty state.
+    mocks.listVisibleAgents.mockResolvedValue({ items: [agent("Shared agent")] });
+    mocks.listVisibleApps.mockResolvedValue({ items: [app("Shared app")] });
+
+    const agentsHtml = renderToStaticMarkup(await AgentsPage());
+    const appsHtml = renderToStaticMarkup(await AppsPage());
+
+    expect(agentsHtml).toContain('data-testid="agent-directory"');
+    expect(agentsHtml).toContain("Shared agent");
+    expect(appsHtml).toContain('data-testid="app-directory"');
+    expect(appsHtml).toContain("Shared app");
   });
 });
