@@ -6,12 +6,20 @@ const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   redirect: vi.fn(),
   isAdminEmail: vi.fn(),
+  listConnectors: vi.fn(),
+  pathname: { current: "/skills" },
 }));
 
-vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
+vi.mock("next/navigation", () => ({
+  redirect: mocks.redirect,
+  usePathname: () => mocks.pathname.current,
+}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/server/auth/auth", () => ({ auth: { api: { getSession: mocks.getSession } } }));
 vi.mock("@/server/admin/service", () => ({ isAdminEmail: mocks.isAdminEmail }));
+vi.mock("@/server/connectors/configuration", () => ({
+  listManagedConnectorConfiguration: mocks.listConnectors,
+}));
 
 // The real PublicPage resolves its own session, so the test renders the shell it wraps the page in.
 vi.mock("../src/app/_components/public-page", () => ({
@@ -24,12 +32,42 @@ vi.mock("../src/app/_components/public-page", () => ({
 }));
 
 import ConnectorsPage, { ConnectorsNotice, metadata } from "../src/app/connectors/page";
+import { DirectoryHeader } from "../src/app/_components/directory-header";
 
 const viewer = "sam@example.com";
 const administrator = "admin@example.com";
 
+const connectorList = [
+  { key: "google", name: "Google Workspace", enabled: true },
+  { key: "atlassian", name: "Atlassian", enabled: false },
+];
+
+const commands = [
+  "weldall connectors",
+  "weldall connections connect <connector-key> --name <connection-name>",
+];
+
 async function render() {
   return renderToStaticMarkup(await ConnectorsPage());
+}
+
+/** Reads the definition of a term from the rendered definition list. */
+function definitionOf(html: string, term: string): string {
+  const match = new RegExp(`<dt[^>]*>${term}</dt><dd[^>]*>(.*?)</dd>`).exec(html);
+  if (!match) throw new Error(`no definition for ${term}`);
+  return match[1];
+}
+
+/** Every code element that offers itself for selection, decoded back to the text it copies. */
+function copyableCommands(html: string): string[] {
+  const blocks = html.match(/<code[^>]*select-all[^>]*>[^<]*<\/code>/g) ?? [];
+  return blocks.map((block) =>
+    block
+      .replace(/<[^>]+>/g, "")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&"),
+  );
 }
 
 beforeEach(() => {
@@ -38,6 +76,10 @@ beforeEach(() => {
     throw new Error("redirect");
   });
   mocks.isAdminEmail.mockReset().mockResolvedValue(false);
+  mocks.listConnectors.mockReset().mockResolvedValue({
+    connectors: connectorList.map((connector) => ({ config: connector })),
+  });
+  mocks.pathname.current = "/skills";
 });
 
 describe("/connectors explanation page", () => {
@@ -51,15 +93,40 @@ describe("/connectors explanation page", () => {
     expect(html.indexOf("Connectors")).toBeGreaterThan(main);
   });
 
-  it("says connectors are managed by an administrator", async () => {
+  it("defines connector and connection in one sentence each", async () => {
+    const html = await render();
+    const connector = definitionOf(html, "Connector");
+    const connection = definitionOf(html, "Connection");
+
+    expect(connector).toContain("A connector is one service");
+    expect(connection).toContain("A connection is your own account");
+    expect(connector.match(/\./g)).toHaveLength(1);
+    expect(connection.match(/\./g)).toHaveLength(1);
+  });
+
+  it("offers each CLI command as its own copyable line", async () => {
     const html = await render();
 
-    expect(html).toContain("An administrator adds each connector");
-    expect(html).toContain("You cannot add one yourself");
+    expect(copyableCommands(html)).toEqual(commands);
   });
 
   it("sets the tab title", () => {
     expect(metadata.title).toBe("Connectors");
+  });
+
+  it("shows an administrator the connector list and its enable state", async () => {
+    mocks.isAdminEmail.mockResolvedValue(true);
+    const html = await render();
+    const rows = html.match(/<li[^>]*>.*?<\/li>/g) ?? [];
+
+    expect(mocks.listConnectors).toHaveBeenCalledOnce();
+    expect(html).toContain("Connector list");
+    expect(html).toContain("1 of 2 connectors enabled");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain("Google Workspace");
+    expect(rows[0]).toContain("Enabled");
+    expect(rows[1]).toContain("Atlassian");
+    expect(rows[1]).toContain("Disabled");
   });
 
   it("links an administrator to the administration page", async () => {
@@ -70,12 +137,28 @@ describe("/connectors explanation page", () => {
     expect(html).toContain('href="/admin/connectors"');
   });
 
+  it("states an empty connector list instead of an empty list", async () => {
+    mocks.isAdminEmail.mockResolvedValue(true);
+    mocks.listConnectors.mockResolvedValue({ connectors: [] });
+    const html = await render();
+
+    expect(html).toContain("No connector is configured yet");
+    expect(html).toContain('href="/admin/connectors"');
+  });
+
   it("hides the administration link from everyone else", async () => {
     const html = await render();
 
     expect(mocks.isAdminEmail).toHaveBeenCalledWith(viewer);
     expect(html).not.toContain("/admin/connectors");
     expect(html).toContain("Ask an administrator");
+  });
+
+  it("does not read the connector list for a reader without the capability", async () => {
+    const html = await render();
+
+    expect(mocks.listConnectors).not.toHaveBeenCalled();
+    expect(html).not.toContain("Connector list");
   });
 
   it("reads the session server-side and names no administrator", async () => {
@@ -107,5 +190,26 @@ describe("/connectors explanation page", () => {
     expect(existsSync(new URL("../src/app/connectors/[key]/page.tsx", import.meta.url))).toBe(
       false,
     );
+  });
+});
+
+describe("connectors navigation entry", () => {
+  const renderHeader = (children: React.ReactNode) =>
+    renderToStaticMarkup(
+      <DirectoryHeader logoUrls={{ light: "", dark: "" }}>{children}</DirectoryHeader>,
+    );
+
+  it("links to /connectors for a reader and for an administrator alike", () => {
+    expect(renderHeader(<span>reader</span>)).toContain('href="/connectors"');
+    expect(renderHeader(<span>administrator</span>)).toContain('href="/connectors"');
+  });
+
+  it("names the entry Connectors and marks it current on the page it opens", () => {
+    const elsewhere = renderHeader(null);
+    expect(elsewhere).toContain('aria-label="Connectors"');
+    expect(elsewhere).not.toContain('aria-current="page"');
+
+    mocks.pathname.current = "/connectors";
+    expect(renderHeader(null)).toContain('aria-current="page"');
   });
 });
