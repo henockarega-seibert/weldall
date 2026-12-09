@@ -129,7 +129,7 @@ export function AssignmentsTable() {
           <TextInput
             hasClear
             isLabelHidden
-            label="Find email assignments"
+            label="Find scope assignments"
             onChange={(value) => void setTableQuery({ q: value || null, page: 1 })}
             placeholder="Find email…"
             size="lg"
@@ -165,7 +165,7 @@ export function AssignmentsTable() {
             <div
               className="w-full overflow-x-auto"
               role="group"
-              aria-label="Email assignments table"
+              aria-label="Scope assignments table"
             >
               <table
                 className="admin-resizable-table table-fixed border-collapse text-left"
@@ -204,8 +204,8 @@ export function AssignmentsTable() {
                       <TableCell colSpan={columns.length}>
                         <Text color="secondary">
                           {q
-                            ? "No email assignments match this search."
-                            : "No email assignments have been created."}
+                            ? "No scope assignments match this search."
+                            : "No scope assignments have been created."}
                         </Text>
                       </TableCell>
                     </TableRow>
