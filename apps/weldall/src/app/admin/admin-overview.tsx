@@ -3,6 +3,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
+import { db } from "@weldall/db";
 import type { AuditEventDto } from "@/lib/audit";
 import { auditEventCopy, auditEventRowName, formatAuditTimestamp } from "@/lib/audit-event-labels";
 
@@ -27,13 +28,73 @@ function countLabel(key: keyof AdminOverviewCounts, count: number): string {
   return key === "connections" && count >= CONNECTION_LIST_LIMIT ? `${count}+` : String(count);
 }
 
-export function AdminOverview({
+/** What the access chain holds. Counts only, so the front door states posture without a list. */
+export type AccessChainCounts = {
+  loginProviders: number;
+  groupProviders: number;
+  groupAssignments: number;
+  scopeAssignments: number;
+};
+
+const accessChain: Array<{
+  key: keyof AccessChainCounts;
+  label: string;
+  href: string;
+  supplies: string;
+}> = [
+  {
+    key: "loginProviders",
+    label: "Login providers",
+    href: "/admin/login-providers",
+    supplies: "who signs in",
+  },
+  {
+    key: "groupProviders",
+    label: "Group providers",
+    href: "/admin/group-providers",
+    supplies: "which groups exist",
+  },
+  {
+    key: "groupAssignments",
+    label: "Group assignments",
+    href: "/admin/group-assignments",
+    supplies: "which scopes a group holds",
+  },
+  {
+    key: "scopeAssignments",
+    label: "Scope assignments",
+    href: "/admin/assignments",
+    supplies: "which scopes a person holds",
+  },
+];
+
+/**
+ * Read-only counts for the access chain. The overview answers "is team access configured yet",
+ * which no list the page already loads can answer.
+ */
+export async function readAccessChain(): Promise<AccessChainCounts> {
+  const [loginProviders, groupProviders, groupAssignments, scopeAssignments] = await Promise.all([
+    db.loginProvider.count(),
+    db.groupProvider.count(),
+    db.groupScopeAssignment.count(),
+    // The scope assignments list shows only addresses that hold a grant, so the count matches it.
+    db.emailScopeAssignment.count({ where: { grants: { some: {} } } }),
+  ]);
+  return { loginProviders, groupProviders, groupAssignments, scopeAssignments };
+}
+
+function accessState(count: number): string {
+  return count === 0 ? "Not configured" : `${count} configured`;
+}
+
+export async function AdminOverview({
   counts,
   recentEvents,
 }: {
   counts: AdminOverviewCounts;
   recentEvents: AuditEventDto[];
 }) {
+  const access = await readAccessChain();
   const events = recentEvents.slice(0, 5);
   return (
     <VStack gap={6} hAlign="stretch">
@@ -56,6 +117,34 @@ export function AdminOverview({
           );
         })}
       </div>
+      <Card padding={5}>
+        <VStack gap={3} hAlign="stretch">
+          <Heading level={2}>Access chain</Heading>
+          <Text color="secondary">
+            Providers supply identities and groups. The two assignment lists grant scopes.
+          </Text>
+          <ul className="flex flex-col gap-2">
+            {accessChain.map(({ key, label, href, supplies }) => {
+              const state = accessState(access[key]);
+              return (
+                <li key={key}>
+                  <Link
+                    href={href}
+                    label={`${label}, ${state}`}
+                    className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
+                  >
+                    <Text>{label}</Text>
+                    <Text color="secondary" size="sm">
+                      {supplies}
+                    </Text>
+                    <Text size="sm">{state}</Text>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </VStack>
+      </Card>
       <Card padding={5}>
         <VStack gap={3} hAlign="stretch">
           <Heading level={2}>Recent audit events</Heading>
