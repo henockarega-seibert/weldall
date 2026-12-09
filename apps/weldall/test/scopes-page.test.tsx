@@ -50,6 +50,7 @@ vi.mock("../src/app/_components/directory-table", () => ({
 }));
 vi.mock("../src/app/_components/directory-user-menu", () => ({ DirectoryUserMenu: () => null }));
 
+import { REQUEST_INSTRUCTION } from "../src/app/_components/request-access";
 import ScopesPage from "../src/app/scopes/page";
 
 beforeEach(() => {
@@ -111,5 +112,31 @@ describe("scopes page least privilege", () => {
     for (const scope of unheldScopes) {
       expect(html).not.toContain(scope.key);
     }
+  });
+});
+
+describe("scopes page request action", () => {
+  it("offers the missing-scope request without naming any scope key", async () => {
+    const html = await renderScopesPage();
+
+    expect(html).toContain(
+      "Please grant the missing scope to user@example.com so I can open /scopes.",
+    );
+    expect(html).toContain(REQUEST_INSTRUCTION);
+    expect(html).toContain("Copy request");
+    // The request names no key at all, held or unheld.
+    const requestLine = html.slice(html.indexOf("Please grant the"));
+    for (const scope of deployment) {
+      expect(requestLine).not.toContain(scope.key);
+    }
+  });
+
+  it("drops the request once the viewer holds every deployment scope", async () => {
+    mocks.effectiveScopesFor.mockResolvedValue(deployment.map((scope) => scope.key));
+
+    const html = await renderScopesPage();
+
+    expect(html).toContain("You hold 5 of 5 scopes in this deployment.");
+    expect(html).not.toContain("Please grant the");
   });
 });

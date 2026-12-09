@@ -11,6 +11,7 @@ import { canViewStatistics } from "@/server/statistics/access";
 import { DirectoryHeader } from "../_components/directory-header";
 import { ScopeDirectoryTable } from "../_components/directory-table";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
+import { RequestAccess } from "../_components/request-access";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,7 @@ export default async function ScopesPage({
       searchParams,
     ]);
   const selectedKey = typeof params.scope === "string" ? params.scope : undefined;
+  const missingCount = total - scopes.length;
 
   return (
     <div className="public-page">
@@ -56,6 +58,12 @@ export default async function ScopesPage({
           <p className="skill-detail-muted">
             {`The table lists the scopes you hold. You hold ${scopes.length} of ${total} scopes in this deployment. Scopes you do not hold are granted by an administrator.`}
           </p>
+          {missingCount > 0 ? (
+            // The shared block takes scope labels, so this asks for one generic missing scope rather
+            // than naming keys the viewer does not hold.
+            // shortcut: the block cannot word a keyless plural request, upgrade when it can.
+            <RequestAccess email={session.user.email} route="/scopes" scopes={["missing"]} />
+          ) : null}
         </section>
       </main>
     </div>
