@@ -11,8 +11,12 @@ import { StatusBadge } from "../_components/status-badge";
 import type { StatusInput } from "../_components/status-badge-state";
 import { isAdminEmail } from "@/server/admin/service";
 import { auth } from "@/server/auth/auth";
-import type { ConnectorConfig } from "@/server/connectors/contracts";
+import { ConnectorError, type ConnectorConfig } from "@/server/connectors/contracts";
 import { listManagedConnectorConfiguration } from "@/server/connectors/configuration";
+import { startConnection } from "@/server/connectors/core/connections";
+import { authenticateConnectorBrowserActor } from "@/server/connectors/http";
+import { WELDALL_ISSUER } from "@/server/oauth/constants";
+import { ConnectButton, type ConnectResult } from "./connect-button";
 import { scopeCatalog } from "@/server/connectors/providers/google/setup";
 import { scopeCatalog as atlassianScopeCatalog } from "@/server/connectors/providers/atlassian/config";
 import { scopeCatalog as microsoftScopeCatalog } from "@/server/connectors/providers/microsoft/setup";
@@ -101,6 +105,42 @@ const definitions = [
   },
 ];
 
+/**
+ * Starts the same authorization attempt `weldall connections connect` starts, for the signed-in
+ * browser. The CLI's start route authenticates a DPoP-bound token only, so the page calls the
+ * function that route calls, through the browser actor every connector browser route uses: the real
+ * Origin header of the request must still name the issuer. The two headers below are the ones a
+ * same-origin JSON write carries; a server action's own body is not JSON, and Next rejects a
+ * cross-origin action before this runs.
+ */
+export async function connectConnector(connectorKey: string): Promise<ConnectResult> {
+  "use server";
+  try {
+    const forwarded = new Headers();
+    (await headers()).forEach((value, key) => forwarded.set(key, value));
+    forwarded.set("content-type", "application/json");
+    forwarded.set("x-weldall-csrf", "1");
+    const request = new Request(`${WELDALL_ISSUER}/connectors`, {
+      method: "POST",
+      headers: forwarded,
+    });
+    const { setupUrl } = await startConnection({
+      actor: await authenticateConnectorBrowserActor({ request }),
+      // shortcut: a second account for the same connector needs the CLI's --name, upgrade when the
+      // page grows a name field.
+      input: { connector: connectorKey, name: connectorKey },
+    });
+    return { setupUrl };
+  } catch (error) {
+    return {
+      error:
+        error instanceof ConnectorError
+          ? error.message
+          : "The connection could not start. Reload the page and try again.",
+    };
+  }
+}
+
 /** One command per item, so a click selects one command and not the pair. */
 const commands = [
   { purpose: "List the connectors available to you:", command: "weldall connectors" },
@@ -117,9 +157,12 @@ const commands = [
 export function ConnectorsNotice({
   isAdmin,
   connectors,
+  connect,
 }: {
   isAdmin: boolean;
   connectors: ConnectorState[];
+  /** Absent on a surface that cannot start a connection, so no control is offered there. */
+  connect?: (connectorKey: string) => Promise<ConnectResult>;
 }) {
   const enabled = connectors.filter((connector) => connector.status.state === "enabled").length;
 
@@ -163,6 +206,9 @@ export function ConnectorsNotice({
                   <code className="font-mono">{connector.key}</code>
                   {isAdmin ? <StatusBadge {...connector.status} /> : null}
                   <span>{connector.audience}</span>
+                  {connect && connector.status.state === "enabled" ? (
+                    <ConnectButton connectorKey={connector.key} start={connect} />
+                  ) : null}
                   <span className="flex flex-wrap items-center gap-1">
                     <Text color="secondary">Permissions:</Text>
                     {connector.permissions.length === 0 ? (
@@ -180,6 +226,11 @@ export function ConnectorsNotice({
         )}
       </VStack>
       <VStack gap={2} hAlign="start">
+        <Heading level={2}>Connect from a terminal</Heading>
+        <Text color="secondary">
+          The CLI starts the same authorization flow. Use it to script a connection, or to give one
+          a name of your own.
+        </Text>
         {commands.map(({ purpose, command }) => (
           <div key={command}>
             <Text color="secondary">{purpose}</Text>
@@ -236,7 +287,7 @@ export default async function ConnectorsPage() {
 
   return (
     <PublicPage>
-      <ConnectorsNotice isAdmin={isAdmin} connectors={connectors} />
+      <ConnectorsNotice isAdmin={isAdmin} connectors={connectors} connect={connectConnector} />
     </PublicPage>
   );
 }
