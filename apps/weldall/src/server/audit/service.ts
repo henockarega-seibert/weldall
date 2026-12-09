@@ -9,6 +9,7 @@ import {
   type AuditOutcome,
   type AuditReasonCode,
 } from "../../lib/audit";
+import { auditEventCopy } from "../../lib/audit-event-labels";
 import { requestIdentifiers } from "../observability/http";
 import { CLIENT_POLICY_FIELDS } from "../policy/client-policy";
 
@@ -481,7 +482,7 @@ export async function listAuditEvents(input: {
   email?: string | undefined;
   relatedUser?: { actorId: string; assignmentId?: string | undefined } | undefined;
   sort: "occurredAt.asc" | "occurredAt.desc";
-}): Promise<{ items: AuditEventDto[]; total: number }> {
+}): Promise<{ items: AuditEventRecord[]; total: number }> {
   const filters: Prisma.AuditEventWhereInput[] = [];
   if (input.email?.trim()) {
     filters.push({
@@ -537,12 +538,191 @@ export async function listAuditEvents(input: {
   return { items: items.map(serializeAuditEvent), total };
 }
 
-export async function getAuditEvent(id: string): Promise<AuditEventDto | null> {
+export async function getAuditEvent(id: string): Promise<AuditEventRecord | null> {
   const event = await db.auditEvent.findUnique({ where: { id } });
   return event ? serializeAuditEvent(event) : null;
 }
 
 export const auditRequestIdentifiers = requestIdentifiers;
+
+/** A row plus the stored object it is about, so a reader sees a name instead of a cuid. */
+export interface AuditEventRecord extends AuditEventDto {
+  subjectLabel: string | null;
+}
+
+/** A cuid or a uuid names nothing a reader can recognise, so it never becomes the label. */
+const opaqueSubjectId =
+  /^(?:c[a-z0-9]{20,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+const subjectTypeNames: Record<string, string> = {
+  resource: "Resource",
+  scope_definition: "Scope",
+  downstream_resource: "Resource",
+  skill: "Skill",
+  email_scope_assignment: "Email assignment",
+  group_scope_assignment: "Group assignment",
+  machine_client: "Machine client",
+  machine_key: "Machine key",
+  machine_access_token: "Machine token",
+  id_jag: "ID-JAG",
+  group_provider: "Group provider",
+  connector: "Connector",
+  connection: "Connection",
+  connection_authorization: "Connection",
+  iac_workspace: "IaC workspace",
+  cli_settings: "CLI settings",
+  "login-provider": "Login provider",
+};
+
+/**
+ * The stored key, client id or email a row is about, read from the metadata each writer already
+ * records. Nothing is added to the schema: a row that names no object falls back to the noun for
+ * its subject type, and only a readable subject id is ever printed.
+ */
+export function auditSubjectLabel(event: {
+  subjectType: string | null;
+  subjectId: string | null;
+  metadata: unknown;
+}): string | null {
+  if (!event.subjectType) return null;
+  const metadata = metadataRecord(event.metadata);
+  return (
+    subjectReaders[event.subjectType]?.(metadata) ??
+    readableSubjectId(event.subjectId) ??
+    subjectTypeNames[event.subjectType] ??
+    null
+  );
+}
+
+/** The object filter the export applies; the table mirrors it because a client cannot import this. */
+export function auditSubjectMatches(
+  event: { subjectLabel: string | null; subjectId: string | null },
+  query: string,
+): boolean {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+  return [event.subjectLabel, event.subjectId].some((value) =>
+    value?.toLowerCase().includes(needle),
+  );
+}
+
+const subjectReaders: Record<string, (metadata: Record<string, unknown>) => string | null> = {
+  skill: (metadata) => text(metadata.slug),
+  scope_definition: (metadata) => snapshotKey(metadata.after) ?? snapshotKey(metadata.before),
+  downstream_resource: (metadata) => snapshotKey(metadata.after) ?? snapshotKey(metadata.before),
+  email_scope_assignment: (metadata) => text(metadata.normalizedEmail),
+  group_scope_assignment: (metadata) => {
+    const provider = text(metadata.providerKey);
+    const group = text(metadata.groupId);
+    return provider && group ? `${provider}/${group}` : (provider ?? group);
+  },
+  machine_client: (metadata) => text(metadata.clientId),
+  machine_key: (metadata) => text(metadata.clientId),
+  machine_access_token: (metadata) => text(metadata.clientId),
+  id_jag: (metadata) =>
+    text(metadata.targetClientId) ?? text(metadata.resource) ?? text(metadata.audience),
+  group_provider: (metadata) => text(metadata.providerKey),
+  connector: connectorSubject,
+  connection: connectorSubject,
+  connection_authorization: connectorSubject,
+  iac_workspace: (metadata) => text(metadata.workspaceName) ?? text(metadata.name),
+  cli_settings: () => "CLI settings",
+  "login-provider": () => "Login provider",
+};
+
+function connectorSubject(metadata: Record<string, unknown>): string | null {
+  return (
+    text(metadata.connectionKey) ?? text(metadata.connectorKey) ?? text(metadata.accountId)
+  );
+}
+
+function metadataRecord(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function text(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+}
+
+function snapshotKey(value: unknown): string | null {
+  return text(metadataRecord(value).key);
+}
+
+function readableSubjectId(subjectId: string | null): string | null {
+  return subjectId && !opaqueSubjectId.test(subjectId) ? subjectId : null;
+}
+
+const auditExportQuery = z.object({
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+  eventType: z.enum(AUDIT_EVENT_TYPES).optional(),
+  outcome: z.enum(["success", "denied", "failed"]).optional(),
+  email: z.string().max(320).optional(),
+  userId: z.string().max(320).optional(),
+  subject: z.string().max(320).optional(),
+  sort: z.enum(["occurredAt.asc", "occurredAt.desc"]).default("occurredAt.desc"),
+});
+
+export type AuditExportQuery = z.infer<typeof auditExportQuery>;
+
+/** Reads the export link's query so the file holds the rows the table was showing. */
+export function parseAuditExportQuery(params: URLSearchParams): AuditExportQuery | null {
+  const parsed = auditExportQuery.safeParse(
+    Object.fromEntries([...params].filter(([, value]) => value !== "")),
+  );
+  return parsed.success ? parsed.data : null;
+}
+
+/** The downloaded rows: one header line, one line per event, quoted where a field needs it. */
+export function auditCsv(events: AuditEventRecord[]): string {
+  const header = [
+    "occurred_at",
+    "event_type",
+    "event",
+    "actor_type",
+    "actor",
+    "actor_email",
+    "client_id",
+    "outcome",
+    "reason",
+    "object",
+    "object_type",
+    "request_id",
+    "correlation_id",
+    "details",
+  ];
+  const lines = events.map((event) =>
+    [
+      event.occurredAt,
+      event.eventType,
+      auditEventCopy(event.eventType).label,
+      event.actorType,
+      event.actorId,
+      event.actorEmail,
+      event.clientId,
+      event.outcome,
+      event.reasonCode,
+      event.subjectLabel,
+      event.subjectType,
+      event.requestId,
+      event.correlationId,
+      JSON.stringify(event.metadata),
+    ]
+      .map(csvField)
+      .join(","),
+  );
+  return `${[header.join(","), ...lines].join("\r\n")}\r\n`;
+}
+
+function csvField(value: string | null): string {
+  if (value === null) return "";
+  // A spreadsheet evaluates a cell that starts with these characters, and the metadata holds
+  // values a caller supplied, so they are defused rather than trusted.
+  const guarded = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(guarded) ? `"${guarded.replaceAll('"', '""')}"` : guarded;
+}
 
 function serializeAuditEvent(event: {
   id: string;
@@ -560,8 +740,8 @@ function serializeAuditEvent(event: {
   subjectType: string | null;
   subjectId: string | null;
   metadata: Prisma.JsonValue;
-}): AuditEventDto {
-  return {
+}): AuditEventRecord {
+  const dto: AuditEventDto = {
     ...event,
     eventType: event.eventType as AuditEventType,
     occurredAt: event.occurredAt.toISOString(),
@@ -569,4 +749,5 @@ function serializeAuditEvent(event: {
     outcome: event.outcome as AuditOutcome,
     reasonCode: event.reasonCode as AuditReasonCode | null,
   };
+  return { ...dto, subjectLabel: auditSubjectLabel(dto) };
 }

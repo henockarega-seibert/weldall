@@ -9,7 +9,7 @@ import { db } from "@weldall/db";
 import { loginProviderStatus } from "@/app/_components/status-badge-state";
 import { auditEventCopy, auditEventRowName, formatAuditTimestamp } from "@/lib/audit-event-labels";
 import { listResources, listUsers } from "@/server/admin/service";
-import { listAuditEvents } from "@/server/audit/service";
+import { listAuditEvents, type AuditEventRecord } from "@/server/audit/service";
 import { listConnections } from "@/server/connectors/core/connections";
 import { listMachineClients } from "@/server/machines/service";
 
@@ -46,6 +46,17 @@ const FAILED_STEP: ChainState = { state: "Failed", detail: "could not be read", 
 
 const isTestAddress = (email: string) =>
   email.trim().toLowerCase().endsWith(`@${TEST_EMAIL_DOMAIN}`);
+
+/**
+ * The audit log filters a row back to itself: its event type, plus the object it names or, for an
+ * event that names no object, the actor. The overview shows the newest rows, so page one holds it.
+ */
+function auditEventFilterHref(event: AuditEventRecord): string {
+  const params = new URLSearchParams({ eventType: event.eventType });
+  if (event.subjectLabel) params.set("subject", event.subjectLabel);
+  else if (event.actorEmail) params.set("email", event.actorEmail);
+  return `/admin/audit?${params.toString()}`;
+}
 
 /**
  * A login provider signs people in only while it is switched on and holds a client secret, so the
@@ -262,12 +273,15 @@ export default async function AdminIndex() {
                   <Link
                     href="/admin/audit"
                     label={auditEventRowName(event)}
-                    className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
+                    className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1"
                   >
                     <Text>{auditEventCopy(event.eventType).label}</Text>
                     <Text color="secondary" size="sm">
                       <code>{event.eventType}</code>
                     </Text>
+                    {event.subjectLabel && event.subjectLabel !== event.actorEmail ? (
+                      <Text size="sm">{event.subjectLabel}</Text>
+                    ) : null}
                     <Text color="secondary" size="sm">
                       {event.actorEmail ?? event.actorId}
                     </Text>
@@ -279,6 +293,15 @@ export default async function AdminIndex() {
                         {formatAuditTimestamp(event.occurredAt)}
                       </Text>
                     </time>
+                  </Link>
+                  <Link
+                    href={auditEventFilterHref(event)}
+                    label={`Show the audit log filtered to ${event.subjectLabel ?? auditEventCopy(event.eventType).label}`}
+                    className="ml-3 underline"
+                  >
+                    <Text color="secondary" size="sm">
+                      Filtered log
+                    </Text>
                   </Link>
                 </li>
               ))}
