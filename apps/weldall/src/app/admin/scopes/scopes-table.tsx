@@ -9,6 +9,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Link } from "@astryxdesign/core/Link";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { TableBody, TableCell, TableContext, TableRow } from "@astryxdesign/core/Table";
@@ -24,6 +25,7 @@ import type { ScopeDto } from "@/server/admin/service";
 import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
+import { assignmentScopeHref } from "../assignments/assignments-table";
 import {
   isInteractiveTableTarget,
   OverflowFade,
@@ -135,9 +137,18 @@ export function ScopesTable() {
         minSize: 130,
         maxSize: 220,
         enableSorting: false,
-        cell: ({ getValue }) => (
-          <span className="tabular-nums">{getValue<number>().toLocaleString()}</span>
-        ),
+        cell: ({ row, getValue }) => {
+          const count = getValue<number>();
+          return (
+            <Link
+              className="tabular-nums"
+              href={assignmentScopeHref(row.original.key)}
+              label={`Show the ${count === 1 ? "assignment" : "assignments"} that hold${count === 1 ? "s" : ""} ${row.original.key}`}
+            >
+              {count.toLocaleString()}
+            </Link>
+          );
+        },
       },
       {
         accessorKey: "updatedAt",

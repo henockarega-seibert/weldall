@@ -41,23 +41,38 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
 export function AssignmentsTable() {
   const router = useRouter();
   const trpc = useTRPC();
-  const [{ q, page, sort: sorting }, setTableQuery] = useQueryStates(
+  const [{ q, page, scope, sort: sorting }, setTableQuery] = useQueryStates(
     {
       q: parseAsString.withDefault(""),
       page: parseAsInteger.withDefault(1),
       sort: sortingParser,
+      scope: parseAsString,
     },
     { history: "replace", shallow: true },
   );
+  // The scope catalog is the whitelist for `?scope=`, so a key no deployment knows filters nothing.
+  // Only asked for when the URL claims a filter, so the common path makes one request.
+  const scopeOptionsQuery = useQuery({
+    ...trpc.admin.scopes.options.queryOptions(),
+    enabled: Boolean(scope),
+  });
+  const scopeKey = resolveScopeFilter(
+    scope,
+    scopeOptionsQuery.data?.map((option) => option.key) ?? [],
+  );
   const assignmentsQuery = useQuery(
     trpc.admin.assignments.list.queryOptions({
-      page,
+      page: scopeKey ? 1 : page,
       pageSize: PAGE_SIZE,
       q,
       sort: sortingToAssignmentSort(sorting),
     }),
   );
-  const assignments = assignmentsQuery.data?.items ?? emptyAssignments;
+  const loaded = assignmentsQuery.data?.items ?? emptyAssignments;
+  // shortcut: the scope filter runs over the loaded page; move it into listAssignments once a
+  // deployment holds more assignments than one page.
+  const assignments = useMemo(() => filterAssignmentsByScope(loaded, scopeKey), [loaded, scopeKey]);
+  const total = assignmentsQuery.data?.total ?? 0;
 
   const columns = useMemo<ColumnDef<AssignmentDto>[]>(
     () => [
@@ -133,7 +148,9 @@ export function AssignmentsTable() {
             ? "Loading scope assignments…"
             : assignmentsQuery.error
               ? "Scope assignments could not be loaded."
-              : assignmentResultCountText(assignmentsQuery.data?.total ?? 0, Boolean(q))}
+              : scopeKey
+                ? assignmentScopeResultText(assignments.length, total, scopeKey)
+                : assignmentResultCountText(total, Boolean(q))}
         </Text>
       </div>
 
@@ -150,6 +167,19 @@ export function AssignmentsTable() {
             value={q}
             width={260}
           />
+          {scopeKey ? (
+            <>
+              <Text color="secondary">
+                Holding <code className="text-sm">{scopeKey}</code>
+              </Text>
+              <Button
+                label="Clear scope filter"
+                onClick={() => void setTableQuery({ scope: null, page: 1 })}
+                size="sm"
+                variant="secondary"
+              />
+            </>
+          ) : null}
           <Button href="/admin/assignments/new" label="Create assignment" variant="primary" />
         </div>
       </HerocrumbsActions>
@@ -213,9 +243,11 @@ export function AssignmentsTable() {
                     <TableRow>
                       <TableCell colSpan={columns.length}>
                         <Text color="secondary">
-                          {q
-                            ? "No scope assignments match this search."
-                            : "No scope assignments have been created."}
+                          {scopeKey
+                            ? `No scope assignments hold ${scopeKey}.`
+                            : q
+                              ? "No scope assignments match this search."
+                              : "No scope assignments have been created."}
                         </Text>
                       </TableCell>
                     </TableRow>
@@ -233,14 +265,17 @@ export function AssignmentsTable() {
           </Card>
         </TableContext.Provider>
         <div className="admin-table-footer">
-          <Pagination
-            label="Assignment pages"
-            onChange={(nextPage) => void setTableQuery({ page: nextPage })}
-            page={page}
-            pageSize={PAGE_SIZE}
-            totalItems={assignmentsQuery.data?.total ?? 0}
-            variant="count"
-          />
+          {/* A filtered list cannot page: the server pages by email, not by scope. */}
+          {scopeKey ? null : (
+            <Pagination
+              label="Assignment pages"
+              onChange={(nextPage) => void setTableQuery({ page: nextPage })}
+              page={page}
+              pageSize={PAGE_SIZE}
+              totalItems={total}
+              variant="count"
+            />
+          )}
         </div>
       </div>
     </>
@@ -251,6 +286,35 @@ export function assignmentResultCountText(total: number, hasFilters: boolean) {
   const noun = total === 1 ? "scope assignment" : "scope assignments";
   if (!hasFilters) return `${total} ${noun} in total.`;
   return `${total} ${noun} ${total === 1 ? "matches" : "match"} this search.`;
+}
+
+/** Where /admin/scopes and /statistics send a reader to see who holds one scope. */
+export function assignmentScopeHref(scopeKey: string) {
+  // Scope keys match the server's `namespace:permission` charset, so the key needs no escaping.
+  return `/admin/assignments?scope=${scopeKey}`;
+}
+
+/** `?scope=` is untrusted: keep it only when it names a scope that exists, else ignore it. */
+export function resolveScopeFilter(
+  value: string | null | undefined,
+  knownScopeKeys: readonly string[],
+): string | null {
+  if (!value) return null;
+  return knownScopeKeys.includes(value) ? value : null;
+}
+
+export function filterAssignmentsByScope(
+  assignments: AssignmentDto[],
+  scopeKey: string | null,
+): AssignmentDto[] {
+  return scopeKey
+    ? assignments.filter((assignment) => assignment.scopes.includes(scopeKey))
+    : assignments;
+}
+
+export function assignmentScopeResultText(shown: number, total: number, scopeKey: string) {
+  const noun = total === 1 ? "scope assignment" : "scope assignments";
+  return `${shown} of ${total} ${noun} ${total === 1 ? "holds" : "hold"} ${scopeKey}.`;
 }
 
 function sortingToAssignmentSort(sorting: SortingState) {
