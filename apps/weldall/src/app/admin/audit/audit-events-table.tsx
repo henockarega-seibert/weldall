@@ -36,6 +36,7 @@ import { useTRPC } from "@/trpc/react";
 import {
   isInteractiveTableTarget,
   OverflowFade,
+  ResizableTable,
   ResizableTableHeader,
   TableRowAction,
 } from "../resizable-table";
@@ -291,8 +292,9 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         >
           <Card>
             <div className="w-full overflow-x-auto" role="group" aria-label="Audit events table">
-              <table
+              <ResizableTable
                 className="admin-resizable-table table-fixed border-collapse text-left"
+                name={userId ? "User audit events" : "Audit events"}
                 style={{ minWidth: "100%", width: table.getTotalSize() }}
               >
                 <ResizableTableHeader table={table} />
@@ -342,7 +344,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
                     </TableRow>
                   ) : null}
                 </TableBody>
-              </table>
+              </ResizableTable>
             </div>
           </Card>
         </TableContext.Provider>
