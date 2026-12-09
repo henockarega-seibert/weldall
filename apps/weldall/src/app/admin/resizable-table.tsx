@@ -42,12 +42,7 @@ type ResizableTableProps = Omit<ComponentPropsWithoutRef<"table">, "aria-label">
 // too, so table navigation announces which table it is.
 export function ResizableTable({ children, name, ...props }: ResizableTableProps) {
   return (
-    <div
-      aria-label={name}
-      className="directory-table-viewport"
-      role="region"
-      tabIndex={0}
-    >
+    <div aria-label={name} className="directory-table-viewport" role="region" tabIndex={0}>
       <table aria-label={name} {...props}>
         {children}
       </table>
