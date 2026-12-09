@@ -17,6 +17,10 @@ import { canViewStatistics } from "@/server/statistics/access";
 import { AgentDirectory } from "../_components/agent-directory";
 import { DirectoryHeader } from "../_components/directory-header";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
+import { RequestAccess } from "../_components/request-access";
+
+/** The list that opens a resource, where an administrator turns discovery on. */
+const RESOURCES_ROUTE = "/admin/resources";
 
 export const dynamic = "force-dynamic";
 
@@ -79,12 +83,31 @@ export default async function AgentsPage() {
                 <h1>All agents</h1>
               </div>
               <div className="skill-directory-empty">
-                <h2>No agents are published yet</h2>
+                {/* One heading on the page, the level-1 above: this is the answer, not a section. */}
+                <p className="text-lg font-semibold">No agents are published yet</p>
                 <p>
                   Agents stay off until an administrator turns on “Discover agents from this
-                  resource” on a resource’s page in Administration. Agents that resource publishes,
-                  and that you own or hold a permission for, then appear here.
+                  resource” on a resource’s page in{" "}
+                  {isAdmin ? (
+                    <a className="underline" href={RESOURCES_ROUTE}>
+                      Administration
+                    </a>
+                  ) : (
+                    "Administration"
+                  )}
+                  . Agents that resource publishes, and that you own or hold a permission for, then
+                  appear here.
                 </p>
+                {/* A reader who cannot open the switch is given the request instead of a refusal. */}
+                {isAdmin ? null : (
+                  <div className="text-left">
+                    <RequestAccess
+                      ask="enable “Discover agents from this resource” on a resource’s page in Administration so I can see the agents my team publishes"
+                      email={session.user.email}
+                      route="/agents"
+                    />
+                  </div>
+                )}
               </div>
             </div>
           </section>

@@ -12,6 +12,10 @@ import { canViewStatistics } from "@/server/statistics/access";
 import { AppDirectory } from "../_components/app-directory";
 import { DirectoryHeader } from "../_components/directory-header";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
+import { RequestAccess } from "../_components/request-access";
+
+/** The list that opens a resource, where an administrator turns discovery on. */
+const RESOURCES_ROUTE = "/admin/resources";
 
 export const dynamic = "force-dynamic";
 
@@ -76,12 +80,31 @@ export default async function AppsPage() {
                 <h1>All apps</h1>
               </div>
               <div className="skill-directory-empty">
-                <h2>No apps are published yet</h2>
+                {/* One heading on the page, the level-1 above: this is the answer, not a section. */}
+                <p className="text-lg font-semibold">No apps are published yet</p>
                 <p>
                   Apps stay off until an administrator turns on “Discover apps from this resource”
-                  on a resource’s page in Administration. Apps that resource publishes, and that you
-                  own or hold a permission for, then appear here.
+                  on a resource’s page in{" "}
+                  {isAdmin ? (
+                    <a className="underline" href={RESOURCES_ROUTE}>
+                      Administration
+                    </a>
+                  ) : (
+                    "Administration"
+                  )}
+                  . Apps that resource publishes, and that you own or hold a permission for, then
+                  appear here.
                 </p>
+                {/* A reader who cannot open the switch is given the request instead of a refusal. */}
+                {isAdmin ? null : (
+                  <div className="text-left">
+                    <RequestAccess
+                      ask="enable “Discover apps from this resource” on a resource’s page in Administration so I can see the apps my team publishes"
+                      email={session.user.email}
+                      route="/apps"
+                    />
+                  </div>
+                )}
               </div>
             </div>
           </section>
