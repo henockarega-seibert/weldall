@@ -19,6 +19,7 @@ import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
   isInteractiveTableTarget,
   OverflowFade,
+  ResizableTable,
   ResizableTableHeader,
   TableRowAction,
 } from "../resizable-table";
@@ -137,6 +138,16 @@ export function MachinesTable() {
 
   return (
     <>
+      <div aria-live="polite" className="min-h-[1.25rem]" role="status">
+        <Text color="secondary" type="supporting">
+          {machinesQuery.isPending
+            ? "Loading machine clients…"
+            : machinesQuery.error
+              ? "Machine clients could not be loaded."
+              : machineResultCountText(machines.length, Boolean(search.trim()))}
+        </Text>
+      </div>
+
       <HerocrumbsActions>
         <div className="admin-table-action-row">
           <TextInput
@@ -174,9 +185,10 @@ export function MachinesTable() {
         }}
       >
         <Card>
-          <div className="w-full overflow-x-auto" role="group" aria-label="Machines table">
-            <table
+          <div className="w-full overflow-x-auto">
+            <ResizableTable
               className="admin-resizable-table table-fixed border-collapse text-left"
+              name="Machine clients"
               style={{ minWidth: "100%", width: table.getTotalSize() }}
             >
               <ResizableTableHeader table={table} />
@@ -226,10 +238,16 @@ export function MachinesTable() {
                   </TableRow>
                 ) : null}
               </TableBody>
-            </table>
+            </ResizableTable>
           </div>
         </Card>
       </TableContext.Provider>
     </>
   );
+}
+
+export function machineResultCountText(total: number, hasFilters: boolean) {
+  const noun = total === 1 ? "machine client" : "machine clients";
+  if (!hasFilters) return `${total} ${noun} in total.`;
+  return `${total} ${noun} ${total === 1 ? "matches" : "match"} this search.`;
 }
