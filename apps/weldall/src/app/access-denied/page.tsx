@@ -13,7 +13,7 @@ import {
 } from "@/server/admin/service";
 import { auth } from "@/server/auth/auth";
 import { PublicPage } from "../_components/public-page";
-import { RequestAccess } from "../_components/request-access";
+import { GrantScopeLink, RequestAccess } from "../_components/request-access";
 import { SignOutButton } from "./sign-out-button";
 
 export const dynamic = "force-dynamic";
@@ -63,6 +63,20 @@ export async function denialScopeFor(session: { id: string }): Promise<Requestab
 }
 
 /**
+ * The granter check both denial surfaces share: a reader holding `weldall:administer` can grant the
+ * scope they were refused, so the surface links the assignment page instead of a message to send.
+ * Asked through the same guard that produced the denial, never inferred from the route.
+ */
+export async function canGrantScopes(session: { id: string }): Promise<boolean> {
+  try {
+    await ADMIN_DENIAL.guard(session.id);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * True when no verified person holds `weldall:administer`, counted the way the last-administrator
  * guard counts them. Setup grants the first administrator by email assignment, so zero means the
  * setup flow has not finished.
@@ -91,21 +105,30 @@ export function AccessDeniedNotice({
   email,
   freshInstall,
   scopeKey,
+  canGrant = false,
 }: {
   email: string;
   freshInstall: boolean;
   scopeKey: RequestableScope;
+  /** Set by {@link canGrantScopes}; the default keeps the request for a reader who cannot grant. */
+  canGrant?: boolean;
 }) {
   const { heading, route, purpose } = REQUESTABLE_SCOPES[scopeKey];
   const explanation = freshInstall
     ? `Your verified email does not have the ${scopeKey} scope. This installation has no administrator yet: the first administrator is created by the setup flow.`
-    : `Your verified email does not have the ${scopeKey} scope. An administrator must grant it before you can ${purpose}.`;
+    : canGrant
+      ? `Your verified email does not have the ${scopeKey} scope. You hold ${ADMIN_SCOPE_KEY}, so you can grant it yourself.`
+      : `Your verified email does not have the ${scopeKey} scope. An administrator must grant it before you can ${purpose}.`;
 
   return (
     <VStack gap={4} hAlign="start">
       <Heading level={1}>{heading}</Heading>
       <Text color="secondary">{explanation}</Text>
-      {freshInstall ? null : <RequestAccess email={email} route={route} scopes={[scopeKey]} />}
+      {freshInstall ? null : canGrant ? (
+        <GrantScopeLink scopes={[scopeKey]} />
+      ) : (
+        <RequestAccess email={email} route={route} scopes={[scopeKey]} />
+      )}
       <SignOutButton />
       <Link href="/skills" className="underline">
         Back to skills
@@ -119,8 +142,12 @@ export default async function AccessDeniedPage() {
   if (!session?.user.email) redirect("/login");
 
   // A session the guard admits is not denied, so it is sent to the surface the guard protects
-  // instead of being told it lacks a scope it holds.
-  const scopeKey = await denialScopeFor(session.user);
+  // instead of being told it lacks a scope it holds. The granter check is the same one the
+  // statistics denial runs, so both surfaces offer a holder of the scope the assignment page.
+  const [scopeKey, canGrant] = await Promise.all([
+    denialScopeFor(session.user),
+    canGrantScopes(session.user),
+  ]);
   if (!scopeKey) redirect(ADMIN_DENIAL.route);
 
   // Only the fresh-install copy needs the administrator count, so it is read after the verdict.
@@ -132,6 +159,7 @@ export default async function AccessDeniedPage() {
         email={session.user.email}
         freshInstall={freshInstall}
         scopeKey={scopeKey}
+        canGrant={canGrant}
       />
     </PublicPage>
   );
