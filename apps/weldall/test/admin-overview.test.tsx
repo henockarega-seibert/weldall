@@ -19,6 +19,8 @@ const dbMocks = vi.hoisted(() => ({
   emailScopeAssignmentCount: vi.fn(),
 }));
 
+const providersMocks = vi.hoisted(() => ({ list: vi.fn() }));
+
 vi.mock("../src/server/admin/service", () => ({
   listUsers: pageMocks.listUsers,
   listResources: pageMocks.listResources,
@@ -48,10 +50,35 @@ vi.mock("../src/app/admin/group-assignments/group-assignments-page", () => ({
 vi.mock("../src/app/admin/login-providers/providers-page", () => ({
   LoginProvidersPage: () => <p>Login providers table</p>,
 }));
+// The group providers table is a client page, so its hooks are stubbed to render the empty state.
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: providersMocks.list,
+  useMutation: () => ({ mutate: vi.fn(), isPending: false, reset: vi.fn(), error: null }),
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+}));
+vi.mock("@/trpc/react", () => {
+  const queryOptions = () => ({});
+  return {
+    useTRPC: () => ({
+      admin: {
+        groupProviders: { list: { queryOptions }, delete: { mutationOptions: () => ({}) } },
+      },
+    }),
+  };
+});
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("nuqs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("nuqs")>()),
+  useQueryStates: () => [{ q: "", page: 1, sort: [] }, vi.fn()],
+}));
+vi.mock("../src/app/_components/use-operation-toast", () => ({
+  useOperationToast: () => ({ success: vi.fn(), error: vi.fn() }),
+}));
 
 import AdminIndex, * as adminPage from "../src/app/admin/page";
 import { AdminOverview } from "../src/app/admin/admin-overview";
 import GroupAssignmentsRoute from "../src/app/admin/group-assignments/page";
+import { GroupProvidersPage } from "../src/app/admin/group-providers/providers-page";
 import LoginProvidersRoute from "../src/app/admin/login-providers/page";
 
 const eventTypes: AuditEventType[] = [
@@ -174,28 +201,74 @@ describe("admin overview", () => {
   it("states the access chain, one line per access object", async () => {
     const html = await render();
 
-    for (const [label, href, state] of [
-      ["Login providers", "/admin/login-providers", "1 configured"],
-      ["Group providers", "/admin/group-providers", "2 configured"],
-      ["Group assignments", "/admin/group-assignments", "3 configured"],
-      ["Scope assignments", "/admin/assignments", "4 configured"],
+    for (const [label, href, name, detail] of [
+      [
+        "Login providers",
+        "/admin/login-providers",
+        "Login providers, Done, 1 configured",
+        "1 configured",
+      ],
+      [
+        "Group providers",
+        "/admin/group-providers",
+        "Group providers, Done, 2 configured",
+        "2 configured",
+      ],
+      [
+        "Group assignments",
+        "/admin/group-assignments",
+        "Group assignments, Done, 3 configured",
+        "3 configured",
+      ],
+      [
+        "Scope assignments",
+        "/admin/assignments",
+        "Scope assignments, Done, 4 configured",
+        "4 configured",
+      ],
     ] as const) {
       expect(html).toContain(`href="${href}"`);
-      expect(html).toContain(`aria-label="${label}, ${state}"`);
+      expect(html).toContain(`aria-label="${name}"`);
       expect(html).toContain(`>${label}<`);
-      expect(html).toContain(`>${state}<`);
+      expect(html).toContain(`>${detail}<`);
     }
     expect(html).toContain(">Access chain<");
   });
 
-  it("says an access object is not configured instead of counting zero", async () => {
+  it("states each chain step's state in words", async () => {
     dbMocks.loginProviderCount.mockResolvedValue(0);
+
+    const html = await render();
+
+    expect(html).toContain('aria-label="Login providers, Needs action, none configured"');
+    expect(html).toContain('aria-label="Group providers, Done, 2 configured"');
+    expect(html).toContain('aria-label="Group assignments, Done, 3 configured"');
+    expect(html).toContain('aria-label="Scope assignments, Done, 4 configured"');
+    expect(html).toContain(">Needs action<");
+    expect(html).toContain(">Done<");
+  });
+
+  it("marks the group path optional and says email assignments cover the same job", async () => {
+    dbMocks.groupProviderCount.mockResolvedValue(0);
     dbMocks.groupScopeAssignmentCount.mockResolvedValue(0);
 
     const html = await render();
 
-    expect(html).toContain('aria-label="Login providers, Not configured"');
-    expect(html).toContain('aria-label="Group assignments, Not configured"');
+    expect(html).toContain('aria-label="Group providers, Optional, none configured"');
+    expect(html).toContain('aria-label="Group assignments, Optional, none configured"');
+    expect(html).toContain(">Optional<");
+    expect(html).toContain("The group path is optional.");
+    expect(html).toContain("An email assignment grants the same scopes to a person by address");
+  });
+
+  it("says a step needs action instead of counting zero", async () => {
+    dbMocks.loginProviderCount.mockResolvedValue(0);
+    dbMocks.emailScopeAssignmentCount.mockResolvedValue(0);
+
+    const html = await render();
+
+    expect(html).toContain('aria-label="Login providers, Needs action, none configured"');
+    expect(html).toContain('aria-label="Scope assignments, Needs action, none configured"');
     expect(html).not.toContain("0 configured");
   });
 
@@ -312,8 +385,12 @@ describe("group assignments access gate", () => {
     expect(html).toContain("Create group assignment");
     expect(html).toMatch(/disabled/i);
     expect(html).toContain("a group provider has to exist first");
+    expect(html).toContain("The group path is optional.");
+    expect(html).toContain("An email assignment grants the same scopes to one person by address");
     expect(html).toContain('href="/admin/group-providers"');
+    expect(html).toContain('href="/admin/assignments"');
     expect(html).toContain("Add a group provider");
+    expect(html).toContain("Grant scopes by email instead");
     expect(html).not.toContain("Group assignments table");
   });
 
@@ -322,5 +399,17 @@ describe("group assignments access gate", () => {
 
     expect(html).toContain("Group assignments table");
     expect(html).not.toContain("a group provider has to exist first");
+  });
+});
+
+describe("group providers empty state", () => {
+  it("says the group path is optional and email assignments cover the same job", () => {
+    providersMocks.list.mockReturnValue({ data: [], isPending: false, error: null });
+
+    const html = renderToStaticMarkup(<GroupProvidersPage />);
+
+    expect(html).toContain("Group providers come first.");
+    expect(html).toContain("The group path is optional.");
+    expect(html).toContain("An email assignment grants the same scopes to one person by address");
   });
 });

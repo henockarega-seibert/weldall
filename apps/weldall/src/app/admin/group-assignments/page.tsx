@@ -20,8 +20,15 @@ export default async function Page() {
         <Text>
           An assignment maps one directory group to scopes, so a group provider has to exist first.
         </Text>
+        <Text color="secondary">
+          The group path is optional. An email assignment grants the same scopes to one person by
+          address, so you can grant access without a directory group.
+        </Text>
         <Link href="/admin/group-providers" className="underline">
           Add a group provider
+        </Link>
+        <Link href="/admin/assignments" className="underline">
+          Grant scopes by email instead
         </Link>
       </VStack>
     </Card>
