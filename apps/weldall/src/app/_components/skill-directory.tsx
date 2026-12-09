@@ -10,7 +10,8 @@ import { useEffect, useMemo, useState, type CSSProperties, type SVGProps } from 
 import { authClient } from "@/lib/auth-client";
 import type { VisibleSkill } from "@/server/skills/service";
 import {
-  ASSIGNMENTS_ROUTE,
+  GrantScopeLink,
+  grantScopeHref,
   RequestAccess,
   RequestedAccess,
   useRequestedRoutes,
@@ -176,8 +177,14 @@ export function SkillDirectory({
     return (
       <div className="skill-directory-empty">
         <p className="text-lg font-semibold">No skills available yet</p>
-        <p>Your Weldall administrator can give you access to organization skills.</p>
-        {viewerEmail ? (
+        <p>
+          {canGrant
+            ? "You hold the administrator scope, so you can grant access to the organization skills yourself."
+            : "Your Weldall administrator can give you access to organization skills."}
+        </p>
+        {canGrant ? (
+          <GrantScopeLink />
+        ) : viewerEmail ? (
           <div className="text-left">
             <RequestAccess
               ask="give this account access to the organization skills in this directory so I can open /skills"
@@ -357,7 +364,7 @@ export function SkillCard({
                   <a
                     aria-label={`Grant it for ${skill.title}`}
                     className="underline"
-                    href={ASSIGNMENTS_ROUTE}
+                    href={grantScopeHref(skill.missingScopes)}
                   >
                     Grant it
                   </a>

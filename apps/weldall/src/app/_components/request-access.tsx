@@ -88,17 +88,28 @@ export function useRequestedRoutes(): readonly string[] {
 export const ASSIGNMENTS_ROUTE = "/admin/assignments";
 
 /**
- * The counterpart of the request for a reader holding `weldall:administer`: the grant happens on the
- * assignment page, so there is nothing to send to anybody.
+ * The assignment list filtered to the scope it names, so a reader lands on the holders of that key
+ * instead of the whole list. No key to name means the whole list.
  */
-export function GrantScopeLink({ scopes }: { scopes: readonly string[] }) {
+export function grantScopeHref(scopes: readonly string[]): string {
+  const [firstScope] = scopes;
+  // shortcut: the `?scope=` shape is repeated from the assignments list's own builder, which sits in
+  // a table module a copy block must not pull in; move the builder to a leaf module when it grows.
+  return firstScope ? `${ASSIGNMENTS_ROUTE}?scope=${firstScope}` : ASSIGNMENTS_ROUTE;
+}
+
+/**
+ * The counterpart of the request for a reader holding `weldall:administer`: the grant happens on the
+ * assignment page, so there is nothing to send to anybody and nothing to copy. The surface states
+ * why the reader can grant; this is only the way there.
+ */
+export function GrantScopeLink({ scopes = [] }: { scopes?: readonly string[] }) {
   const keys = scopes.join(", ");
 
   return (
     <p className="m-0 max-w-prose text-sm leading-relaxed">
-      {`You hold the administrator scope, so you can grant the ${keys} scope yourself.`}{" "}
-      <a className="underline" href={ASSIGNMENTS_ROUTE}>
-        {`Grant ${keys} in scope assignments`}
+      <a className="underline" href={grantScopeHref(scopes)}>
+        {keys ? `Grant ${keys} in scope assignments` : "Open scope assignments"}
       </a>
     </p>
   );

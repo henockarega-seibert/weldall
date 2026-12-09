@@ -68,12 +68,14 @@ import { AccessDeniedNotice } from "../src/app/access-denied/page";
 import AgentsPage from "../src/app/agents/page";
 import AppsPage from "../src/app/apps/page";
 import {
+  ASSIGNMENTS_ROUTE,
   COPY_ANNOUNCEMENT,
   REQUEST_INSTRUCTION,
   REQUESTED_LABEL,
   REQUESTED_NOTE,
   RequestAccess,
   copyRequestAccessText,
+  grantScopeHref,
   readRequestedRoutes,
   rememberRequestedRoute,
   requestAccessSentence,
@@ -106,6 +108,7 @@ function createLockedSkill(overrides: Partial<VisibleSkill> = {}): VisibleSkill 
 }
 
 const cardMarkup = ({
+  canGrant = false,
   isRequestOpen = false,
   isRequested = false,
   skill = createLockedSkill(),
@@ -113,6 +116,7 @@ const cardMarkup = ({
   renderToStaticMarkup(
     <SkillCard
       animationOrder={0}
+      canGrant={canGrant}
       email={viewer}
       isRequestOpen={isRequestOpen}
       isRequested={isRequested}
@@ -468,6 +472,8 @@ describe("empty states", () => {
       "Please give this account access to the organization skills in this directory " +
         "so I can open /skills.",
     );
+    // No grant link: this reader cannot open the page that grants.
+    expect(html).not.toContain(ASSIGNMENTS_ROUTE);
   });
 
   it("keeps the measured copy under the level-1 heading on both pages", async () => {
@@ -475,15 +481,75 @@ describe("empty states", () => {
     const apps = renderToStaticMarkup(await AppsPage());
 
     expect(readableText(agents)).toContain(
-      "Agents stay off until an administrator turns on “Discover agents from this resource” on a resource’s page in Administration.",
+      "Agents stay off until an administrator turns on “Discover agents from this resource” on a resource’s page in Resources.",
     );
     expect(readableText(apps)).toContain(
-      "Apps stay off until an administrator turns on “Discover apps from this resource” on a resource’s page in Administration.",
+      "Apps stay off until an administrator turns on “Discover apps from this resource” on a resource’s page in Resources.",
     );
     for (const html of [agents, apps]) {
       expect(occurrences(html, "<h1")).toBe(1);
       expect(html).not.toContain("<h2");
     }
+  });
+});
+
+describe("the grant branch", () => {
+  it("links the assignment list filtered to the scope it names", () => {
+    expect(grantScopeHref([STATISTICS_SCOPE_KEY])).toBe(
+      `${ASSIGNMENTS_ROUTE}?scope=${STATISTICS_SCOPE_KEY}`,
+    );
+    // No key to name means the whole list, not a filter with an empty value.
+    expect(grantScopeHref([])).toBe(ASSIGNMENTS_ROUTE);
+    // One link carries one filter, so a card with two missing keys opens the first.
+    expect(grantScopeHref(cardScopes)).toBe(`${ASSIGNMENTS_ROUTE}?scope=expenses:read`);
+  });
+
+  it("gives an administrator the self-grant sentence on the empty directory", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        NuqsTestingAdapter,
+        null,
+        createElement(SkillDirectory, { canGrant: true, retrievalCounts: {}, skills: [] }),
+      ),
+    );
+
+    expect(readableText(html)).toContain(
+      "You hold the administrator scope, so you can grant access to the organization skills yourself.",
+    );
+    expect(html).toContain(`href="${ASSIGNMENTS_ROUTE}"`);
+    // The grant happens on the assignment page, so nothing is copied and nobody is asked.
+    expect(html).not.toContain("Copy request");
+    expect(html).not.toContain(REQUEST_INSTRUCTION);
+    expect(html).not.toContain("Your Weldall administrator");
+  });
+
+  it("links a locked card to the assignments filtered by its first missing scope", () => {
+    const html = cardMarkup({ canGrant: true });
+
+    expect(html).toContain(`href="${ASSIGNMENTS_ROUTE}?scope=expenses:read"`);
+    expect(html).toContain(">Grant it<");
+    expect(html).not.toContain("Request access");
+    // The reader can grant, so nothing tells them an administrator has to.
+    expect(html).not.toContain("An administrator must grant");
+    expect(html).not.toContain("Please grant the");
+    expect(html).not.toContain(administrator);
+  });
+
+  it("puts the same filtered grant link on the denial surface", () => {
+    const html = renderToStaticMarkup(
+      <AccessDeniedNotice
+        canGrant
+        email={viewer}
+        freshInstall={false}
+        scopeKey={STATISTICS_SCOPE_KEY}
+      />,
+    );
+
+    expect(html).toContain(`href="${ASSIGNMENTS_ROUTE}?scope=${STATISTICS_SCOPE_KEY}"`);
+    expect(html).toContain(`Grant ${STATISTICS_SCOPE_KEY} in scope assignments`);
+    expect(html).not.toContain("Copy request");
+    expect(html).not.toContain("Please grant the");
+    expect(html).not.toContain(administrator);
   });
 });
 
