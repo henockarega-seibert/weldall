@@ -38,16 +38,7 @@ type ResizableTableProps = Omit<ComponentPropsWithoutRef<"table">, "aria-label">
   status?: ReactNode;
 };
 
-/** The count a filtered table announces, in the same wording across the admin tables. */
-export function tableResultCountText(
-  total: number,
-  hasFilters: boolean,
-  noun: { one: string; many: string },
-) {
-  const label = `${total} ${total === 1 ? noun.one : noun.many}`;
-  if (!hasFilters) return `${label} in total.`;
-  return `${label} ${total === 1 ? "matches" : "match"} these filters.`;
-}
+export { tableResultCountText } from "./table-count";
 
 // Mirrors the public directory table: the scroll container is a named region and
 // a tab stop, so a keyboard user can scroll it, and the table carries the name

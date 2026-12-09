@@ -10,7 +10,8 @@ import { auth } from "@/server/auth/auth";
 import { getEffectiveCliLogoUrls } from "@/server/branding";
 import { effectiveScopesFor } from "@/server/policy/resources";
 import { canViewStatistics } from "@/server/statistics/access";
-import { ResizableTable, tableResultCountText } from "../admin/resizable-table";
+import { ResizableTable } from "../admin/resizable-table";
+import { tableResultCountText } from "../admin/table-count";
 import { DirectoryHeader } from "../_components/directory-header";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
 
