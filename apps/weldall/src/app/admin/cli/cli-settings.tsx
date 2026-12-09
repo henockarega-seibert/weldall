@@ -5,6 +5,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Card } from "@astryxdesign/core/Card";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -87,6 +88,7 @@ export function CliSettings() {
       </HerocrumbsActions>
 
       <div className="skill-detail-surface">
+        <Heading level={2}>Appearance</Heading>
         <Card padding={6}>
           <form
             className="admin-dialog-form"
