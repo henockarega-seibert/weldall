@@ -55,20 +55,40 @@ export default async function AgentsPage() {
         />
       </DirectoryHeader>
       <main className="skill-directory-main">
-        <AgentDirectory
-          agents={items.map((agent) => ({
-            id: agent.id,
-            name: agent.name,
-            description: agent.description,
-            own: agent.own,
-            sharedBy: sharedByLabel(agent),
-            scopes: agent.scopes,
-            resource: { key: agent.source.key, name: agent.source.name },
-            updatedAt: agent.updatedAt,
-            expired: agent.expired,
-            skills: agentContent(agent.config)?.chosen?.skills ?? [],
-          }))}
-        />
+        {items.length ? (
+          <AgentDirectory
+            agents={items.map((agent) => ({
+              id: agent.id,
+              name: agent.name,
+              description: agent.description,
+              own: agent.own,
+              sharedBy: sharedByLabel(agent),
+              scopes: agent.scopes,
+              resource: { key: agent.source.key, name: agent.source.name },
+              updatedAt: agent.updatedAt,
+              expired: agent.expired,
+              skills: agentContent(agent.config)?.chosen?.skills ?? [],
+            }))}
+          />
+        ) : (
+          // Nothing published yet: say so and name the switch, rather than claiming nothing is
+          // shared. The control is the one /admin/resources labels exactly as quoted here.
+          <section aria-label="Agents" className="skill-directory-layout">
+            <div className="skill-directory-results">
+              <div className="skill-directory-results-heading">
+                <h1>All agents</h1>
+              </div>
+              <div className="skill-directory-empty">
+                <h2>No agents are published yet</h2>
+                <p>
+                  Agents stay off until a resource publishes them. An administrator turns on
+                  “Discover agents from this resource” on that resource; the people who own an
+                  agent, or hold one of the permissions it is shared with, then see it here.
+                </p>
+              </div>
+            </div>
+          </section>
+        )}
       </main>
     </div>
   );

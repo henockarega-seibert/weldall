@@ -49,23 +49,43 @@ export default async function AppsPage() {
         />
       </DirectoryHeader>
       <main className="public-page-main">
-        <AppDirectory
-          apps={items.map((app) => ({
-            id: app.id,
-            name: app.name,
-            description: app.description,
-            own: app.own,
-            hasOwner: app.hasOwner,
-            owner: ownerLabel(app),
-            scopes: app.scopes,
-            resource: { key: app.source.key, name: app.source.name },
-            repository: app.repository?.name ?? null,
-            running: app.url !== null,
-            updatedAt: app.updatedAt,
-            expired: app.expired,
-            dueSoon: reviewDueSoon(app),
-          }))}
-        />
+        {items.length ? (
+          <AppDirectory
+            apps={items.map((app) => ({
+              id: app.id,
+              name: app.name,
+              description: app.description,
+              own: app.own,
+              hasOwner: app.hasOwner,
+              owner: ownerLabel(app),
+              scopes: app.scopes,
+              resource: { key: app.source.key, name: app.source.name },
+              repository: app.repository?.name ?? null,
+              running: app.url !== null,
+              updatedAt: app.updatedAt,
+              expired: app.expired,
+              dueSoon: reviewDueSoon(app),
+            }))}
+          />
+        ) : (
+          // Nothing published yet: say so and name the switch, rather than claiming nothing is
+          // shared. The control is the one /admin/resources labels exactly as quoted here.
+          <section aria-label="Apps" className="skill-directory-layout">
+            <div className="skill-directory-results">
+              <div className="skill-directory-results-heading">
+                <h1>All apps</h1>
+              </div>
+              <div className="skill-directory-empty">
+                <h2>No apps are published yet</h2>
+                <p>
+                  Apps stay off until a resource publishes them. An administrator turns on “Discover
+                  apps from this resource” on that resource; the people who own an app, or hold one
+                  of the permissions it is shared with, then see it here.
+                </p>
+              </div>
+            </div>
+          </section>
+        )}
       </main>
     </div>
   );
