@@ -7,10 +7,16 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/Stack";
 import { ATLASSIAN_MCP_SCOPES } from "@weldall/sdk/mcp";
+import { StatusBadge } from "../_components/status-badge";
+import type { StatusInput } from "../_components/status-badge-state";
 import { isAdminEmail } from "@/server/admin/service";
 import { auth } from "@/server/auth/auth";
-import type { ConnectorConfig } from "@/server/connectors/contracts";
+import { ConnectorError, type ConnectorConfig } from "@/server/connectors/contracts";
 import { listManagedConnectorConfiguration } from "@/server/connectors/configuration";
+import { startConnection } from "@/server/connectors/core/connections";
+import { authenticateConnectorBrowserActor } from "@/server/connectors/http";
+import { WELDALL_ISSUER } from "@/server/oauth/constants";
+import { ConnectButton, type ConnectResult } from "./connect-button";
 import { scopeCatalog } from "@/server/connectors/providers/google/setup";
 import { scopeCatalog as atlassianScopeCatalog } from "@/server/connectors/providers/atlassian/config";
 import { scopeCatalog as microsoftScopeCatalog } from "@/server/connectors/providers/microsoft/setup";
@@ -26,10 +32,45 @@ export const metadata: Metadata = {
 type ConnectorState = {
   key: string;
   name: string;
-  enabled: boolean;
+  status: StatusInput;
+  /** Who may use it, in the sentence /admin/connectors prints for the same connector. */
+  audience: string;
   /** The permission labels this connector offers, in the words the admin table uses. */
   permissions: string[];
 };
+
+/**
+ * Who may use a connector, in the words /admin/connectors prints for the same connector. Stated
+ * once here and once in admin/connectors/configuration-page.tsx, because a server page cannot call
+ * a function that lives in a client module; connector-provider-ui.test.tsx asserts the two copies
+ * agree. The admin copy appends the holder count when its payload carries one, which this page has
+ * no count to state.
+ */
+export function connectorAudience(requiredScopes: readonly string[]): string {
+  return requiredScopes.length
+    ? `Anyone holding ${requiredScopes.join(", ")} can use it`
+    : "Everyone signed in";
+}
+
+/** A provider that needs no client secret was switched off; naming a missing secret would be wrong. */
+export function connectorStatus({
+  enabled,
+  secretConfigured,
+  secretRequired,
+}: {
+  enabled: boolean;
+  secretConfigured: boolean;
+  secretRequired: boolean;
+}): StatusInput {
+  if (enabled) return { state: "enabled" };
+  return {
+    state: "disabled",
+    reason:
+      !secretRequired || secretConfigured
+        ? "Switched off by an administrator."
+        : "No client secret is stored.",
+  };
+}
 
 /**
  * Names each allowed provider permission, keeping ids the provider catalog does not describe.
@@ -64,6 +105,42 @@ const definitions = [
   },
 ];
 
+/**
+ * Starts the same authorization attempt `weldall connections connect` starts, for the signed-in
+ * browser. The CLI's start route authenticates a DPoP-bound token only, so the page calls the
+ * function that route calls, through the browser actor every connector browser route uses: the real
+ * Origin header of the request must still name the issuer. The two headers below are the ones a
+ * same-origin JSON write carries; a server action's own body is not JSON, and Next rejects a
+ * cross-origin action before this runs.
+ */
+export async function connectConnector(connectorKey: string): Promise<ConnectResult> {
+  "use server";
+  try {
+    const forwarded = new Headers();
+    (await headers()).forEach((value, key) => forwarded.set(key, value));
+    forwarded.set("content-type", "application/json");
+    forwarded.set("x-weldall-csrf", "1");
+    const request = new Request(`${WELDALL_ISSUER}/connectors`, {
+      method: "POST",
+      headers: forwarded,
+    });
+    const { setupUrl } = await startConnection({
+      actor: await authenticateConnectorBrowserActor({ request }),
+      // shortcut: a second account for the same connector needs the CLI's --name, upgrade when the
+      // page grows a name field.
+      input: { connector: connectorKey, name: connectorKey },
+    });
+    return { setupUrl };
+  } catch (error) {
+    return {
+      error:
+        error instanceof ConnectorError
+          ? error.message
+          : "The connection could not start. Reload the page and try again.",
+    };
+  }
+}
+
 /** One command per item, so a click selects one command and not the pair. */
 const commands = [
   { purpose: "List the connectors available to you:", command: "weldall connectors" },
@@ -80,11 +157,14 @@ const commands = [
 export function ConnectorsNotice({
   isAdmin,
   connectors,
+  connect,
 }: {
   isAdmin: boolean;
   connectors: ConnectorState[];
+  /** Absent on a surface that cannot start a connection, so no control is offered there. */
+  connect?: (connectorKey: string) => Promise<ConnectResult>;
 }) {
-  const enabled = connectors.filter((connector) => connector.enabled).length;
+  const enabled = connectors.filter((connector) => connector.status.state === "enabled").length;
 
   return (
     <VStack gap={4} hAlign="start">
@@ -124,21 +204,21 @@ export function ConnectorsNotice({
                 <li key={connector.key} className="flex flex-wrap items-center gap-2">
                   <span>{connector.name}</span>
                   <code className="font-mono">{connector.key}</code>
-                  {isAdmin ? (
-                    <Badge
-                      label={connector.enabled ? "Enabled" : "Disabled"}
-                      variant={connector.enabled ? "success" : "neutral"}
-                    />
+                  {isAdmin ? <StatusBadge {...connector.status} /> : null}
+                  <span>{connector.audience}</span>
+                  {connect && connector.status.state === "enabled" ? (
+                    <ConnectButton connectorKey={connector.key} start={connect} />
                   ) : null}
-                  {connector.permissions.length === 0 ? (
-                    <Text color="secondary">None allowed</Text>
-                  ) : (
-                    <span className="flex flex-wrap gap-1">
-                      {connector.permissions.map((label) => (
+                  <span className="flex flex-wrap items-center gap-1">
+                    <Text color="secondary">Permissions:</Text>
+                    {connector.permissions.length === 0 ? (
+                      <Text color="secondary">None allowed</Text>
+                    ) : (
+                      connector.permissions.map((label) => (
                         <Badge key={label} label={label} variant="neutral" />
-                      ))}
-                    </span>
-                  )}
+                      ))
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -146,6 +226,11 @@ export function ConnectorsNotice({
         )}
       </VStack>
       <VStack gap={2} hAlign="start">
+        <Heading level={2}>Connect from a terminal</Heading>
+        <Text color="secondary">
+          The CLI starts the same authorization flow. Use it to script a connection, or to give one
+          a name of your own.
+        </Text>
         {commands.map(({ purpose, command }) => (
           <div key={command}>
             <Text color="secondary">{purpose}</Text>
@@ -187,17 +272,22 @@ export default async function ConnectorsPage() {
   // CLI already prints; disabled rows, the count and the administration link stay with the admin.
   const configuration = await listManagedConnectorConfiguration();
   const connectors = configuration.connectors
-    .map(({ config }) => ({
+    .map(({ config, secretConfigured }) => ({
       key: config.key,
       name: config.name,
-      enabled: config.enabled,
+      status: connectorStatus({
+        enabled: config.enabled,
+        secretConfigured,
+        secretRequired: config.type !== "atlassian-mcp",
+      }),
+      audience: connectorAudience(config.requiredScopes),
       permissions: allowedPermissionLabels(config),
     }))
-    .filter((connector) => isAdmin || connector.enabled);
+    .filter((connector) => isAdmin || connector.status.state === "enabled");
 
   return (
     <PublicPage>
-      <ConnectorsNotice isAdmin={isAdmin} connectors={connectors} />
+      <ConnectorsNotice isAdmin={isAdmin} connectors={connectors} connect={connectConnector} />
     </PublicPage>
   );
 }

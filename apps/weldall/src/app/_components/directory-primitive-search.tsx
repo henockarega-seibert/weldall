@@ -2,7 +2,7 @@
 
 import { CommandPalette, CommandPaletteInput } from "@astryxdesign/core/CommandPalette";
 import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type SVGProps } from "react";
 import type { SearchablePrimitiveDto, SearchablePrimitiveType } from "@/lib/searchable-primitives";
 
@@ -24,6 +24,23 @@ const groupLabels: Record<SearchablePrimitiveType, string> = {
   resource: "Resources",
   scope: "Scopes",
 };
+
+/**
+ * What the open palette says before anything is typed, replacing the internal-sounding string the
+ * call site used to pass. It names the three things the search reads, so the empty state explains
+ * itself.
+ */
+export const SEARCH_EMPTY_TEXT =
+  "Search covers the skills you can see, the resources, and the scopes you hold.";
+
+/**
+ * The address the reader asked for, printed by the 404. The 404 is a server component and Next
+ * passes it no path, so the path comes from the router; this module is already a client boundary,
+ * so the 404 needs no file of its own for it.
+ */
+export function RequestedPath() {
+  return <code>{usePathname()}</code>;
+}
 
 export function DirectoryPrimitiveSearch() {
   const router = useRouter();
@@ -75,7 +92,7 @@ export function DirectoryPrimitiveSearch() {
         }}
         searchSource={searchSource}
         input={<CommandPaletteInput placeholder="Search skills, resources, and scopes" />}
-        emptyBootstrapText={loadError ?? "No accessible primitives"}
+        emptyBootstrapText={loadError ?? SEARCH_EMPTY_TEXT}
         emptySearchText="No matching skills, resources, or scopes"
         label="Search skills, resources, and scopes"
         renderItem={(item) => (

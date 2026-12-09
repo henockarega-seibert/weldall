@@ -1,6 +1,15 @@
-import type { ReactNode } from "react";
+import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+type DialogProps = {
+  actionLabel: string;
+  description: string;
+  isOpen: boolean;
+  onAction: () => void;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+};
 
 const mocks = vi.hoisted(() => ({
   pathname: { current: "/admin/resources/resource-1" },
@@ -15,7 +24,15 @@ const mocks = vi.hoisted(() => ({
     current: null as null | ((args: { value: Record<string, unknown> }) => Promise<unknown>),
   },
   mutateAsync: vi.fn(),
+  // The confirmation each AlertDialog was rendered with, by title.
+  dialogs: {} as Record<string, DialogProps>,
 }));
+
+// Static rendering keeps its initial state, so a test opens a dialog by seeding the page's own.
+vi.mock("react", async (importOriginal) => {
+  const react = await importOriginal<typeof React>();
+  return { ...react, useState: vi.fn(react.useState) };
+});
 
 vi.mock("next/navigation", () => ({
   usePathname: () => mocks.pathname.current,
@@ -85,15 +102,15 @@ vi.mock("@tanstack/react-form", () => ({
     };
   },
 }));
-vi.mock("@astryxdesign/core/CheckboxInput", () => ({
-  CheckboxInput: (props: { label: string; value?: boolean }) => (
-    <div data-checkbox={`${props.label}:${Boolean(props.value)}`} />
-  ),
-}));
 vi.mock("@astryxdesign/core/AlertDialog", () => ({
-  AlertDialog: (props: { description: string; title: string }) => (
-    <section data-dialog={props.title}>{props.description}</section>
-  ),
+  AlertDialog: (props: DialogProps) => {
+    mocks.dialogs[props.title] = props;
+    return props.isOpen ? (
+      <section data-action={props.actionLabel} data-dialog={props.title}>
+        {props.description}
+      </section>
+    ) : null;
+  },
 }));
 vi.mock("@astryxdesign/core/Button", () => ({
   Button: (props: { isDisabled?: boolean; label: string }) => (
@@ -116,7 +133,7 @@ vi.mock("../src/app/_components/herocrumbs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/app/_components/herocrumbs")>();
   return {
     ...actual,
-    HerocrumbsActions: ({ children }: { children: ReactNode }) => (
+    HerocrumbsActions: ({ children }: { children: React.ReactNode }) => (
       <div data-page-actions>{children}</div>
     ),
     HerocrumbsTitle: ({ title }: { title: string }) => {
@@ -127,7 +144,7 @@ vi.mock("../src/app/_components/herocrumbs", async (importOriginal) => {
 });
 
 import { AdminPageChrome, applyDocumentTitle } from "../src/app/_components/herocrumbs";
-import { ResourceDetail } from "../src/app/admin/resources/resource-detail";
+import { ResourceDetail, repointChange } from "../src/app/admin/resources/resource-detail";
 
 const status = {
   agentCount: 0,
@@ -171,7 +188,6 @@ const formValues = () => ({
   enabled: true,
   key: "expenses",
   name: "Expense Service",
-  repointConfirmed: false,
   requestPrefixes: "https://expenses.example/api",
   resourceIdentifier: "https://expenses.example/api",
   scopeIds: [],
@@ -182,6 +198,7 @@ beforeEach(() => {
   mocks.pending.current = false;
   mocks.resource.current = resource();
   mocks.titles.length = 0;
+  mocks.dialogs = {};
   mocks.formState.current = { canSubmit: true, values: formValues() };
   mocks.onSubmit.current = null;
   mocks.mutateAsync.mockClear();
@@ -192,6 +209,30 @@ afterEach(() => {
 });
 
 const render = () => renderToStaticMarkup(<ResourceDetail resourceId="resource-1" />);
+
+// The apostrophes React escapes in markup, back to the copy as it reads on screen.
+const copy = (html: string) => html.replace(/&#x27;/g, "'");
+
+const dialog = (title: string): DialogProps => {
+  const props = mocks.dialogs[title];
+  if (!props) throw new Error(`the page rendered no ${title} dialog`);
+  return props;
+};
+
+const repointRequest = (overrides: Partial<ReturnType<typeof formValues>> = {}) => {
+  const value = { ...formValues(), ...overrides };
+  const description = repointChange(resource(), value);
+  if (!description) throw new Error("the overrides are not a repoint");
+  return { description, value };
+};
+
+/** Renders the page with its repoint confirmation open, as accepting a submit would. */
+const renderRepoint = (request: ReturnType<typeof repointRequest>) => {
+  vi.mocked(React.useState)
+    .mockReturnValueOnce([false, vi.fn()])
+    .mockReturnValueOnce([request, vi.fn()]);
+  return render();
+};
 
 describe("resource page identity", () => {
   it("names the open resource and puts that name before every action", () => {
@@ -310,54 +351,95 @@ describe("the fields a resource is fixed to", () => {
   });
 });
 
+describe("the two client ids", () => {
+  it("says which side owns the downstream client id, and that a machine client id is another object", () => {
+    const html = copy(render());
+    expect(html).toContain(
+      "The OAuth client that tokens for this resource are minted for. It is registered at the authorization server above, so that server's administrator owns it and its settings.",
+    );
+    expect(html).toContain(
+      "A machine client ID is a different object: it is owned by this deployment, registered here under Machine clients, and names the machine that authenticates to Weldall with its own key.",
+    );
+  });
+
+  it("says where that client is registered when it describes the authorization server", () => {
+    const html = copy(render());
+    expect(html).toContain(
+      "Where this resource's tokens are minted, and where the downstream client below is registered.",
+    );
+    expect(html).toContain("That server's administrator owns the client");
+  });
+});
+
 describe("repointing a resource", () => {
-  it("names what an authorization server change breaks and holds the save", () => {
-    mocks.formState.current.values.authorizationServer = "https://other.example";
-    const html = render();
-    expect(html).toContain("Repointing breaks every existing client");
-    expect(html).toContain(
-      "Changing the authorization server changes where tokens are minted and exchanged.",
+  it("opens the delete path's confirmation, naming what the change breaks", () => {
+    renderRepoint(repointRequest({ authorizationServer: "https://other.example" }));
+    const repoint = dialog("Repoint resource?");
+    expect(repoint.isOpen).toBe(true);
+    expect(repoint.actionLabel).toBe("Repoint resource");
+    expect(copy(repoint.description)).toContain(
+      "Changing the authorization server from https://expenses.example to https://other.example changes where tokens are minted and exchanged.",
     );
-    expect(html).toContain(
-      "Every connection and every token already issued against Expense Service stops working",
+    expect(copy(repoint.description)).toContain(
+      "Every connection and every token already issued against Expense Service stops working until each client is reconfigured and reconnected.",
     );
-    expect(html).toContain(
-      'data-checkbox="I understand that repointing this resource breaks its existing clients:false"',
-    );
-    expect(html).toContain('data-button="Save resource:true"');
+    // The same confirmation shape the delete path uses, not a second one-off mechanism.
+    expect(Object.keys(repoint).sort()).toEqual(Object.keys(dialog("Delete resource?")).sort());
   });
 
-  it("names a downstream client ID change too, and releases the save once confirmed", () => {
-    mocks.formState.current.values.downstreamClientId = "weldall-cli-at-other";
-    expect(render()).toContain(
-      "Changing the downstream client ID changes where tokens are minted and exchanged.",
+  it("names both ids when both move", () => {
+    renderRepoint(
+      repointRequest({
+        authorizationServer: "https://other.example",
+        downstreamClientId: "weldall-cli-at-other",
+      }),
     );
-    mocks.formState.current.values.repointConfirmed = true;
-    const html = render();
-    expect(html).toContain(
-      'data-checkbox="I understand that repointing this resource breaks its existing clients:true"',
+    const description = copy(dialog("Repoint resource?").description);
+    expect(description).toContain(
+      "the authorization server from https://expenses.example to https://other.example",
     );
-    expect(html).toContain('data-button="Save resource:false"');
+    expect(description).toContain(
+      "the downstream client ID from weldall-cli-at-expenses to weldall-cli-at-other",
+    );
   });
 
-  it("asks for nothing while the two values still match the saved resource", () => {
-    const html = render();
-    expect(html).not.toContain("Repointing breaks every existing client");
-    expect(html).not.toContain("data-checkbox");
-    expect(html).toContain('data-button="Save resource:false"');
+  it("saves the repointed values once the confirmation is accepted", async () => {
+    renderRepoint(repointRequest({ downstreamClientId: "weldall-cli-at-other" }));
+    dialog("Repoint resource?").onAction();
+    await vi.waitFor(() =>
+      expect(mocks.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          downstreamClientId: "weldall-cli-at-other",
+          id: "resource-1",
+          expectedVersion: 3,
+        }),
+      ),
+    );
   });
 
-  it("refuses to save a repoint nobody confirmed, and saves it once confirmed", async () => {
+  it("saves nothing when the confirmation is cancelled", () => {
+    renderRepoint(repointRequest({ authorizationServer: "https://other.example" }));
+    dialog("Repoint resource?").onOpenChange(false);
+    expect(mocks.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("keeps the confirmation closed while both values still match the saved resource", () => {
+    render();
+    expect(dialog("Repoint resource?").isOpen).toBe(false);
+  });
+
+  it("asks before it saves a repoint, and saves an ordinary change without asking", async () => {
     render();
     const submit = mocks.onSubmit.current;
     expect(submit).not.toBeNull();
     mocks.formState.current.values.authorizationServer = "https://other.example";
     await submit!({ value: mocks.formState.current.values });
     expect(mocks.mutateAsync).not.toHaveBeenCalled();
-    mocks.formState.current.values.repointConfirmed = true;
+    mocks.formState.current.values.authorizationServer = "https://expenses.example";
+    mocks.formState.current.values.name = "Expense Service 2";
     await submit!({ value: mocks.formState.current.values });
     expect(mocks.mutateAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ authorizationServer: "https://other.example" }),
+      expect.objectContaining({ name: "Expense Service 2" }),
     );
   });
 });

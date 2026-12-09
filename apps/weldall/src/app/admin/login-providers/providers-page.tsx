@@ -12,7 +12,6 @@ import {
 } from "@tanstack/react-table";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@astryxdesign/core/Card";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { TableBody, TableCell, TableContext, TableRow } from "@astryxdesign/core/Table";
@@ -20,6 +19,8 @@ import { Text } from "@astryxdesign/core/Text";
 import type { LoginProviderDto } from "@/server/admin/login-providers";
 import { buttonForeground } from "@/server/auth/oidc-config";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
+import { loginProviderStatus } from "../../_components/status-badge-state";
+import { StatusBadge } from "../status-badge";
 import {
   isInteractiveTableTarget,
   OverflowFade,
@@ -89,12 +90,19 @@ export function LoginProvidersPage() {
         size: 140,
         minSize: 110,
         maxSize: 200,
-        cell: ({ getValue }) => (
-          <Badge
-            label={getValue<boolean>() ? "Enabled" : "Disabled"}
-            variant={getValue<boolean>() ? "success" : "neutral"}
-          />
-        ),
+        cell: ({ row }) => {
+          const { state } = loginProviderStatus(row.original);
+          // A fixture reads as Test, the state the legend above the table teaches.
+          if (state === "test") return <StatusBadge state="test" />;
+          if (state === "disabled")
+            return (
+              <StatusBadge
+                cause={row.original.hasClientSecret ? "switched-off" : "missing-secret"}
+                state="disabled"
+              />
+            );
+          return <StatusBadge state="enabled" />;
+        },
       },
       {
         accessorKey: "sortOrder",
@@ -111,10 +119,7 @@ export function LoginProvidersPage() {
         minSize: 130,
         maxSize: 220,
         cell: ({ getValue }) => (
-          <Badge
-            label={getValue<boolean>() ? "Configured" : "Missing"}
-            variant={getValue<boolean>() ? "neutral" : "warning"}
-          />
+          <StatusBadge state={getValue<boolean>() ? "configured" : "missing"} />
         ),
       },
     ],
@@ -140,11 +145,14 @@ export function LoginProvidersPage() {
           variant="primary"
         />
       </HerocrumbsActions>
-      <Text color="secondary">
-        OIDC providers assert identity, not Weldall permissions. Disabling or editing does not
-        revoke existing sessions or downstream tokens. Disable to remove a login option; identity
-        bindings and audit are retained.
-      </Text>
+      {/* Disabling is one click from these rows, so the fact that it revokes nothing travels as an
+          alert beside the table instead of as body text a reader skips. */}
+      <Banner
+        container="card"
+        description="OIDC providers assert identity, not Weldall permissions. Disabling or editing revokes neither existing sessions nor downstream tokens. Disable to remove a login option; identity bindings and audit are retained."
+        status="warning"
+        title="Disabling a login provider does not revoke existing sessions"
+      />
       {providersQuery.error ? (
         <Banner
           container="card"

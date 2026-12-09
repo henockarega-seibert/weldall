@@ -1,0 +1,391 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { formatAuditTimestamp } from "../src/lib/audit-event-labels";
+
+const mocks = vi.hoisted(() => ({
+  useQuery: vi.fn(),
+  useQueryStates: vi.fn(),
+  listAuditEvents: vi.fn(),
+  listUserAuditEvents: vi.fn(),
+  listUsers: vi.fn(),
+  listResources: vi.fn(),
+  listMachineClients: vi.fn(),
+  listConnections: vi.fn(),
+  getSession: vi.fn(),
+  requireAdminUser: vi.fn(),
+  loginProviders: vi.fn(),
+  groupProviders: vi.fn(),
+  groupAssignments: vi.fn(),
+  scopeAssignments: vi.fn(),
+}));
+
+// The label, the filter rule and the file are what this slice adds, so the real module stays and
+// only the database read is replaced.
+vi.mock("../src/server/audit/service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/server/audit/service")>()),
+  listAuditEvents: mocks.listAuditEvents,
+}));
+vi.mock("../src/server/admin/service", () => ({
+  listResources: mocks.listResources,
+  listUserAuditEvents: mocks.listUserAuditEvents,
+  listUsers: mocks.listUsers,
+  requireAdminUser: mocks.requireAdminUser,
+}));
+vi.mock("../src/server/machines/service", () => ({
+  listMachineClients: mocks.listMachineClients,
+}));
+vi.mock("../src/server/connectors/core/connections", () => ({
+  listConnections: mocks.listConnections,
+}));
+vi.mock("../src/server/auth/auth", () => ({
+  auth: { api: { getSession: mocks.getSession } },
+}));
+vi.mock("@weldall/db", () => ({
+  Prisma: {},
+  db: {
+    emailScopeAssignment: { findMany: mocks.scopeAssignments },
+    groupProvider: { findMany: mocks.groupProviders },
+    groupScopeAssignment: { findMany: mocks.groupAssignments },
+    loginProvider: { findMany: mocks.loginProviders },
+  },
+}));
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: mocks.useQuery,
+  useMutation: () => ({ error: null, isPending: false, mutate: vi.fn(), reset: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+}));
+vi.mock("../src/trpc/react", () => ({
+  useTRPC: () => ({ admin: { auditEvents: { list: { queryOptions: () => ({}) } } } }),
+}));
+vi.mock("nuqs", () => ({
+  createParser: () => ({ withDefault: () => ({}) }),
+  parseAsInteger: { withDefault: () => ({}) },
+  parseAsString: { withDefault: () => ({}) },
+  useQueryStates: mocks.useQueryStates,
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("../src/app/_components/use-operation-toast", () => ({
+  useOperationToast: () => ({ error: vi.fn(), success: vi.fn() }),
+}));
+
+import { AuditEventsTable } from "../src/app/admin/audit/audit-events-table";
+import { GET as downloadAuditCsv } from "../src/app/admin/audit/export/route";
+import AdminIndex from "../src/app/admin/page";
+import {
+  auditCsv,
+  auditSubjectLabel,
+  auditSubjectMatches,
+  parseAuditExportQuery,
+  type AuditEventRecord,
+} from "../src/server/audit/service";
+
+const storedScopeId = "cmxg2rcdd0004n401i10csvyk";
+const storedTokenId = "00000000-0000-4000-8000-000000000001";
+
+const noQueryState = {
+  from: "",
+  to: "",
+  eventType: "",
+  outcome: "",
+  actorEmail: "",
+  subject: "",
+  page: 1,
+  sort: [{ id: "occurredAt", desc: true }],
+};
+
+function auditEvent(overrides: Partial<AuditEventRecord> = {}): AuditEventRecord {
+  return {
+    id: "audit-1",
+    schemaVersion: 1,
+    eventType: "resource_scopes.replaced",
+    occurredAt: "2026-12-12T09:14:00.000Z",
+    actorType: "user",
+    actorId: "user-1",
+    actorEmail: "alice@example.com",
+    clientId: null,
+    requestId: "request-1",
+    correlationId: null,
+    outcome: "success",
+    reasonCode: null,
+    subjectType: "scope_definition",
+    subjectId: storedScopeId,
+    metadata: {
+      before: { key: "downstream-resource-expenses" },
+      after: { key: "downstream-resource-expenses" },
+    },
+    subjectLabel: "downstream-resource-expenses",
+    ...overrides,
+  };
+}
+
+function renderTable() {
+  return renderToStaticMarkup(<AuditEventsTable />);
+}
+
+function visibleText(html: string) {
+  return [...html.matchAll(/>([^<>]+)</g)].map((match) => match[1]).join(" ");
+}
+
+beforeEach(() => {
+  mocks.useQueryStates.mockReturnValue([noQueryState, vi.fn()]);
+  mocks.useQuery.mockReturnValue({
+    data: { items: [auditEvent()], total: 1 },
+    error: null,
+    isPending: false,
+  });
+  mocks.listAuditEvents.mockReset().mockResolvedValue({ items: [auditEvent()], total: 1 });
+  mocks.listUserAuditEvents.mockReset().mockResolvedValue({ items: [], total: 0 });
+  mocks.listUsers.mockReset().mockResolvedValue({ items: [], total: 1 });
+  mocks.listResources.mockReset().mockResolvedValue({ items: [], total: 1 });
+  mocks.listMachineClients.mockReset().mockResolvedValue([]);
+  mocks.listConnections.mockReset().mockResolvedValue([]);
+  mocks.getSession.mockReset().mockResolvedValue({ user: { id: "admin-1" } });
+  mocks.requireAdminUser.mockReset().mockResolvedValue({ id: "admin-1", email: "a@example.com" });
+  mocks.loginProviders.mockReset().mockResolvedValue([]);
+  mocks.groupProviders.mockReset().mockResolvedValue([]);
+  mocks.groupAssignments.mockReset().mockResolvedValue([]);
+  mocks.scopeAssignments.mockReset().mockResolvedValue([]);
+});
+
+describe("audit row subject", () => {
+  it("names the stored object instead of the cuid the event was written with", () => {
+    const cases: Array<[string, string, unknown, string]> = [
+      [
+        "scope_definition",
+        storedScopeId,
+        { before: null, after: { key: "downstream-resource-expenses" } },
+        "downstream-resource-expenses",
+      ],
+      [
+        "scope_definition",
+        storedScopeId,
+        { before: { key: "retired-scope" }, after: null },
+        "retired-scope",
+      ],
+      [
+        "downstream_resource",
+        storedScopeId,
+        { before: null, after: { key: "downstream-resource-expenses" } },
+        "downstream-resource-expenses",
+      ],
+      ["skill", storedScopeId, { slug: "expense-helper" }, "expense-helper"],
+      ["machine_key", storedScopeId, { clientId: "weldall-cli" }, "weldall-cli"],
+      ["machine_access_token", storedScopeId, { clientId: "weldall-cli" }, "weldall-cli"],
+      ["id_jag", storedTokenId, { targetClientId: "weldall-cli" }, "weldall-cli"],
+      ["email_scope_assignment", storedScopeId, { normalizedEmail: "bob@example.com" }, "bob@example.com"],
+      [
+        "group_scope_assignment",
+        storedScopeId,
+        { providerKey: "entra", groupId: "groups-ops" },
+        "entra/groups-ops",
+      ],
+      ["group_provider", storedScopeId, { providerKey: "entra" }, "entra"],
+      ["connector", storedScopeId, { connectionKey: "atlassian-work" }, "atlassian-work"],
+      ["iac_workspace", storedScopeId, { workspaceName: "default" }, "default"],
+    ];
+
+    for (const [subjectType, subjectId, metadata, expected] of cases) {
+      expect(auditSubjectLabel({ subjectType, subjectId, metadata }), subjectType).toBe(expected);
+    }
+  });
+
+  it("keeps a subject id that already reads as a name", () => {
+    expect(
+      auditSubjectLabel({
+        subjectType: "resource",
+        subjectId: "https://expenses.example.com",
+        metadata: {},
+      }),
+    ).toBe("https://expenses.example.com");
+  });
+
+  it("names an object the metadata does not hold by its kind, never by an opaque id", () => {
+    expect(
+      auditSubjectLabel({ subjectType: "login-provider", subjectId: storedTokenId, metadata: {} }),
+    ).toBe("Login provider");
+    expect(
+      auditSubjectLabel({ subjectType: "cli_settings", subjectId: "default", metadata: {} }),
+    ).toBe("CLI settings");
+    expect(auditSubjectLabel({ subjectType: null, subjectId: null, metadata: {} })).toBeNull();
+  });
+
+  it("shows the object name in the table instead of the stored id", () => {
+    const html = renderTable();
+
+    expect(visibleText(html)).toContain("downstream-resource-expenses");
+    expect(html).not.toContain(storedScopeId);
+  });
+
+  it("reproduces the filtered view from the object filter alone", () => {
+    mocks.useQueryStates.mockReturnValue([{ ...noQueryState, subject: "expenses" }, vi.fn()]);
+    mocks.useQuery.mockReturnValue({
+      data: {
+        items: [
+          auditEvent({ id: "audit-1" }),
+          auditEvent({
+            id: "audit-2",
+            eventType: "skill.created",
+            subjectType: "skill",
+            subjectId: "cmxg2rcdd0005n401i10csvyk",
+            subjectLabel: "expense-helper",
+          }),
+        ],
+        total: 2,
+      },
+      error: null,
+      isPending: false,
+    });
+
+    const html = renderTable();
+
+    expect(visibleText(html)).toContain("downstream-resource-expenses");
+    expect(visibleText(html)).not.toContain("expense-helper");
+    expect(visibleText(html)).toContain("1 of the 2 events on this page match");
+    expect(auditSubjectMatches(auditEvent(), "expenses")).toBe(true);
+    expect(auditSubjectMatches(auditEvent({ subjectLabel: null, subjectId: null }), "expenses")).toBe(
+      false,
+    );
+  });
+});
+
+describe("audit row evidence link", () => {
+  it("links a recent event to the log filtered to its own object", async () => {
+    mocks.listAuditEvents.mockResolvedValue({ items: [auditEvent()], total: 1 });
+
+    const html = renderToStaticMarkup(await AdminIndex());
+
+    expect(html).toContain(
+      'href="/admin/audit?eventType=resource_scopes.replaced&amp;subject=downstream-resource-expenses"',
+    );
+    expect(visibleText(html)).toContain("downstream-resource-expenses");
+    expect(html).toContain('href="/admin/audit"');
+  });
+
+  it("filters by the actor when the event names no object", async () => {
+    mocks.listAuditEvents.mockResolvedValue({
+      items: [auditEvent({ subjectType: null, subjectId: null, subjectLabel: null })],
+      total: 1,
+    });
+
+    const html = renderToStaticMarkup(await AdminIndex());
+
+    expect(html).toContain('href="/admin/audit?eventType=resource_scopes.replaced&amp;email=alice%40example.com"');
+  });
+});
+
+describe("audit row timestamp", () => {
+  it("carries the machine-readable instant and prints the zone it is shown in", () => {
+    const event = auditEvent();
+    const html = renderTable();
+    const shown = html.match(/<time[^>]*datetime="([^"]+)"[^>]*>([^<]*)<\/time>/i);
+
+    expect(shown?.[1]).toBe(event.occurredAt);
+    expect(shown?.[2]).not.toBe(formatAuditTimestamp(event.occurredAt));
+    const zone = new Intl.DateTimeFormat(undefined, { timeZoneName: "short" })
+      .formatToParts(new Date(event.occurredAt))
+      .find((part) => part.type === "timeZoneName")?.value;
+    expect(zone).toBeTruthy();
+    expect(shown?.[2]).toContain(zone);
+  });
+});
+
+describe("audit export", () => {
+  it("reads the table's filters from the link", () => {
+    const query = parseAuditExportQuery(
+      new URLSearchParams({
+        email: "alice@example.com",
+        eventType: "skill.created",
+        from: "2026-12-09T00:00:00.000Z",
+        sort: "occurredAt.asc",
+        subject: "expense-helper",
+        to: "2026-12-09T23:59:59.999Z",
+      }),
+    );
+
+    expect(query).toEqual({
+      email: "alice@example.com",
+      eventType: "skill.created",
+      from: "2026-12-09T00:00:00.000Z",
+      sort: "occurredAt.asc",
+      subject: "expense-helper",
+      to: "2026-12-09T23:59:59.999Z",
+    });
+    expect(parseAuditExportQuery(new URLSearchParams()).sort).toBe("occurredAt.desc");
+    expect(parseAuditExportQuery(new URLSearchParams({ eventType: "not.an.event" }))).toBeNull();
+  });
+
+  it("writes the filtered rows as CSV with the object name in place of the cuid", () => {
+    const csv = auditCsv([
+      auditEvent(),
+      auditEvent({
+        id: "audit-2",
+        eventType: "skill.created",
+        subjectType: "skill",
+        subjectId: "cmxg2rcdd0005n401i10csvyk",
+        subjectLabel: "expense-helper, beta",
+        metadata: { slug: "expense-helper" },
+      }),
+    ]);
+    const [header, first, second] = csv.split("\r\n");
+
+    expect(header).toBe(
+      "occurred_at,event_type,event,actor_type,actor,actor_email,client_id,outcome,reason,object,object_type,request_id,correlation_id,details",
+    );
+    expect(first).toContain("downstream-resource-expenses");
+    expect(first).not.toContain(storedScopeId);
+    // A comma inside the object name is quoted, not left to split the row.
+    expect(second).toContain('"expense-helper, beta"');
+    expect(csv.endsWith("\r\n")).toBe(true);
+  });
+
+  it("downloads the rows under the active filters", async () => {
+    const request = new Request(
+      "https://weldall.example.com/admin/audit/export?eventType=resource_scopes.replaced&subject=expenses",
+    );
+
+    const response = await downloadAuditCsv(request);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toMatch(
+      /^attachment; filename="audit-events-\d{4}-\d{2}-\d{2}\.csv"$/,
+    );
+    expect(mocks.listAuditEvents).toHaveBeenCalledWith({
+      eventType: "resource_scopes.replaced",
+      from: undefined,
+      page: 1,
+      pageSize: 200,
+      sort: "occurredAt.desc",
+      to: undefined,
+      outcome: undefined,
+    });
+    expect(await response.text()).toContain("downstream-resource-expenses");
+  });
+
+  it("refuses a reader who is not an administrator", async () => {
+    mocks.getSession.mockResolvedValue(null);
+
+    expect((await downloadAuditCsv(new Request("https://weldall.example.com/admin/audit/export"))).status).toBe(
+      401,
+    );
+
+    mocks.getSession.mockResolvedValue({ user: { id: "admin-1" } });
+    mocks.requireAdminUser.mockRejectedValue(new Error("Administrator access is required."));
+    const denied = await downloadAuditCsv(new Request("https://weldall.example.com/admin/audit/export"));
+
+    expect(denied.status).toBe(403);
+    expect(mocks.listAuditEvents).not.toHaveBeenCalled();
+  });
+
+  it("puts the active filters into the table's save link", () => {
+    mocks.useQueryStates.mockReturnValue([
+      { ...noQueryState, eventType: "skill.created", subject: "expense-helper" },
+      vi.fn(),
+    ]);
+
+    const html = renderTable();
+
+    expect(html).toContain('href="/admin/audit/export?sort=occurredAt.desc&amp;eventType=skill.created&amp;subject=expense-helper"');
+    expect(visibleText(html)).toContain("Save CSV");
+  });
+});

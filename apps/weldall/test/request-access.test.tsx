@@ -1,17 +1,21 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   redirect: vi.fn(),
   requireAdminUser: vi.fn(),
+  isAdminEmail: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("next/server", () => ({ after: () => undefined }));
 vi.mock("@/server/auth/auth", () => ({ auth: { api: { getSession: mocks.getSession } } }));
 vi.mock("@weldall/db", () => ({
   STATISTICS_SCOPE_KEY: "weldall:statistics",
@@ -22,26 +26,61 @@ vi.mock("@weldall/db", () => ({
 }));
 vi.mock("@/server/admin/service", () => ({
   ADMIN_SCOPE_KEY: "weldall:administer",
+  isAdminEmail: mocks.isAdminEmail,
   requireAdminUser: mocks.requireAdminUser,
   countVerifiedAdminEmails: () => 1,
 }));
+vi.mock("@/server/agents/service", () => ({
+  agentContent: () => null,
+  agentsOffered: async () => false,
+  listVisibleAgents: async () => ({ items: [] }),
+  sharedByLabel: () => "",
+}));
+vi.mock("@/server/apps/service", () => ({
+  appsOffered: async () => false,
+  listVisibleApps: async () => ({ items: [] }),
+  ownerLabel: () => "",
+  reviewDueSoon: () => false,
+}));
+vi.mock("@/server/branding", () => ({
+  getEffectiveCliLogoUrls: async () => ({ light: "", dark: "" }),
+}));
+vi.mock("@/server/skills/catalogs", () => ({ refreshDueCatalogs: () => undefined }));
+vi.mock("@/server/statistics/access", () => ({ canViewStatistics: async () => false }));
 // The real PublicPage resolves the session and the header, none of which a denial body renders.
 vi.mock("../src/app/_components/public-page", () => ({
   PublicPage: ({ children }: { children?: React.ReactNode }) => <main>{children}</main>,
+}));
+// The directory shells around the empty state are not what these assertions are about.
+vi.mock("../src/app/_components/directory-header", () => ({
+  DirectoryHeader: ({ children }: { children?: React.ReactNode }) => <header>{children}</header>,
+}));
+vi.mock("../src/app/_components/directory-user-menu", () => ({ DirectoryUserMenu: () => null }));
+// The skills directory names the reader's own address in the request, so it needs a session.
+vi.mock("@/lib/auth-client", () => ({
+  authClient: { useSession: () => ({ data: { user: { email: "sam@example.com" } } }) },
 }));
 
 import { STATISTICS_SCOPE_KEY } from "@weldall/db";
 import { ADMIN_SCOPE_KEY } from "@/server/admin/service";
 import type { VisibleSkill } from "@/server/skills/service";
 import { AccessDeniedNotice } from "../src/app/access-denied/page";
+import AgentsPage from "../src/app/agents/page";
+import AppsPage from "../src/app/apps/page";
 import {
   COPY_ANNOUNCEMENT,
   REQUEST_INSTRUCTION,
+  REQUESTED_LABEL,
+  REQUESTED_NOTE,
   RequestAccess,
   copyRequestAccessText,
+  readRequestedRoutes,
+  rememberRequestedRoute,
   requestAccessSentence,
+  requestEnableSentence,
+  sendRequestAccess,
 } from "../src/app/_components/request-access";
-import { SkillCard } from "../src/app/_components/skill-directory";
+import { SkillCard, SkillDirectory, skillRoute } from "../src/app/_components/skill-directory";
 
 const viewer = "sam@example.com";
 const administrator = "admin@example.com";
@@ -66,12 +105,17 @@ function createLockedSkill(overrides: Partial<VisibleSkill> = {}): VisibleSkill 
   };
 }
 
-const cardMarkup = ({ isRequestOpen = false, skill = createLockedSkill() } = {}) =>
+const cardMarkup = ({
+  isRequestOpen = false,
+  isRequested = false,
+  skill = createLockedSkill(),
+} = {}) =>
   renderToStaticMarkup(
     <SkillCard
       animationOrder={0}
       email={viewer}
       isRequestOpen={isRequestOpen}
+      isRequested={isRequested}
       onToggleRequest={() => undefined}
       retrievalCount={0}
       skill={skill}
@@ -82,7 +126,7 @@ const cardMarkup = ({ isRequestOpen = false, skill = createLockedSkill() } = {})
 const cardSentence = (skill: VisibleSkill = createLockedSkill()) =>
   requestAccessSentence({
     email: viewer,
-    route: `/skill/${skill.slug}`,
+    route: skillRoute(skill.slug),
     scopes: skill.missingScopes,
   });
 
@@ -92,6 +136,26 @@ function stubClipboard(writeText: (text: string) => Promise<void>) {
   vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(writeText) } });
   return vi.mocked(navigator.clipboard.writeText);
 }
+
+/** A browser with an empty `localStorage`, so the requested state can be exercised without jsdom. */
+function stubStorage() {
+  const entries = new Map<string, string>();
+  vi.stubGlobal("window", {
+    localStorage: {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => entries.set(key, value),
+    },
+  });
+  return entries;
+}
+
+beforeEach(() => {
+  mocks.isAdminEmail.mockResolvedValue(false);
+  mocks.getSession.mockResolvedValue({
+    user: { id: "user-1", email: viewer },
+    session: { id: "session-1" },
+  });
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -207,16 +271,223 @@ describe("request access", () => {
     expect(statistics).not.toContain(ADMIN_SCOPE_KEY);
   });
 
-  it("keeps the request line in one module, so no surface grows its own copy", () => {
-    const appDir = fileURLToPath(new URL("../src/app", import.meta.url));
-    const offenders = readdirSync(appDir, { recursive: true })
-      .map((entry) => String(entry))
-      .filter((entry) => entry.endsWith(".tsx") || entry.endsWith(".ts"))
-      .filter((entry) => readFileSync(join(appDir, entry), "utf8").includes("Please grant the"));
+  it(
+    "keeps the request line in one module, so no surface grows its own copy",
+    () => {
+      const offenders = appSourceFiles()
+        .filter(({ text }) => text.includes("Please grant the"))
+        .map(({ path }) => path);
 
-    expect(offenders).toEqual([join("_components", "request-access.tsx")]);
+      expect(offenders).toEqual([join("_components", "request-access.tsx")]);
+    },
+    SCAN_TIMEOUT,
+  );
+
+  it(
+    "keeps the copy action in that module too, so one component owns the request",
+    () => {
+      const offenders = appSourceFiles()
+        .filter(({ text }) => text.includes("Copy request"))
+        .map(({ path }) => path);
+
+      expect(offenders).toEqual([join("_components", "request-access.tsx")]);
+    },
+    SCAN_TIMEOUT,
+  );
+
+  it(
+    "reuses that component on every surface that names an administrator",
+    () => {
+      // /scopes and /connectors are written by other slices; these are the four this slice owns.
+      for (const surface of [
+        "_components/skill-directory.tsx",
+        "agents/page.tsx",
+        "apps/page.tsx",
+        "access-denied/page.tsx",
+      ]) {
+        const text = appSourceFiles().find(({ path }) => path === surface)?.text;
+
+        expect(text, surface).toBeDefined();
+        expect(text, surface).toContain("RequestAccess");
+        expect(text, surface).toMatch(/from "\.{1,2}\/(_components\/)?request-access"/u);
+      }
+    },
+    SCAN_TIMEOUT,
+  );
+
+  it("asks for a switch to be turned on where no scope is missing", () => {
+    expect(
+      requestEnableSentence("turn on “Discover apps from this resource” so I can open /apps"),
+    ).toBe("Please turn on “Discover apps from this resource” so I can open /apps.");
+    const html = renderToStaticMarkup(
+      <RequestAccess
+        ask="turn on “Discover apps from this resource” so I can open /apps"
+        email={viewer}
+        route="/apps"
+      />,
+    );
+
+    expect(html).toContain("Please turn on “Discover apps from this resource”");
+    expect(html).toContain("Copy request");
+    // No scope is named because none is missing.
+    expect(html).not.toContain("scope");
+  });
+});
+
+describe("requested state", () => {
+  it("remembers a sent request once per route, in the browser that sent it", () => {
+    const entries = stubStorage();
+
+    rememberRequestedRoute("/apps");
+    rememberRequestedRoute("/apps");
+    rememberRequestedRoute("/agents");
+
+    expect(readRequestedRoutes()).toEqual(["/apps", "/agents"]);
+    expect(entries.get("weldall:requested-access")).toBe('["/apps","/agents"]');
   });
 
+  it("reads nothing from a browser with no stored requests or unreadable state", () => {
+    stubStorage();
+    expect(readRequestedRoutes()).toEqual([]);
+
+    const entries = stubStorage();
+    entries.set("weldall:requested-access", "not json");
+    expect(readRequestedRoutes()).toEqual([]);
+  });
+
+  it("marks a route only when the copy actually reached the clipboard", async () => {
+    stubStorage();
+    stubClipboard(async () => undefined);
+    await expect(
+      sendRequestAccess({ route: "/apps", sentence: "Please turn it on." }),
+    ).resolves.toBe("copied");
+    expect(readRequestedRoutes()).toContain("/apps");
+
+    stubStorage();
+    stubClipboard(async () => {
+      throw new Error("clipboard unavailable");
+    });
+    await expect(
+      sendRequestAccess({ route: "/agents", sentence: "Please turn it on." }),
+    ).resolves.toBe("failed");
+    expect(readRequestedRoutes()).not.toContain("/agents");
+  });
+
+  it("shows a card that has been asked for as requested, not as the same button again", () => {
+    const html = cardMarkup({ isRequested: true });
+
+    expect(html).toContain(REQUESTED_LABEL);
+    expect(html).toContain(REQUESTED_NOTE);
+    expect(html).not.toContain("Request access");
+    expect(html).not.toContain("Please grant the");
+    expect(html).not.toContain("Copy request");
+  });
+
+  it("keeps a requested card's state visible in text, not by colour alone", () => {
+    const html = cardMarkup({ isRequested: true });
+
+    expect(html).toContain('data-state="requested"');
+    expect(html).toContain('role="status"');
+    expect(REQUESTED_LABEL).not.toBe("");
+    expect(REQUESTED_NOTE).not.toBe("");
+  });
+});
+
+describe("scope keys the reader does not hold", () => {
+  it("lists only the missing scopes, never a scope the reader already holds", () => {
+    const held = "expenses:read";
+    const missing = "expenses:approve";
+    const html = cardMarkup({
+      isRequestOpen: true,
+      skill: createLockedSkill({ requiredScopes: [held, missing], missingScopes: [missing] }),
+    });
+
+    expect(html).toContain(`Please grant the ${missing} scope to ${viewer}`);
+    expect(html).not.toContain(held);
+    expect(html).not.toContain("expenses:read");
+  });
+
+  it(
+    "never hands the component a skill's full scope requirement",
+    () => {
+      const offenders = appSourceFiles()
+        .filter(({ text }) => /scopes=\{[^}]*requiredScopes/u.test(text))
+        .map(({ path }) => path);
+
+      expect(offenders).toEqual([]);
+    },
+    SCAN_TIMEOUT,
+  );
+});
+
+describe("empty states", () => {
+  it("links the admin list that fixes the state, for a reader who can open it", async () => {
+    mocks.isAdminEmail.mockResolvedValue(true);
+
+    for (const html of [
+      renderToStaticMarkup(await AgentsPage()),
+      renderToStaticMarkup(await AppsPage()),
+    ]) {
+      expect(html).toContain('href="/admin/resources"');
+      // The reader can open the switch, so nothing is sent to anybody.
+      expect(html).not.toContain("Copy request");
+      expect(html).not.toContain("<h2");
+    }
+  });
+
+  it("gives a reader who cannot open the admin page the request instead of a refusal", async () => {
+    mocks.isAdminEmail.mockResolvedValue(false);
+
+    for (const html of [
+      renderToStaticMarkup(await AgentsPage()),
+      renderToStaticMarkup(await AppsPage()),
+    ]) {
+      expect(html).not.toContain('href="/admin');
+      expect(html).toContain("Copy request");
+      expect(html).toContain(REQUEST_INSTRUCTION);
+      // No scope is missing on these two surfaces, so the request names no scope key.
+      expect(readableText(html)).not.toContain("scope");
+    }
+  });
+
+  it("offers the request on the empty skills directory, which names an administrator too", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        NuqsTestingAdapter,
+        null,
+        createElement(SkillDirectory, { retrievalCounts: {}, skills: [] }),
+      ),
+    );
+
+    expect(readableText(html)).toContain(
+      "Your Weldall administrator can give you access to organization skills.",
+    );
+    expect(occurrences(html, "Copy request")).toBe(1);
+    expect(html).toContain(REQUEST_INSTRUCTION);
+    expect(html).toContain(
+      "Please give this account access to the organization skills in this directory " +
+        "so I can open /skills.",
+    );
+  });
+
+  it("keeps the measured copy under the level-1 heading on both pages", async () => {
+    const agents = renderToStaticMarkup(await AgentsPage());
+    const apps = renderToStaticMarkup(await AppsPage());
+
+    expect(readableText(agents)).toContain(
+      "Agents stay off until an administrator turns on “Discover agents from this resource” on a resource’s page in Administration.",
+    );
+    expect(readableText(apps)).toContain(
+      "Apps stay off until an administrator turns on “Discover apps from this resource” on a resource’s page in Administration.",
+    );
+    for (const html of [agents, apps]) {
+      expect(occurrences(html, "<h1")).toBe(1);
+      expect(html).not.toContain("<h2");
+    }
+  });
+});
+
+describe("locked cards", () => {
   it("gives a locked card one quiet action and leaves the request block closed", () => {
     const html = cardMarkup();
 
@@ -275,3 +546,34 @@ describe("request access", () => {
     expect(cardMarkup({ isRequestOpen: true })).toContain(REQUEST_INSTRUCTION);
   });
 });
+
+/**
+ * Every source file under `src/app`, so a rule can be checked across all surfaces. Scanned once:
+ * the tree is a couple of hundred files, which costs seconds on a container overlay.
+ */
+let appSources: { path: string; text: string }[] | undefined;
+
+function appSourceFiles(): { path: string; text: string }[] {
+  if (!appSources) {
+    const appDir = fileURLToPath(new URL("../src/app", import.meta.url));
+    appSources = readdirSync(appDir, { recursive: true })
+      .map((entry) => String(entry))
+      .filter((entry) => entry.endsWith(".tsx") || entry.endsWith(".ts"))
+      .map((path) => ({ path, text: readFileSync(join(appDir, path), "utf8") }));
+  }
+  return appSources;
+}
+
+/** The scan's own budget, so the first test to ask for it is not the one that times out. */
+const SCAN_TIMEOUT = 60_000;
+
+/** Text as a reader sees it: tags removed, whitespace collapsed. */
+function readableText(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, "")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}

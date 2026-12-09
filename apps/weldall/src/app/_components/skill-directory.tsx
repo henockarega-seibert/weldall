@@ -9,7 +9,7 @@ import { parseAsString, parseAsStringEnum, useQueryStates } from "nuqs";
 import { useEffect, useMemo, useState, type CSSProperties, type SVGProps } from "react";
 import { authClient } from "@/lib/auth-client";
 import type { VisibleSkill } from "@/server/skills/service";
-import { RequestAccess } from "./request-access";
+import { RequestAccess, RequestedAccess, useRequestedRoutes } from "./request-access";
 import type { SkillAppearanceIconNode } from "./skill-appearance";
 import { SkillIconTile, type SkillTileBrand } from "./skill-icon-tile";
 import { formatTagLabel, normalizeTag, uniqueTags } from "./format-tag";
@@ -29,6 +29,11 @@ type DirectorySkill = VisibleSkill & {
 };
 
 const skillSortOptions = [...SKILL_DIRECTORY_SORT_OPTIONS];
+
+/** The route a skill card opens. The request is remembered against the same key. */
+export function skillRoute(slug: string): string {
+  return `/skill/${encodeURIComponent(slug)}`;
+}
 
 /**
  * The directory's search box. It lives in the orientation band, above the grid, and reads and
@@ -65,6 +70,8 @@ export function SkillDirectory({
   // The request block names the reader's own address, so the card takes it from the session once.
   const session = authClient.useSession();
   const viewerEmail = session.data?.user.email ?? "";
+  // The browser remembers which requests it already sent, so a card shows that instead of the button.
+  const requestedRoutes = useRequestedRoutes();
   // One card's request block is open at a time: 73 locked cards never render 73 copy blocks.
   const [openRequestSlug, setOpenRequestSlug] = useState<string | null>(null);
   const [{ q: query, resource: resourceFilter, sort, tag: tagFilter }, setDirectoryQuery] =
@@ -162,6 +169,15 @@ export function SkillDirectory({
       <div className="skill-directory-empty">
         <p className="text-lg font-semibold">No skills available yet</p>
         <p>Your Weldall administrator can give you access to organization skills.</p>
+        {viewerEmail ? (
+          <div className="text-left">
+            <RequestAccess
+              ask="give this account access to the organization skills in this directory so I can open /skills"
+              email={viewerEmail}
+              route="/skills"
+            />
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -221,19 +237,23 @@ export function SkillDirectory({
         </div>
         {sortedSkills.length ? (
           <div className="skill-directory-list">
-            {sortedSkills.map((skill, index) => (
-              <SkillCard
-                animationOrder={Math.min(index, 8)}
-                email={viewerEmail}
-                isRequestOpen={openRequestSlug === skill.slug}
-                key={skill.slug}
-                onToggleRequest={() =>
-                  setOpenRequestSlug((current) => (current === skill.slug ? null : skill.slug))
-                }
-                retrievalCount={retrievalCounts[skill.slug] ?? 0}
-                skill={skill}
-              />
-            ))}
+            {sortedSkills.map((skill, index) => {
+              const route = skillRoute(skill.slug);
+              return (
+                <SkillCard
+                  animationOrder={Math.min(index, 8)}
+                  email={viewerEmail}
+                  isRequestOpen={openRequestSlug === skill.slug}
+                  isRequested={requestedRoutes.includes(route)}
+                  key={skill.slug}
+                  onToggleRequest={() =>
+                    setOpenRequestSlug((current) => (current === skill.slug ? null : skill.slug))
+                  }
+                  retrievalCount={retrievalCounts[skill.slug] ?? 0}
+                  skill={skill}
+                />
+              );
+            })}
           </div>
         ) : (
           <div className="skill-directory-empty">
@@ -250,6 +270,7 @@ export function SkillCard({
   animationOrder,
   email,
   isRequestOpen,
+  isRequested,
   onToggleRequest,
   retrievalCount,
   skill,
@@ -257,6 +278,7 @@ export function SkillCard({
   animationOrder: number;
   email: string;
   isRequestOpen: boolean;
+  isRequested: boolean;
   onToggleRequest: () => void;
   retrievalCount: number;
   skill: DirectorySkill;
@@ -271,7 +293,7 @@ export function SkillCard({
       <a
         aria-label={formatCardLinkLabel(skill)}
         className="skill-card-link"
-        href={`/skill/${encodeURIComponent(skill.slug)}`}
+        href={skillRoute(skill.slug)}
       />
       <div className="skill-card-heading">
         <div className="skill-card-title">
@@ -310,22 +332,28 @@ export function SkillCard({
             <p className="skill-card-missing-scopes">{formatMissingScopes(skill.missingScopes)}</p>
             {/* The card link covers the tile at z-index 2, so the request controls sit above it. */}
             <div className="relative z-30 flex flex-col items-start gap-2">
-              <Button
-                aria-expanded={isRequestOpen}
-                aria-label={`Request access to ${skill.title}`}
-                label="Request access"
-                onClick={onToggleRequest}
-                size="sm"
-                type="button"
-                variant="ghost"
-              />
-              {isRequestOpen && email ? (
-                <RequestAccess
-                  email={email}
-                  route={`/skill/${encodeURIComponent(skill.slug)}`}
-                  scopes={skill.missingScopes}
-                />
-              ) : null}
+              {isRequested ? (
+                <RequestedAccess />
+              ) : (
+                <>
+                  <Button
+                    aria-expanded={isRequestOpen}
+                    aria-label={`Request access to ${skill.title}`}
+                    label="Request access"
+                    onClick={onToggleRequest}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  />
+                  {isRequestOpen && email ? (
+                    <RequestAccess
+                      email={email}
+                      route={skillRoute(skill.slug)}
+                      scopes={skill.missingScopes}
+                    />
+                  ) : null}
+                </>
+              )}
             </div>
           </>
         ) : null}

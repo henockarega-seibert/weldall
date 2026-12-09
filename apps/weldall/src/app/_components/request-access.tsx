@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 export type CopyState = "idle" | "copied" | "failed";
 
@@ -22,6 +22,66 @@ export function requestAccessSentence({
 }): string {
   const noun = scopes.length === 1 ? "scope" : "scopes";
   return `Please grant the ${scopes.join(", ")} ${noun} to ${email} so I can open ${route}.`;
+}
+
+/** The same request for a surface that grants no scope: what an administrator has to switch on. */
+export function requestEnableSentence(ask: string): string {
+  return `Please ${ask}.`;
+}
+
+/**
+ * What the reader sent, remembered in this browser only: a grant lives with the administrator, and
+ * nothing here is a permission. The key is the route the request unlocks, so one surface cannot
+ * mark another's request as sent.
+ */
+const REQUESTED_STORAGE_KEY = "weldall:requested-access";
+const NO_ROUTES: readonly string[] = [];
+const listeners = new Set<() => void>();
+
+/** Routes this browser has asked about. Read fresh on every call; the hook below caches one array. */
+export function readRequestedRoutes(): readonly string[] {
+  if (typeof window === "undefined") return NO_ROUTES;
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(REQUESTED_STORAGE_KEY) ?? "[]");
+    return Array.isArray(stored)
+      ? stored.filter((route): route is string => typeof route === "string")
+      : NO_ROUTES;
+  } catch {
+    // Unreadable browser state from an older build: start over instead of failing the page.
+    return NO_ROUTES;
+  }
+}
+
+/** The snapshot `useSyncExternalStore` compares by identity, replaced only when a route is added. */
+let snapshot: readonly string[] | null = null;
+
+function getSnapshot(): readonly string[] {
+  snapshot ??= readRequestedRoutes();
+  return snapshot;
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Remembers that the request for `route` was copied, so no surface offers it twice. */
+export function rememberRequestedRoute(route: string): void {
+  // Set before the storage attempt so a refused write still marks the request in this tab.
+  snapshot = [...new Set([...readRequestedRoutes(), route])];
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(REQUESTED_STORAGE_KEY, JSON.stringify(snapshot));
+    } catch {
+      // Storage refused: the copy still happened, the browser just cannot remember it.
+    }
+  }
+  for (const listener of listeners) listener();
+}
+
+/** The routes this browser already asked about; empty while the page is server-rendered. */
+export function useRequestedRoutes(): readonly string[] {
+  return useSyncExternalStore(subscribe, getSnapshot, () => NO_ROUTES);
 }
 
 /** Where a scope is granted, used instead of the request when the reader can grant it themselves. */
@@ -51,6 +111,11 @@ export const COPY_ANNOUNCEMENT: Record<CopyState, string> = {
   failed: "Could not copy the request",
 };
 
+/** The requested state's own words, so the card and the component cannot drift apart. */
+export const REQUESTED_LABEL = "Requested";
+export const REQUESTED_NOTE =
+  "You asked an administrator for this. It stays unavailable until they act.";
+
 export async function copyRequestAccessText(text: string): Promise<CopyState> {
   try {
     await navigator.clipboard.writeText(text);
@@ -61,26 +126,67 @@ export async function copyRequestAccessText(text: string): Promise<CopyState> {
   }
 }
 
-export function RequestAccess({
-  email,
+/**
+ * Copies the sentence and, only when the copy worked, remembers the request. A failed copy sent
+ * nothing, so it must not mark the card as asked.
+ */
+export async function sendRequestAccess({
   route,
-  scopes,
+  sentence,
 }: {
+  route: string;
+  sentence: string;
+}): Promise<CopyState> {
+  const state = await copyRequestAccessText(sentence);
+  if (state === "copied") rememberRequestedRoute(route);
+  return state;
+}
+
+/** What every surface shows in place of the request once it has been sent. */
+export function RequestedAccess() {
+  return (
+    <div className="welcome-copy-action" data-state="requested">
+      <span className="text-sm font-medium" role="status">
+        {REQUESTED_LABEL}
+      </span>
+      <p className="m-0 max-w-prose text-sm leading-relaxed">{REQUESTED_NOTE}</p>
+    </div>
+  );
+}
+
+type RequestAccessProps = {
   email: string;
   route: string;
-  scopes: readonly string[];
-}) {
-  const sentence = requestAccessSentence({ email, route, scopes });
+} & (
+  | {
+      /** The scopes the server says the reader does not hold; never a skill's full requirement. */
+      scopes: readonly string[];
+    }
+  | {
+      /** What an administrator has to turn on, where the surface grants no scope. */
+      ask: string;
+    }
+);
+
+export function RequestAccess(props: RequestAccessProps) {
+  const { email, route } = props;
+  const sentence =
+    "ask" in props
+      ? requestEnableSentence(props.ask)
+      : requestAccessSentence({ email, route, scopes: props.scopes });
+  const isRequested = useRequestedRoutes().includes(route);
   const [copyState, setCopyState] = useState<CopyState>("idle");
   const resetTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(resetTimer.current), []);
 
   const copyRequest = async () => {
-    setCopyState(await copyRequestAccessText(sentence));
+    setCopyState(await sendRequestAccess({ route, sentence }));
     window.clearTimeout(resetTimer.current);
     resetTimer.current = window.setTimeout(() => setCopyState("idle"), 5000);
   };
+
+  if (isRequested) return <RequestedAccess />;
 
   return (
     <div className="welcome-copy-action" data-state={copyState}>

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
@@ -9,16 +8,15 @@ import { db } from "@weldall/db";
 import { loginProviderStatus } from "@/app/_components/status-badge-state";
 import { auditEventCopy, auditEventRowName, formatAuditTimestamp } from "@/lib/audit-event-labels";
 import { listResources, listUsers } from "@/server/admin/service";
-import { listAuditEvents } from "@/server/audit/service";
+import { listAuditEvents, type AuditEventRecord } from "@/server/audit/service";
 import { listConnections } from "@/server/connectors/core/connections";
 import { listMachineClients } from "@/server/machines/service";
+import { FIXTURE_REASON, FixtureBadge, isFixtureEmail } from "./fixture-badge";
 
 export const metadata: Metadata = { title: "Overview" };
 
 /** listConnections() reads at most 200 rows, so a full page means "at least this many". */
 const CONNECTION_LIST_LIMIT = 200;
-/** Reserved documentation domain: the login fixture seeds its accounts under it, so a row under it is test data. */
-const TEST_EMAIL_DOMAIN = "example.com";
 
 type VolumeCounts = {
   users: number;
@@ -44,8 +42,16 @@ type ChainState = { state: string; detail: string; test: boolean };
 /** A step whose own read failed says so, instead of taking the page and the other steps down. */
 const FAILED_STEP: ChainState = { state: "Failed", detail: "could not be read", test: false };
 
-const isTestAddress = (email: string) =>
-  email.trim().toLowerCase().endsWith(`@${TEST_EMAIL_DOMAIN}`);
+/**
+ * The audit log filters a row back to itself: its event type, plus the object it names or, for an
+ * event that names no object, the actor. The overview shows the newest rows, so page one holds it.
+ */
+function auditEventFilterHref(event: AuditEventRecord): string {
+  const params = new URLSearchParams({ eventType: event.eventType });
+  if (event.subjectLabel) params.set("subject", event.subjectLabel);
+  else if (event.actorEmail) params.set("email", event.actorEmail);
+  return `/admin/audit?${params.toString()}`;
+}
 
 /**
  * A login provider signs people in only while it is switched on and holds a client secret, so the
@@ -132,7 +138,7 @@ async function readScopeAssignments(): Promise<ChainState> {
     where: { grants: { some: {} } },
     select: { normalizedEmail: true },
   });
-  const real = rows.filter((row) => !isTestAddress(row.normalizedEmail)).length;
+  const real = rows.filter((row) => !isFixtureEmail(row.normalizedEmail)).length;
   if (real > 0) return { state: "Done", detail: `${real} configured`, test: false };
   if (rows.length > 0)
     return {
@@ -227,15 +233,14 @@ export default async function AdminIndex() {
                 <li key={href}>
                   <Link
                     href={href}
-                    label={`${label}, ${state}, ${detail}${test ? ", test data" : ""}`}
+                    label={`${label}, ${state}, ${detail}${test ? `, ${FIXTURE_REASON}` : ""}`}
                     className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
                   >
                     <Text>{label}</Text>
                     <Text color="secondary" size="sm">
                       {supplies}
                     </Text>
-                    {test ? <Badge label="Test" variant="neutral" /> : null}
-                    <Text size="sm">{state}</Text>
+                    {test ? <FixtureBadge /> : <Text size="sm">{state}</Text>}
                     <Text color="secondary" size="sm">
                       {detail}
                     </Text>
@@ -262,12 +267,15 @@ export default async function AdminIndex() {
                   <Link
                     href="/admin/audit"
                     label={auditEventRowName(event)}
-                    className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
+                    className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1"
                   >
                     <Text>{auditEventCopy(event.eventType).label}</Text>
                     <Text color="secondary" size="sm">
                       <code>{event.eventType}</code>
                     </Text>
+                    {event.subjectLabel && event.subjectLabel !== event.actorEmail ? (
+                      <Text size="sm">{event.subjectLabel}</Text>
+                    ) : null}
                     <Text color="secondary" size="sm">
                       {event.actorEmail ?? event.actorId}
                     </Text>
@@ -279,6 +287,15 @@ export default async function AdminIndex() {
                         {formatAuditTimestamp(event.occurredAt)}
                       </Text>
                     </time>
+                  </Link>
+                  <Link
+                    href={auditEventFilterHref(event)}
+                    label={`Show the audit log filtered to ${event.subjectLabel ?? auditEventCopy(event.eventType).label}`}
+                    className="ml-3 underline"
+                  >
+                    <Text color="secondary" size="sm">
+                      Filtered log
+                    </Text>
                   </Link>
                 </li>
               ))}
