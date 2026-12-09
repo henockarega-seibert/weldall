@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Card } from "@astryxdesign/core/Card";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { TableBody, TableCell, TableContext, TableRow } from "@astryxdesign/core/Table";
@@ -16,6 +15,8 @@ import { ManagementBadge } from "@/components/admin/management-badge";
 import type { MachineClientDto } from "@/server/machines/service";
 import { useTRPC } from "@/trpc/react";
 import { FixtureBadge } from "../fixture-badge";
+import { StatusBadge } from "../status-badge";
+import { connectionBadge } from "../connections/connection-view";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
   isInteractiveTableTarget,
@@ -101,12 +102,7 @@ export function MachinesTable({
         size: 160,
         minSize: 120,
         maxSize: 220,
-        cell: ({ getValue }) => (
-          <Badge
-            label={getValue<boolean>() ? "Enabled" : "Deactivated"}
-            variant={getValue<boolean>() ? "success" : "purple"}
-          />
-        ),
+        cell: ({ row }) => <MachineStatus machine={row.original} />,
       },
       {
         id: "keys",
@@ -115,9 +111,7 @@ export function MachinesTable({
         minSize: 130,
         maxSize: 240,
         cell: ({ row }) => (
-          <span className="tabular-nums">
-            {row.original.keys.filter((key) => !key.revokedAt).length.toLocaleString()}
-          </span>
+          <span className="tabular-nums">{activeKeyCount(row.original).toLocaleString()}</span>
         ),
       },
       {
@@ -309,6 +303,29 @@ export function MachinesTable({
 
 function machineAccessHref(machine: MachineClientDto) {
   return `/admin/machines/${machine.id}#machine-access-title`;
+}
+
+/** A revoked key stays listed but grants nothing, so only an unrevoked key can authenticate. */
+function activeKeyCount(machine: MachineClientDto) {
+  return machine.keys.filter((key) => !key.revokedAt).length;
+}
+
+/** The connections legend's own words for a connection that has no stored credential. */
+const missingCredentialLabel = connectionBadge({
+  enabled: true,
+  hasCredential: false,
+  status: "READY",
+}).label;
+
+/**
+ * A client with no unrevoked key cannot sign in at all, so the row says that before it says whether
+ * the switch is on. The words are the connections legend's, so "Disabled" means one thing across
+ * the admin instead of naming a missing credential and a switched-off row alike.
+ */
+function MachineStatus({ machine }: { machine: MachineClientDto }) {
+  if (activeKeyCount(machine) === 0)
+    return <StatusBadge label={missingCredentialLabel} state="missing" />;
+  return <StatusBadge cause="switched-off" state={machine.enabled ? "enabled" : "disabled"} />;
 }
 
 /** True for the client the development seed registers, so a row for it is test data. */
