@@ -20,12 +20,13 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-query", () => ({ useQuery: mocks.useQuery }));
 vi.mock("@/trpc/react", () => {
-  const queryOptions = () => ({});
+  const queryOptions = (key: string) => ({ key });
   return {
     useTRPC: () => ({
       admin: {
-        assignments: { list: { queryOptions } },
-        auditEvents: { list: { queryOptions } },
+        assignments: { list: { queryOptions: () => queryOptions("assignments") } },
+        auditEvents: { list: { queryOptions: () => queryOptions("auditEvents") } },
+        scopes: { options: { queryOptions: () => queryOptions("scopeOptions") } },
       },
     }),
   };
@@ -57,7 +58,12 @@ vi.mock("@weldall/db", () => ({
 
 import { AuditEventsTable } from "../src/app/admin/audit/audit-events-table";
 import { AssignmentsTable } from "../src/app/admin/assignments/assignments-table";
-import { FIXTURE_REASON, FixtureBadge, isFixtureEmail } from "../src/app/admin/fixture-badge";
+import {
+  FIXTURE_LABEL,
+  FIXTURE_REASON,
+  FixtureBadge,
+  isFixtureEmail,
+} from "../src/app/admin/fixture-badge";
 import AdminIndex from "../src/app/admin/page";
 
 /** One state for both tables: each reads the keys it needs and ignores the rest. */
@@ -117,7 +123,12 @@ function auditEvent(overrides: Partial<AuditEventDto> = {}): AuditEventDto {
 
 /** The text a reader sees: the text nodes only, so an aria-label is not counted twice. */
 function visibleText(html: string): string {
-  return [...html.matchAll(/>([^<>]+)</g)].map((match) => match[1]).join(" ");
+  return textNodes(html).join(" ");
+}
+
+/** One entry per text node, so a marker split into a badge plus a fragment shows up as two. */
+function textNodes(html: string): string[] {
+  return [...html.matchAll(/>([^<>]+)</g)].map((match) => (match[1] ?? "").trim()).filter(Boolean);
 }
 
 /** One table row's markup, found by the address it names, so a marker can be placed per row. */
@@ -127,10 +138,20 @@ function rowContaining(html: string, text: string): string {
   return row;
 }
 
+/**
+ * The assignments table asks for its scope catalog before it asks for rows, so a test sets the row
+ * payload and the catalog answers empty; one shared return value would answer both questions.
+ */
+function setRows(result: unknown) {
+  mocks.useQuery.mockImplementation((options: { key?: string }) =>
+    options.key === "scopeOptions" ? { data: [], isPending: false, error: null } : result,
+  );
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.useQueryStates.mockReturnValue([noQueryState, vi.fn()]);
-  mocks.useQuery.mockReturnValue({ data: { items: [], total: 0 }, isPending: false, error: null });
+  setRows({ data: { items: [], total: 0 }, isPending: false, error: null });
   mocks.listUsers.mockResolvedValue({ items: [], total: 0 });
   mocks.listResources.mockResolvedValue({ items: [], total: 0 });
   mocks.listMachineClients.mockResolvedValue([]);
@@ -143,12 +164,15 @@ beforeEach(() => {
 });
 
 describe("fixture marker", () => {
-  it("states the words a reader needs, beside what it marks", () => {
+  it("states its words once, in one style, beside what it marks", () => {
     const html = renderToStaticMarkup(<FixtureBadge />);
 
-    // The existing chain contract pins the badge markup; the words beside it say what it means.
-    expect(html).toContain(renderToStaticMarkup(<Badge label="Test" variant="neutral" />));
-    expect(visibleText(html)).toContain("Test data");
+    // One badge carries the whole marker. A badge plus a text fragment reads as two columns, not
+    // as one marker, and the two halves are set in different type styles.
+    expect(html).toContain(renderToStaticMarkup(<Badge label={FIXTURE_LABEL} variant="neutral" />));
+    expect(html).not.toContain(renderToStaticMarkup(<Badge label="Test" variant="neutral" />));
+    expect(textNodes(html)).toEqual([FIXTURE_LABEL]);
+    expect(FIXTURE_LABEL).toBe("Test data");
     expect(FIXTURE_REASON).toBe("test data");
     expect(html).toContain('data-fixture="true"');
   });
@@ -214,7 +238,7 @@ describe("access chain fixture marker", () => {
 
 describe("scope assignments fixture marker", () => {
   it("marks the fixture address's row and leaves the production row unmarked", () => {
-    mocks.useQuery.mockReturnValue({
+    setRows({
       data: {
         items: [assignment("alice@example.com"), assignment("ops@seibert.example")],
         total: 2,
@@ -238,7 +262,7 @@ describe("scope assignments fixture marker", () => {
 
 describe("audit fixture marker", () => {
   it("marks a fixture actor's row and leaves the production row unmarked", () => {
-    mocks.useQuery.mockReturnValue({
+    setRows({
       data: {
         items: [
           auditEvent({ actorEmail: "alice@example.com" }),

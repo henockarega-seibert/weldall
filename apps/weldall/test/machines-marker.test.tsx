@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AssignmentsTable } from "../src/app/admin/assignments/assignments-table";
 import { MachinesTable } from "../src/app/admin/machines/machines-table";
+import { StatusBadge as ConnectorsStatusBadge } from "../src/app/_components/status-badge";
 
 const mocks = vi.hoisted(() => ({
   useQuery: vi.fn(),
@@ -11,12 +12,13 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-query", () => ({ useQuery: mocks.useQuery }));
 vi.mock("@/trpc/react", () => {
-  const queryOptions = () => ({});
+  const queryOptions = (key: string) => ({ key });
   return {
     useTRPC: () => ({
       admin: {
-        assignments: { list: { queryOptions } },
-        machineClients: { list: { queryOptions } },
+        assignments: { list: { queryOptions: () => queryOptions("assignments") } },
+        machineClients: { list: { queryOptions: () => queryOptions("machines") } },
+        scopes: { options: { queryOptions: () => queryOptions("scopeOptions") } },
       },
     }),
   };
@@ -32,6 +34,8 @@ vi.mock("nuqs", async (importOriginal) => ({
 }));
 
 const emptyAssignments = { data: { items: [], total: 0 }, isPending: false, error: null };
+const emptyScopeOptions = { data: [], isPending: false, error: null };
+let machinesResult: unknown = { data: [], isPending: false, error: null };
 const noSearch = { q: "", page: 1, sort: [{ id: "email", desc: false }] };
 
 /** The client the development seed registers, so its row is test data. */
@@ -48,37 +52,55 @@ const registeredMachine = machineRow({
   name: "Build runner",
 });
 
-function machineRow(overrides: { id: string; clientId: string; name: string }) {
+function machineRow(overrides: {
+  id: string;
+  clientId: string;
+  name: string;
+  enabled?: boolean;
+  keys?: MachineKeyRow[];
+}) {
+  const { enabled = true, keys = [activeKey()], ...rest } = overrides;
   return {
-    enabled: true,
+    enabled,
     deactivatedAt: null,
     version: 1,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-02T00:00:00.000Z",
     management: { type: "manual" },
-    keys: [
-      {
-        id: "key-1",
-        kid: "kid-1",
-        publicJwk: { kty: "EC", crv: "P-256", x: "x", y: "y" },
-        thumbprint: "thumbprint-1",
-        revokedAt: null,
-        createdAt: "2026-01-01T00:00:00.000Z",
-      },
-    ],
+    keys,
     access: { resourceIds: ["resource-1"], resources: [], scopeIds: [], scopes: [] },
-    ...overrides,
+    ...rest,
+  };
+}
+
+type MachineKeyRow = ReturnType<typeof activeKey>;
+
+/** The key a client authenticates with. A revoked one stays listed but grants nothing. */
+function activeKey() {
+  return {
+    id: "key-1",
+    kid: "kid-1",
+    publicJwk: { kty: "EC", crv: "P-256", x: "x", y: "y" },
+    thumbprint: "thumbprint-1",
+    revokedAt: null as string | null,
+    createdAt: "2026-01-01T00:00:00.000Z",
   };
 }
 
 function renderMachines(machines: unknown[]) {
-  mocks.useQuery.mockReturnValue({ data: machines, isPending: false, error: null });
+  machinesResult = { data: machines, isPending: false, error: null };
   return renderToStaticMarkup(<MachinesTable />);
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.useQuery.mockReturnValue(emptyAssignments);
+  machinesResult = { data: [], isPending: false, error: null };
+  // Each table asks for its own query, so the key is what tells the mocked results apart.
+  mocks.useQuery.mockImplementation((options: { key?: string }) => {
+    if (options.key === "machines") return machinesResult;
+    if (options.key === "scopeOptions") return emptyScopeOptions;
+    return emptyAssignments;
+  });
   mocks.useQueryStates.mockReturnValue([noSearch, vi.fn()]);
 });
 
@@ -90,6 +112,63 @@ describe("assignments filter copy", () => {
     expect(inputAttribute(html, "placeholder")).toBe("Find by email…");
     // The label no longer promises a scope search the field cannot do.
     expect(html).not.toContain("Find scope assignments");
+  });
+});
+
+describe("machine status badge", () => {
+  it("states a missing credential in the connections legend's words, with its glyph", () => {
+    const html = renderMachines([
+      machineRow({
+        id: "machine-nokey",
+        clientId: "no-usable-key",
+        name: "No usable key",
+        // A revoked key stays listed, so the row has to read the revocation to know it is unusable.
+        keys: [{ ...activeKey(), revokedAt: "2026-01-03T00:00:00.000Z" }],
+      }),
+    ]);
+    const row = rowContaining(html, "No usable key");
+
+    // The legend's phrase, not a bare "Disabled" that also covers a switched-off client.
+    expect(visibleText(row)).toContain("Disabled — credential missing");
+    expect(visibleText(row)).not.toContain("Deactivated");
+    // The glyph carries the state for a reader who cannot see the colour.
+    expect(row).toContain('data-shape="alert"');
+    expect(row).toContain('aria-hidden="true"');
+  });
+
+  it("uses the shared off word and glyph for a client an administrator switched off", () => {
+    const html = renderMachines([
+      machineRow({
+        id: "machine-off",
+        clientId: "switched-off",
+        name: "Retired runner",
+        enabled: false,
+      }),
+    ]);
+    const row = rowContaining(html, "Retired runner");
+
+    expect(row).toContain('data-status="disabled"');
+    expect(row).toContain('data-shape="off"');
+    expect(visibleText(row)).toContain("Disabled");
+    expect(visibleText(row)).toContain("Switched off by an administrator.");
+  });
+
+  it("renders the state through the badge the other admin tables render", () => {
+    const html = renderMachines([
+      registeredMachine,
+      { ...registeredMachine, id: "m-off", clientId: "off", name: "Off runner", enabled: false },
+    ]);
+
+    // Byte-identical markup is what "one badge component" means: the connectors pages reach the
+    // same component through their own input shape, so a state cannot drift between the tables.
+    expect(rowContaining(html, "Build runner")).toContain(
+      renderToStaticMarkup(<ConnectorsStatusBadge state="enabled" />),
+    );
+    expect(rowContaining(html, "Off runner")).toContain(
+      renderToStaticMarkup(
+        <ConnectorsStatusBadge state="disabled" reason="Switched off by an administrator." />,
+      ),
+    );
   });
 });
 
