@@ -1,11 +1,180 @@
 import type { Metadata } from "next";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Card } from "@astryxdesign/core/Card";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Link } from "@astryxdesign/core/Link";
+import { VStack } from "@astryxdesign/core/Stack";
+import { Text } from "@astryxdesign/core/Text";
+import { db } from "@weldall/db";
+import { loginProviderStatus } from "@/app/_components/status-badge-state";
+import { auditEventCopy, auditEventRowName, formatAuditTimestamp } from "@/lib/audit-event-labels";
 import { listResources, listUsers } from "@/server/admin/service";
 import { listAuditEvents } from "@/server/audit/service";
 import { listConnections } from "@/server/connectors/core/connections";
 import { listMachineClients } from "@/server/machines/service";
-import { AdminOverview } from "./admin-overview";
 
 export const metadata: Metadata = { title: "Overview" };
+
+/** listConnections() reads at most 200 rows, so a full page means "at least this many". */
+const CONNECTION_LIST_LIMIT = 200;
+/** Reserved documentation domain: the login fixture seeds its accounts under it, so a row under it is test data. */
+const TEST_EMAIL_DOMAIN = "example.com";
+
+type VolumeCounts = {
+  users: number;
+  resources: number;
+  machineClients: number;
+  connections: number;
+};
+
+const countLinks: Array<{ key: keyof VolumeCounts; label: string; href: string }> = [
+  { key: "users", label: "Users", href: "/admin/users" },
+  { key: "resources", label: "Resources", href: "/admin/resources" },
+  { key: "machineClients", label: "Machine clients", href: "/admin/machines" },
+  { key: "connections", label: "Connections", href: "/admin/connections" },
+];
+
+function countLabel(key: keyof VolumeCounts, count: number): string {
+  return key === "connections" && count >= CONNECTION_LIST_LIMIT ? `${count}+` : String(count);
+}
+
+/** What one access chain step can do, stated as the word and the detail the chain shows. */
+type ChainState = { state: string; detail: string; test: boolean };
+
+/** A step whose own read failed says so, instead of taking the page and the other steps down. */
+const FAILED_STEP: ChainState = { state: "Failed", detail: "could not be read", test: false };
+
+const isTestAddress = (email: string) =>
+  email.trim().toLowerCase().endsWith(`@${TEST_EMAIL_DOMAIN}`);
+
+/**
+ * A login provider signs people in only while it is switched on and holds a client secret, so the
+ * step counts the providers that can serve a sign-in rather than the rows that exist. A development
+ * fixture is marked as test data for the same reason /admin/users marks its fixture rows.
+ */
+async function readLoginProviders(): Promise<ChainState> {
+  const rows = await db.loginProvider.findMany({
+    select: {
+      enabled: true,
+      encryptedClientSecret: true,
+      validatedAt: true,
+      issuer: true,
+      allowedEmailDomains: true,
+    },
+  });
+  const fixtures = rows.filter(
+    (row) =>
+      loginProviderStatus({
+        enabled: row.enabled,
+        hasClientSecret: row.encryptedClientSecret !== null,
+        issuer: row.issuer,
+        allowedEmailDomains: row.allowedEmailDomains,
+      }).state === "test",
+  ).length;
+  // The same three conditions the sign-in route applies: without all of them a provider cannot
+  // serve a sign-in, so a row that exists is not yet a row that works.
+  const ready = rows.filter(
+    (row) => row.enabled && row.encryptedClientSecret !== null && row.validatedAt !== null,
+  ).length;
+  const production = ready - fixtures;
+  if (production > 0)
+    return { state: "Done", detail: `${production} configured`, test: false };
+  if (fixtures > 0)
+    return {
+      state: "Test",
+      detail: `${fixtures} ${fixtures === 1 ? "fixture" : "fixtures"} configured`,
+      test: true,
+    };
+  if (rows.length > 0)
+    return {
+      state: "Needs action",
+      detail: `${rows.length} configured, none ready to sign in`,
+      test: false,
+    };
+  return { state: "Needs action", detail: "none configured", test: false };
+}
+
+/** A switched-off group provider supplies no groups, so only the switched-on ones count. */
+async function readGroupProviders(): Promise<ChainState> {
+  const rows = await db.groupProvider.findMany({ select: { enabled: true } });
+  const enabled = rows.filter((row) => row.enabled).length;
+  if (enabled > 0) return { state: "Done", detail: `${enabled} configured`, test: false };
+  if (rows.length > 0)
+    return {
+      state: "Needs action",
+      detail: `${rows.length} configured, none switched on`,
+      test: false,
+    };
+  return { state: "Optional", detail: "none configured", test: false };
+}
+
+/** A group assignment grants scopes only while the provider it belongs to is switched on. */
+async function readGroupAssignments(): Promise<ChainState> {
+  const rows = await db.groupScopeAssignment.findMany({
+    select: { provider: { select: { enabled: true } } },
+  });
+  const granting = rows.filter((row) => row.provider.enabled).length;
+  if (granting > 0) return { state: "Done", detail: `${granting} configured`, test: false };
+  if (rows.length > 0)
+    return {
+      state: "Needs action",
+      detail: `${rows.length} configured, provider switched off`,
+      test: false,
+    };
+  return { state: "Optional", detail: "none configured", test: false };
+}
+
+/**
+ * The scope assignment list shows only addresses that hold a grant, so this reads the same rows and
+ * only the address: the chain needs to say whether any of them can belong to a real person.
+ */
+async function readScopeAssignments(): Promise<ChainState> {
+  const rows = await db.emailScopeAssignment.findMany({
+    where: { grants: { some: {} } },
+    select: { normalizedEmail: true },
+  });
+  const real = rows.filter((row) => !isTestAddress(row.normalizedEmail)).length;
+  if (real > 0) return { state: "Done", detail: `${real} configured`, test: false };
+  if (rows.length > 0)
+    return {
+      state: "Test",
+      detail: `${rows.length} ${rows.length === 1 ? "fixture address" : "fixture addresses"}`,
+      test: true,
+    };
+  return { state: "Needs action", detail: "none configured", test: false };
+}
+
+const accessChain: Array<{
+  label: string;
+  href: string;
+  supplies: string;
+  read: () => Promise<ChainState>;
+}> = [
+  {
+    label: "Login providers",
+    href: "/admin/login-providers",
+    supplies: "who signs in",
+    read: readLoginProviders,
+  },
+  {
+    label: "Group providers",
+    href: "/admin/group-providers",
+    supplies: "which groups exist",
+    read: readGroupProviders,
+  },
+  {
+    label: "Group assignments",
+    href: "/admin/group-assignments",
+    supplies: "which scopes a group holds",
+    read: readGroupAssignments,
+  },
+  {
+    label: "Scope assignments",
+    href: "/admin/assignments",
+    supplies: "which scopes a person holds",
+    read: readScopeAssignments,
+  },
+];
 
 export default async function AdminIndex() {
   const [users, resources, machineClients, connections, audit] = await Promise.all([
@@ -15,16 +184,112 @@ export default async function AdminIndex() {
     listConnections(),
     listAuditEvents({ page: 1, pageSize: 5, sort: "occurredAt.desc" }),
   ]);
-
+  const counts: VolumeCounts = {
+    users: users.total,
+    resources: resources.total,
+    machineClients: machineClients.length,
+    connections: connections.length,
+  };
+  const chainStates = await Promise.allSettled(accessChain.map((step) => step.read()));
+  const events = audit.items.slice(0, 5);
   return (
-    <AdminOverview
-      counts={{
-        users: users.total,
-        resources: resources.total,
-        machineClients: machineClients.length,
-        connections: connections.length,
-      }}
-      recentEvents={audit.items}
-    />
+    <VStack gap={6} hAlign="stretch">
+      <VStack gap={1} hAlign="stretch">
+        <Heading level={1}>Overview</Heading>
+        <Text color="secondary">What this deployment holds and what changed recently.</Text>
+      </VStack>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {countLinks.map(({ key, label, href }) => {
+          const count = countLabel(key, counts[key]);
+          return (
+            <Card key={key} padding={5}>
+              <Link href={href} label={`${label}, ${count}`} className="flex flex-col gap-1">
+                <Text color="secondary">{label}</Text>
+                <Text size="lg" className="text-2xl font-semibold">
+                  {count}
+                </Text>
+              </Link>
+            </Card>
+          );
+        })}
+      </div>
+      <Card padding={5}>
+        <VStack gap={3} hAlign="stretch">
+          <Heading level={2}>Access chain</Heading>
+          <Text color="secondary">
+            Providers supply identities and groups. The two assignment lists grant scopes.
+          </Text>
+          <ul className="flex flex-col gap-2">
+            {accessChain.map(({ label, href, supplies }, index) => {
+              const settled = chainStates[index];
+              const { state, detail, test } =
+                settled?.status === "fulfilled" ? settled.value : FAILED_STEP;
+              return (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    label={`${label}, ${state}, ${detail}${test ? ", test data" : ""}`}
+                    className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
+                  >
+                    <Text>{label}</Text>
+                    <Text color="secondary" size="sm">
+                      {supplies}
+                    </Text>
+                    {test ? <Badge label="Test" variant="neutral" /> : null}
+                    <Text size="sm">{state}</Text>
+                    <Text color="secondary" size="sm">
+                      {detail}
+                    </Text>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <Text color="secondary">
+            The group path is optional. An email assignment grants the same scopes to a person by
+            address, so group providers and group assignments can wait.
+          </Text>
+        </VStack>
+      </Card>
+      <Card padding={5}>
+        <VStack gap={3} hAlign="stretch">
+          <Heading level={2}>Recent audit events</Heading>
+          {events.length === 0 ? (
+            <Text color="secondary">No audit events have been recorded yet.</Text>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {events.map((event) => (
+                <li key={event.id}>
+                  <Link
+                    href="/admin/audit"
+                    label={auditEventRowName(event)}
+                    className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
+                  >
+                    <Text>{auditEventCopy(event.eventType).label}</Text>
+                    <Text color="secondary" size="sm">
+                      <code>{event.eventType}</code>
+                    </Text>
+                    <Text color="secondary" size="sm">
+                      {event.actorEmail ?? event.actorId}
+                    </Text>
+                    <Text color="secondary" size="sm">
+                      {event.outcome}
+                    </Text>
+                    <time dateTime={event.occurredAt}>
+                      <Text color="secondary" size="sm">
+                        {formatAuditTimestamp(event.occurredAt)}
+                      </Text>
+                    </time>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link href="/admin/audit" className="underline">
+            View all audit events
+          </Link>
+        </VStack>
+      </Card>
+    </VStack>
   );
 }
