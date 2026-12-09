@@ -33,6 +33,7 @@ import {
   auditResultCountText,
 } from "@/lib/audit-event-labels";
 import { useTRPC } from "@/trpc/react";
+import { FixtureBadge, isFixtureEmail } from "../fixture-badge";
 import {
   isInteractiveTableTarget,
   OverflowFade,
@@ -187,9 +188,14 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         minSize: 200,
         maxSize: 560,
         enableSorting: false,
-        cell: ({ getValue }) => {
+        cell: ({ row, getValue }) => {
           const actor = getValue<string>();
-          return <OverflowFade title={actor}>{actor}</OverflowFade>;
+          return (
+            <span className="inline-flex flex-wrap items-baseline gap-2">
+              <OverflowFade title={actor}>{actor}</OverflowFade>
+              {isFixtureEmail(row.original.actorEmail) ? <FixtureBadge /> : null}
+            </span>
+          );
         },
       },
       {
