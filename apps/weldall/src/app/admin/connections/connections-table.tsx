@@ -75,6 +75,11 @@ const statusLegend: readonly LegendEntry[] = [
     "Access is withdrawn and provider revocation is not confirmed yet.",
   ],
 ];
+/**
+ * The machine-only system scope described on /admin/scopes as "Use shared Weldall MCP connections".
+ * Spelled out because a client component must not import the Prisma-backed package that defines it.
+ */
+const MCP_USE_SCOPE = "weldall:mcp";
 /** Explains the two access types; the labels match the Type column and the access filter. */
 const accessLegend: readonly LegendEntry[] = [
   [
@@ -83,7 +88,7 @@ const accessLegend: readonly LegendEntry[] = [
   ],
   [
     { label: "Shared", variant: "info" },
-    "Shared: an administrator creates it with a stable identifier and names its credential manager, and anyone holding all of its Weldall use scopes can use it.",
+    `Shared: an administrator creates it with a stable identifier and names its credential manager, and anyone holding all of its Weldall use scopes can use it. From MCP the scope set that grants use is ${MCP_USE_SCOPE} plus those use scopes, and every shared row prints that set.`,
   ],
 ];
 /** Stated once here and once on /admin/connectors; keep both pages in step. */
@@ -184,6 +189,22 @@ export function ConnectionsTable() {
             {connectionAudience(row.original)}
           </OverflowFade>
         ),
+      },
+      {
+        id: "useScopes",
+        accessorFn: (row) => connectionUseScopes(row).join(", "),
+        header: "Use scopes",
+        size: 260,
+        minSize: 180,
+        maxSize: 420,
+        cell: ({ row }) => {
+          const scopes = connectionUseScopes(row.original);
+          return scopes.length ? (
+            <OverflowFade title={scopes.join(", ")}>{scopes.join(", ")}</OverflowFade>
+          ) : (
+            <Text color="secondary">Owner only</Text>
+          );
+        },
       },
       {
         id: "owner",
@@ -290,8 +311,9 @@ export function ConnectionsTable() {
       <Text color="secondary">
         Each row is one connection: a stored credential for one provider account. The Connector
         column names the provider integration it belongs to. The Reaches column names the
-        permissions the provider actually granted, and the Audience column names who can use the
-        connection from Weldall.
+        permissions the provider actually granted, the Audience column names who can use the
+        connection from Weldall, and the Use scopes column names the Weldall scopes that grant that
+        use.
       </Text>
       <Legend entries={statusLegend} label="Connection status legend" />
       <Legend entries={accessLegend} label="Connection type legend" />
@@ -453,6 +475,12 @@ function Legend({ label, entries }: { label: string; entries: readonly LegendEnt
 function connectionScopeLabels(row: ConnectionRow) {
   const labels = row.scopeLabels ?? {};
   return (row.grantedScopes ?? []).map((scope) => labels[scope] ?? scope);
+}
+
+/** The scope set that grants use: the shared-connection scope plus the row's own Weldall use scopes. */
+function connectionUseScopes(row: ConnectionRow) {
+  if (row.accessMode === "OWNER_ONLY") return [];
+  return [MCP_USE_SCOPE, ...(row.useScopes ?? [])];
 }
 
 /** Who the access policy lets use the connection, stated as a sentence rather than a label. */

@@ -105,7 +105,8 @@ export function ConnectorsNotice({
       <Text color="secondary">
         Everyone signed in here can use a connector. One that requires permissions is available only
         to people holding all of them, and a connection you create is yours alone. An administrator
-        can also create a shared connection for everyone holding all of its permissions.
+        can also create a shared connection: from MCP, weldall:mcp together with all of its Weldall
+        use scopes is the scope set that grants use.
       </Text>
       <VStack gap={2} hAlign="start">
         <Heading level={2}>Connector list</Heading>
