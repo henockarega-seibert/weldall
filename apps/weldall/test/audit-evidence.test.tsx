@@ -172,7 +172,12 @@ describe("audit row subject", () => {
       ["machine_key", storedScopeId, { clientId: "weldall-cli" }, "weldall-cli"],
       ["machine_access_token", storedScopeId, { clientId: "weldall-cli" }, "weldall-cli"],
       ["id_jag", storedTokenId, { targetClientId: "weldall-cli" }, "weldall-cli"],
-      ["email_scope_assignment", storedScopeId, { normalizedEmail: "bob@example.com" }, "bob@example.com"],
+      [
+        "email_scope_assignment",
+        storedScopeId,
+        { normalizedEmail: "bob@example.com" },
+        "bob@example.com",
+      ],
       [
         "group_scope_assignment",
         storedScopeId,
@@ -242,9 +247,9 @@ describe("audit row subject", () => {
     expect(visibleText(html)).not.toContain("expense-helper");
     expect(visibleText(html)).toContain("1 of the 2 events on this page match");
     expect(auditSubjectMatches(auditEvent(), "expenses")).toBe(true);
-    expect(auditSubjectMatches(auditEvent({ subjectLabel: null, subjectId: null }), "expenses")).toBe(
-      false,
-    );
+    expect(
+      auditSubjectMatches(auditEvent({ subjectLabel: null, subjectId: null }), "expenses"),
+    ).toBe(false);
   });
 });
 
@@ -269,7 +274,9 @@ describe("audit row evidence link", () => {
 
     const html = renderToStaticMarkup(await AdminIndex());
 
-    expect(html).toContain('href="/admin/audit?eventType=resource_scopes.replaced&amp;email=alice%40example.com"');
+    expect(html).toContain(
+      'href="/admin/audit?eventType=resource_scopes.replaced&amp;email=alice%40example.com"',
+    );
   });
 });
 
@@ -365,13 +372,16 @@ describe("audit export", () => {
   it("refuses a reader who is not an administrator", async () => {
     mocks.getSession.mockResolvedValue(null);
 
-    expect((await downloadAuditCsv(new Request("https://weldall.example.com/admin/audit/export"))).status).toBe(
-      401,
-    );
+    expect(
+      (await downloadAuditCsv(new Request("https://weldall.example.com/admin/audit/export")))
+        .status,
+    ).toBe(401);
 
     mocks.getSession.mockResolvedValue({ user: { id: "admin-1" } });
     mocks.requireAdminUser.mockRejectedValue(new Error("Administrator access is required."));
-    const denied = await downloadAuditCsv(new Request("https://weldall.example.com/admin/audit/export"));
+    const denied = await downloadAuditCsv(
+      new Request("https://weldall.example.com/admin/audit/export"),
+    );
 
     expect(denied.status).toBe(403);
     expect(mocks.listAuditEvents).not.toHaveBeenCalled();
@@ -385,7 +395,9 @@ describe("audit export", () => {
 
     const html = renderTable();
 
-    expect(html).toContain('href="/admin/audit/export?sort=occurredAt.desc&amp;eventType=skill.created&amp;subject=expense-helper"');
+    expect(html).toContain(
+      'href="/admin/audit/export?sort=occurredAt.desc&amp;eventType=skill.created&amp;subject=expense-helper"',
+    );
     expect(visibleText(html)).toContain("Save CSV");
   });
 });

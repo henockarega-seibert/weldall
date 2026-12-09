@@ -631,9 +631,7 @@ const subjectReaders: Record<string, (metadata: Record<string, unknown>) => stri
 };
 
 function connectorSubject(metadata: Record<string, unknown>): string | null {
-  return (
-    text(metadata.connectionKey) ?? text(metadata.connectorKey) ?? text(metadata.accountId)
-  );
+  return text(metadata.connectionKey) ?? text(metadata.connectorKey) ?? text(metadata.accountId);
 }
 
 function metadataRecord(value: unknown): Record<string, unknown> {

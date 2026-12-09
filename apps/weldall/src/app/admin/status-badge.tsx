@@ -8,10 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 
 /** Why a row is off. One sentence each, so the cause is on the surface the reader is on. */
 export type DisabledCause =
-  | "missing-secret"
-  | "missing-permission"
-  | "switched-off"
-  | "discovery-off";
+  "missing-secret" | "missing-permission" | "switched-off" | "discovery-off";
 
 /**
  * Every state a configuration row reports. `label` renames the state in the surface's own words

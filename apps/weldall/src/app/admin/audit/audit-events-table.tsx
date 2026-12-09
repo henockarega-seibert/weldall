@@ -27,11 +27,7 @@ import {
 } from "@tanstack/react-table";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { AUDIT_EVENT_TYPES, type AuditEventDto, type AuditEventType } from "@/lib/audit";
-import {
-  auditEventCopy,
-  auditEventRowName,
-  auditResultCountText,
-} from "@/lib/audit-event-labels";
+import { auditEventCopy, auditEventRowName, auditResultCountText } from "@/lib/audit-event-labels";
 import { useTRPC } from "@/trpc/react";
 import { FixtureBadge, isFixtureEmail } from "../fixture-badge";
 import {
@@ -68,20 +64,22 @@ const emptyAuditEvents: AuditRow[] = [];
 export function AuditEventsTable({ userId }: { userId?: string } = {}) {
   const trpc = useTRPC();
   const [selectedEvent, setSelectedEvent] = useState<AuditRow | null>(null);
-  const [{ from, to, eventType, outcome, actorEmail, subject: subjectQuery = "", page, sort: sorting }, setTableQuery] =
-    useQueryStates(
-      {
-        from: parseAsString.withDefault(""),
-        to: parseAsString.withDefault(""),
-        eventType: parseAsString.withDefault(""),
-        outcome: parseAsString.withDefault(""),
-        actorEmail: parseAsString.withDefault(""),
-        subject: parseAsString.withDefault(""),
-        page: parseAsInteger.withDefault(1),
-        sort: sortingParser,
-      },
-      { history: "replace", shallow: true },
-    );
+  const [
+    { from, to, eventType, outcome, actorEmail, subject: subjectQuery = "", page, sort: sorting },
+    setTableQuery,
+  ] = useQueryStates(
+    {
+      from: parseAsString.withDefault(""),
+      to: parseAsString.withDefault(""),
+      eventType: parseAsString.withDefault(""),
+      outcome: parseAsString.withDefault(""),
+      actorEmail: parseAsString.withDefault(""),
+      subject: parseAsString.withDefault(""),
+      page: parseAsInteger.withDefault(1),
+      sort: sortingParser,
+    },
+    { history: "replace", shallow: true },
+  );
   const selectedEventType = AUDIT_EVENT_TYPES.includes(eventType as AuditEventType)
     ? (eventType as AuditEventType)
     : undefined;
