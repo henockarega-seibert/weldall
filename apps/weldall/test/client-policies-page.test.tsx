@@ -109,3 +109,59 @@ describe("client policies overview", () => {
     expect(html).not.toContain("No group is waiting for a policy");
   });
 });
+
+describe("built-in default values", () => {
+  it("names all six settings and what the client does with each when nothing is set", () => {
+    const html = render();
+    expect(html).toContain("Built-in values");
+    for (const setting of [
+      "Approval mode",
+      "Sandbox",
+      "Shell",
+      "Extensions",
+      "Models",
+      "Home skills",
+    ])
+      expect(html).toContain(`<dt class="font-medium">${setting}</dt>`);
+    expect(html.match(/The app decides/g)).toHaveLength(6);
+    expect(html).toContain("no pins are sent");
+  });
+
+  it("says the merged policy carries only the version", () => {
+    const html = render();
+    expect(html).toContain("weldall policy --json");
+    expect(html).toContain("version: 1");
+  });
+
+  it("points the source note at the CLI docs", () => {
+    const html = render();
+    expect(html).toContain("Source: the");
+    expect(html).toContain("client policy reference in the CLI docs");
+    expect(html).toContain('href="https://docs.weldall.ai/infrastructure-as-code/#client-policy"');
+  });
+
+  it("states which settings the client decides and which reach the app as set", () => {
+    const html = render();
+    expect(html).toContain("The client has the final say on four of the six");
+    expect(html).toContain("Approval mode and models reach the app as set");
+    expect(html).toContain(
+      "a client whose build offers a sandbox applies it on macOS and on Windows 11",
+    );
+    expect(html).toContain("turns the shell off where its sandbox check fails");
+    expect(html).toContain("any other only off");
+    expect(html).toContain("skips home-skill pins the employee does not have");
+  });
+
+  it("prints no value that the docs do not state", () => {
+    const html = render();
+    for (const invented of ["smart_approve", "approvalMode:", "sandbox:", "developer:", "Not set"])
+      expect(html).not.toContain(invented);
+  });
+
+  it("drops the block once the default sets a policy", () => {
+    state.defaultPolicy = { approvalMode: "approve", version: 1 };
+    const html = render();
+    expect(html).not.toContain("Built-in values");
+    expect(html).toContain("approvalMode: approve");
+  });
+});
