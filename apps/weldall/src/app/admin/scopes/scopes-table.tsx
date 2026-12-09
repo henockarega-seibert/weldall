@@ -179,7 +179,7 @@ export function ScopesTable() {
               label={`Delete ${row.original.key}`}
               onClick={() => setDeletingScope(row.original)}
               size="sm"
-              variant="secondary"
+              variant="destructive"
             >
               Delete
             </Button>
@@ -519,6 +519,19 @@ export function ScopeDialog({
   );
 }
 
+/**
+ * The confirmation the delete dialog prints. It states what the delete takes away, and names the
+ * assignments only when something holds the scope.
+ */
+export function deleteScopeDescription(scope: { assignmentCount: number; key: string }): string {
+  const count = scope.assignmentCount.toLocaleString();
+  const held =
+    scope.assignmentCount === 0
+      ? "No assignment holds it."
+      : `This atomically removes it from ${count} assignment${scope.assignmentCount === 1 ? "" : "s"}.`;
+  return `Delete ${scope.key}? ${held} This cannot be undone.`;
+}
+
 /** Exported for the render test: the confirm copy and the delete payload are the contract. */
 export function DeleteScopeDialog({
   scope,
@@ -543,11 +556,7 @@ export function DeleteScopeDialog({
   return (
     <AlertDialog
       actionLabel="Delete scope"
-      description={
-        scope
-          ? `Delete ${scope.key}? This atomically removes it from ${scope.assignmentCount.toLocaleString()} assignment${scope.assignmentCount === 1 ? "" : "s"}. This cannot be undone.`
-          : "Delete this scope?"
-      }
+      description={scope ? deleteScopeDescription(scope) : "Delete this scope?"}
       isActionLoading={mutation.isPending}
       isOpen={Boolean(scope)}
       onAction={() => {

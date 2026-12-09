@@ -54,6 +54,27 @@ type ResourceFormValues = {
 type RepointRequest = { description: string; value: ResourceFormValues };
 
 /**
+ * What a repoint costs, stated even before a field changes: the dialog's description span exists
+ * whether or not a change is pending, so it never reads as an empty question.
+ */
+export const repointConsequence =
+  "Changing the authorization server breaks every client configured against the current one. Every token already issued against this resource stops working until each client is reconfigured and reconnected.";
+
+/** How many scope badges the picker lists before it stops. */
+const scopeBadgesShown = 3;
+
+/**
+ * The scope field's own count. The picker marks the badges it leaves out with a bare "+3", which a
+ * reader cannot add up without opening the list, so the field states how many are on screen.
+ */
+export function scopeSelectionSummary(selected: number, shown = scopeBadgesShown): string {
+  if (selected === 0) return "No scopes are selected yet.";
+  return selected > shown
+    ? `Showing ${shown} of ${selected} selected scopes; open the list to see the rest.`
+    : `Showing all ${selected} selected ${selected === 1 ? "scope" : "scopes"}.`;
+}
+
+/**
  * What a delete takes away, in one sentence. The warning above the button and the confirmation
  * dialog both read it, so the dialog cannot state less than the warning.
  */
@@ -531,7 +552,9 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
                     hasClear
                     hasSearch
                     hasSelectAll
+                    description={scopeSelectionSummary(field.state.value.length)}
                     label="Supported scopes"
+                    maxBadges={scopeBadgesShown}
                     onChange={field.handleChange}
                     options={scopeOptions.map((scope) => ({
                       value: scope.id,
@@ -683,7 +706,7 @@ export function RepointDialog({
   return (
     <AlertDialog
       actionLabel="Repoint resource"
-      description={request?.description ?? ""}
+      description={request?.description ?? repointConsequence}
       isActionLoading={isSaving}
       isOpen={request !== null}
       onAction={onConfirm}
