@@ -6,9 +6,9 @@ import { WELDALL_CLIENT_ID, WELDALL_ISSUER } from "@/server/oauth/constants";
 import { HerocrumbsTitle } from "../../_components/herocrumbs";
 import { CliSettings } from "./cli-settings";
 
-// This page edits how the CLI looks. The CLI is installed from /install, so the
-// tab and the herocrumb are named for the appearance, not for the CLI.
-const title = "CLI appearance";
+// This page states the identity a CLI client presents and edits the appearance the
+// CLI reads. The CLI itself is installed from /install.
+const title = "CLI";
 const discoveryUrl = `${WELDALL_ISSUER}/.well-known/oauth-authorization-server`;
 
 export const metadata: Metadata = { title };
@@ -23,7 +23,7 @@ export default function CliPage() {
         </Heading>
         <Text color="secondary">
           A client needs the issuer below. It reads its endpoints from the discovery document and
-          presents the client id, so no endpoint is configured by hand.
+          presents the client ID, so no endpoint is configured by hand.
         </Text>
         <dl className="m-0 grid gap-2">
           <div>
@@ -39,7 +39,7 @@ export default function CliPage() {
             </dd>
           </div>
           <div>
-            <dt className="font-semibold">Client id</dt>
+            <dt className="font-semibold">Client ID</dt>
             <dd className="m-0">
               <code className="select-all font-mono">{WELDALL_CLIENT_ID}</code>
             </dd>

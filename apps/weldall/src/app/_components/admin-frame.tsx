@@ -52,7 +52,7 @@ const navGroups: { title: string; items: NavEntry[] }[] = [
     items: [
       { label: "Connectors", href: "/admin/connectors", icon: ResourceIcon },
       { label: "Connections", href: "/admin/connections", icon: UserIcon },
-      { label: "CLI appearance", href: "/admin/cli", icon: CliIcon },
+      { label: "CLI", href: "/admin/cli", icon: CliIcon },
     ],
   },
   {

@@ -210,7 +210,7 @@ describe("audit row subject", () => {
     ).toBe("Login provider");
     expect(
       auditSubjectLabel({ subjectType: "cli_settings", subjectId: "default", metadata: {} }),
-    ).toBe("CLI settings");
+    ).toBe("CLI");
     expect(auditSubjectLabel({ subjectType: null, subjectId: null, metadata: {} })).toBeNull();
   });
 

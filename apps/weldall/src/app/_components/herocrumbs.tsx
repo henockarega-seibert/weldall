@@ -36,7 +36,7 @@ const adminSectionTitles: Record<AdminRoute, string> = {
   connectors: "Connectors",
   connections: "Connections",
   audit: "Audit logs",
-  cli: "CLI branding",
+  cli: "CLI",
   machines: "Machine clients",
   resources: "Resources",
   scopes: "Scopes",
