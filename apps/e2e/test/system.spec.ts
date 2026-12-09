@@ -292,7 +292,10 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   await expect(page.getByRole("heading", { name: "Group assignments" })).toBeVisible({
     timeout: 30_000,
   });
-  await page.getByRole("link", { name: "Create group assignment" }).click();
+  // The list page gates the create link until a group provider exists (a deployment
+  // with none gets a disabled button and a link to add one), so go straight to the
+  // form: the assignment form itself is still reachable and must render its scopes.
+  await page.goto("https://weldall.seibert.localdev/admin/group-assignments/new");
   await expect(page).toHaveURL("https://weldall.seibert.localdev/admin/group-assignments/new");
   await expect(page.getByRole("heading", { name: "Create group assignment" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /^weldall:login/ })).toBeVisible();
