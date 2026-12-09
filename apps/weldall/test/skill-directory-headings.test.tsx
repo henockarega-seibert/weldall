@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({ redirect: vi.fn(), usePathname: () => "/skills" }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("../src/server/admin/service", () => ({ isAdminEmail: async () => false }));
 vi.mock("../src/server/auth/auth", () => ({
@@ -94,7 +94,7 @@ function isInside(html: string, opener: string, needle: string): boolean {
   return 1 + opened - closed >= 1;
 }
 
-const SCOPES_SENTENCE = "You hold 2 of 9 scopes.";
+const SCOPES_SENTENCE = "The table lists the scopes you hold.";
 const SCOPES_REGION = '<section aria-label="Scopes"';
 const SCOPES_TITLE = '<h1 id="directory-table-title"';
 
