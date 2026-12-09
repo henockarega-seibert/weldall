@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
@@ -586,5 +587,17 @@ describe("resources table name and count announcement", () => {
 
     expect(html).toContain("1 resource matches these filters.");
     expect(html).not.toContain("1 resource in total.");
+  });
+});
+
+describe("row click and the scroll viewport", () => {
+  it("does not treat the viewport's tab stop as an interactive target", () => {
+    // The viewport is a tab stop; matching [tabindex] made every cell count as
+    // interactive and the row click that opens the editor never fired.
+    const source = readFileSync(
+      new URL("../src/app/admin/resizable-table.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(source).not.toContain("[tabindex]");
   });
 });

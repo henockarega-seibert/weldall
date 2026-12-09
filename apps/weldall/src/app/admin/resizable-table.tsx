@@ -10,8 +10,12 @@ export function isInteractiveTableTarget(
   currentTarget: EventTarget | null,
 ) {
   if (!(target instanceof Element) || !(currentTarget instanceof Element)) return false;
+  // The tabindex attribute is deliberately not matched: the scroll viewport
+  // itself is a tab stop, so matching it would make every cell in the table
+  // count as an interactive target and the row click that opens the editor
+  // would never fire.
   const interactive = target.closest(
-    'a, button, input, select, textarea, [role="button"], [role="link"], [tabindex]',
+    'a, button, input, select, textarea, [role="button"], [role="link"]',
   );
   return interactive !== null && interactive !== currentTarget;
 }
