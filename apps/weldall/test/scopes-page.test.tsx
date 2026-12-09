@@ -154,7 +154,7 @@ describe("scopes page copy", () => {
 });
 
 describe("scopes page landmarks", () => {
-  it("keeps the table as the page's one named region and puts the sentence above it", async () => {
+  it("keeps the table as the page's one named region and puts the sentence after its heading", async () => {
     const html = await renderScopesPage();
 
     // One landmark with one name: the table names its own region, so a page-level section would
@@ -169,10 +169,10 @@ describe("scopes page landmarks", () => {
     const region = html.indexOf('aria-labelledby="directory-table-title"');
     const table = html.indexOf('aria-label="Scopes table"');
 
-    // The explanation comes first, then the named region, then the table it explains.
+    // The table's heading comes first, then the sentence that explains it, then the table.
     expect(sentence).toBeGreaterThan(-1);
-    expect(sentence).toBeLessThan(region);
-    expect(region).toBeLessThan(table);
+    expect(region).toBeLessThan(sentence);
+    expect(sentence).toBeLessThan(table);
   });
 });
 
