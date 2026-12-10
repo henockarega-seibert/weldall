@@ -480,6 +480,7 @@ export async function listAuditEvents(input: {
   eventType?: AuditEventType | undefined;
   outcome?: AuditOutcome | undefined;
   email?: string | undefined;
+  subject?: string | undefined;
   relatedUser?: { actorId: string; assignmentId?: string | undefined } | undefined;
   sort: "occurredAt.asc" | "occurredAt.desc";
 }): Promise<{ items: AuditEventRecord[]; total: number }> {
@@ -494,6 +495,17 @@ export async function listAuditEvents(input: {
             string_contains: input.email.trim().toLowerCase(),
           },
         },
+      ],
+    });
+  }
+  if (input.subject?.trim()) {
+    const subject = input.subject.trim();
+    filters.push({
+      OR: [
+        { actorEmail: { contains: subject, mode: "insensitive" } },
+        { actorId: { contains: subject, mode: "insensitive" } },
+        { clientId: { contains: subject, mode: "insensitive" } },
+        { subjectId: { contains: subject, mode: "insensitive" } },
       ],
     });
   }
