@@ -50,16 +50,7 @@ export function AssignmentsTable() {
     },
     { history: "replace", shallow: true },
   );
-  // The scope catalog is the whitelist for `?scope=`, so a key no deployment knows filters nothing.
-  // Only asked for when the URL claims a filter, so the common path makes one request.
-  const scopeOptionsQuery = useQuery({
-    ...trpc.admin.scopes.options.queryOptions(),
-    enabled: Boolean(scope),
-  });
-  const scopeKey = resolveScopeFilter(
-    scope,
-    scopeOptionsQuery.data?.map((option) => option.key) ?? [],
-  );
+  const scopeKey = resolveScopeFilter(scope);
   const assignmentsQuery = useQuery(
     trpc.admin.assignments.list.queryOptions({
       page: scopeKey ? 1 : page,
@@ -294,13 +285,12 @@ export function assignmentScopeHref(scopeKey: string) {
   return `/admin/assignments?scope=${scopeKey}`;
 }
 
-/** `?scope=` is untrusted: keep it only when it names a scope that exists, else ignore it. */
-export function resolveScopeFilter(
-  value: string | null | undefined,
-  knownScopeKeys: readonly string[],
-): string | null {
-  if (!value) return null;
-  return knownScopeKeys.includes(value) ? value : null;
+/**
+ * `?scope=` is untrusted, but it is never dropped: a key no scope defines filters to nothing, so the
+ * page quotes the key back instead of silently widening to every assignment.
+ */
+export function resolveScopeFilter(value: string | null | undefined): string | null {
+  return value?.trim() || null;
 }
 
 export function filterAssignmentsByScope(
@@ -313,8 +303,9 @@ export function filterAssignmentsByScope(
 }
 
 export function assignmentScopeResultText(shown: number, total: number, scopeKey: string) {
+  // The relative clause agrees with the noun it follows, so the count reads for one and many.
   const noun = total === 1 ? "scope assignment" : "scope assignments";
-  return `${shown} of ${total} ${noun} ${total === 1 ? "holds" : "hold"} ${scopeKey}.`;
+  return `${shown} of ${total} ${noun} that ${total === 1 ? "holds" : "hold"} ${scopeKey}.`;
 }
 
 function sortingToAssignmentSort(sorting: SortingState) {
