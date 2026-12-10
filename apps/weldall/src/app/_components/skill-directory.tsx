@@ -13,6 +13,7 @@ import {
   GrantScopeLink,
   grantScopeHref,
   RequestAccess,
+  COPY_REQUEST_LABEL,
   RequestedAccess,
   requestAccessSentence,
   useRequestedRoutes,
@@ -394,7 +395,7 @@ export function SkillCard({
                   <Button
                     aria-expanded={isRequestOpen}
                     aria-label={`Copy the access request for ${skill.title}`}
-                    label="Copy request"
+                    label={COPY_REQUEST_LABEL}
                     onClick={onToggleRequest}
                     size="sm"
                     type="button"
