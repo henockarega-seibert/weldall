@@ -204,7 +204,10 @@ function headersOf(html: string): string[] {
 
 /** One rendered row, found by the text in it. */
 function rowOf(html: string, text: string): string {
-  const row = html.split("<tr").slice(1).find((part) => part.includes(text));
+  const row = html
+    .split("<tr")
+    .slice(1)
+    .find((part) => part.includes(text));
   if (!row) throw new Error(`No table row names ${text}.`);
   return row;
 }
@@ -225,7 +228,9 @@ const activeKey = {
   createdAt: "2026-01-01T00:00:00.000Z",
 };
 
-function machine(overrides: { id: string; clientId: string; name: string } & Record<string, unknown>) {
+function machine(
+  overrides: { id: string; clientId: string; name: string } & Record<string, unknown>,
+) {
   return {
     enabled: true,
     deactivatedAt: null,

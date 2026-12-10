@@ -56,7 +56,8 @@ import Setup from "../src/app/setup/page";
 
 const viewer = "sam@example.com";
 
-const signedIn = () => mocks.getSession.mockResolvedValue({ user: { id: "user-sam", email: viewer } });
+const signedIn = () =>
+  mocks.getSession.mockResolvedValue({ user: { id: "user-sam", email: viewer } });
 
 const renderLogin = async (query: Record<string, string> = {}) =>
   renderToStaticMarkup(await Login({ searchParams: Promise.resolve(query) }));

@@ -322,9 +322,7 @@ describe("machine identity fields", () => {
     );
 
     expect(inputByPlaceholder(html, "expenses-a")).toContain('value="dev-expenses-reader"');
-    expect(inputByPlaceholder(html, "Expenses A")).toContain(
-      'value="Development expenses reader"',
-    );
+    expect(inputByPlaceholder(html, "Expenses A")).toContain('value="Development expenses reader"');
   });
 
   it("does not label the fixed client id as a required field", async () => {

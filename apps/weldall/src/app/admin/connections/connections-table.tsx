@@ -46,9 +46,10 @@ const emptyConnections: ConnectionRow[] = [];
  * "Missing" for a row with no stored credential. The stored status values are untouched; only the
  * word a reader sees is mapped here. The provider's own states keep their own words.
  */
-function connectionStatusBadge(
-  row: Pick<ConnectionRow, "enabled" | "hasCredential" | "status">,
-): { label: string; variant: BadgeVariant } {
+function connectionStatusBadge(row: Pick<ConnectionRow, "enabled" | "hasCredential" | "status">): {
+  label: string;
+  variant: BadgeVariant;
+} {
   const badge = connectionBadge(row);
   if (!row.hasCredential) return { ...badge, label: "Missing" };
   // A switched-off row keeps "Disabled" whatever its provider status says.
