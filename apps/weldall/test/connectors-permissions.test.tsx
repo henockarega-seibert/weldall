@@ -80,9 +80,7 @@ function audienceByConnector(html: string) {
   if (column < 0) throw new Error("no Audience column");
   return new Map(
     [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)]
-      .map((row) => [
-        ...(row[1] ?? "").matchAll(/<(?:td|th)\b[^>]*>([\s\S]*?)<\/(?:td|th)>/g),
-      ])
+      .map((row) => [...(row[1] ?? "").matchAll(/<(?:td|th)\b[^>]*>([\s\S]*?)<\/(?:td|th)>/g)])
       .filter((cells) => cells.length > 1 && /scope="row"/.test(cells[0]?.[0] ?? ""))
       .map((cells) => [text(cells[0]?.[1] ?? ""), text(cells[column]?.[1] ?? "")] as const),
   );
