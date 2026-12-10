@@ -39,9 +39,37 @@ import {
 import { SharedConnectionForm } from "./shared-connection-form";
 
 const emptyConnections: ConnectionRow[] = [];
-const statusOptions = Object.entries(connectionStatuses).map(([value, { label }]) => ({
+
+/**
+ * The one word each condition prints, shared with /admin/machines and /admin/login-providers:
+ * "Enabled" for a working row, "Disabled" for a row an administrator or the owner switched off,
+ * "Missing" for a row with no stored credential. The stored status values are untouched; only the
+ * word a reader sees is mapped here. The provider's own states keep their own words.
+ */
+function connectionStatusBadge(
+  row: Pick<ConnectionRow, "enabled" | "hasCredential" | "status">,
+): { label: string; variant: BadgeVariant } {
+  const badge = connectionBadge(row);
+  if (!row.hasCredential) return { ...badge, label: "Missing" };
+  // A switched-off row keeps "Disabled" whatever its provider status says.
+  if (row.enabled && row.status === "READY") return { ...badge, label: "Enabled" };
+  return badge;
+}
+
+/**
+ * The filter sends the stored status value, and a row with no credential is filtered as DISABLED,
+ * so that one option has to name both conditions it selects.
+ */
+const statusOptions = Object.keys(connectionStatuses).map((value) => ({
   value,
-  label,
+  label:
+    value === "DISABLED"
+      ? "Disabled or missing"
+      : connectionStatusBadge({
+          enabled: true,
+          hasCredential: true,
+          status: value as ConnectionRow["status"],
+        }).label,
 }));
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -51,27 +79,27 @@ type LegendEntry = readonly [{ label: string; variant: BadgeVariant }, string];
 /** Explains every badge the status column can show; labels come from the same function as the cells. */
 const statusLegend: readonly LegendEntry[] = [
   [
-    connectionBadge({ enabled: true, hasCredential: true, status: "READY" }),
+    connectionStatusBadge({ enabled: true, hasCredential: true, status: "READY" }),
     "The credential is stored and the provider has not asked for a reconnect.",
   ],
   [
-    connectionBadge({ enabled: true, hasCredential: false, status: "READY" }),
+    connectionStatusBadge({ enabled: true, hasCredential: false, status: "READY" }),
     "Missing credential: Weldall stores no credential for this connection.",
   ],
   [
-    connectionBadge({ enabled: false, hasCredential: true, status: "READY" }),
+    connectionStatusBadge({ enabled: false, hasCredential: true, status: "READY" }),
     "Turned off: an administrator or the owner switched this connection off.",
   ],
   [
-    connectionBadge({ enabled: true, hasCredential: true, status: "REFRESHING" }),
+    connectionStatusBadge({ enabled: true, hasCredential: true, status: "REFRESHING" }),
     "Weldall is renewing the provider token.",
   ],
   [
-    connectionBadge({ enabled: true, hasCredential: true, status: "RECONNECT_REQUIRED" }),
+    connectionStatusBadge({ enabled: true, hasCredential: true, status: "RECONNECT_REQUIRED" }),
     "The provider rejected the credential, so the owner has to connect again.",
   ],
   [
-    connectionBadge({ enabled: true, hasCredential: true, status: "REVOCATION_PENDING" }),
+    connectionStatusBadge({ enabled: true, hasCredential: true, status: "REVOCATION_PENDING" }),
     "Access is withdrawn and provider revocation is not confirmed yet.",
   ],
 ];
@@ -241,7 +269,7 @@ export function ConnectionsTable() {
         maxSize: 270,
         cell: ({ row }) => (
           <div className="flex flex-wrap gap-1">
-            <Badge {...connectionBadge(row.original)} />
+            <Badge {...connectionStatusBadge(row.original)} />
             {!row.original.connectorEnabled ? (
               <Badge label="Connector disabled" variant="warning" />
             ) : null}
@@ -316,7 +344,8 @@ export function ConnectionsTable() {
         what Weldall asked the provider for, the Granted permissions column names what the provider
         actually returned, and a permission only one of the two carries is marked in the column that
         carries it. The Audience column names who can use the connection from Weldall, and the Use
-        scopes column names the Weldall scopes that grant that use.
+        scopes column names the Weldall scopes that grant that use. A personal connection grants no
+        shared use, so its Use scopes cell reads Owner only.
       </Text>
       <Legend entries={statusLegend} label="Connection status legend" />
       <Legend entries={accessLegend} label="Connection type legend" />

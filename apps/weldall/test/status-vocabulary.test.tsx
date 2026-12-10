@@ -1,0 +1,290 @@
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  connectionStatuses,
+  type ConnectionRow,
+} from "../src/app/admin/connections/connection-view";
+import { ConnectionsTable } from "../src/app/admin/connections/connections-table";
+import { LoginProvidersPage } from "../src/app/admin/login-providers/providers-page";
+import { MachinesTable } from "../src/app/admin/machines/machines-table";
+
+const mocks = vi.hoisted(() => ({
+  machines: [] as unknown[],
+  connections: [] as unknown[],
+  providers: [] as unknown[],
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("nuqs", () => ({
+  parseAsString: { withDefault: () => ({}) },
+  useQueryStates: () => [{ search: "", status: "", connector: "", access: "" }, vi.fn()],
+}));
+// Each table asks for its own query, so the key is what tells the three fixtures apart.
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: (options: { queryKey?: unknown[] }) => {
+    const key = (options.queryKey ?? []).join(":");
+    const data =
+      key === "machines"
+        ? mocks.machines
+        : key === "connections"
+          ? mocks.connections
+          : key === "admin:login-providers"
+            ? mocks.providers
+            : [];
+    return { data, isPending: false, error: null };
+  },
+  useMutation: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false }),
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+}));
+vi.mock("../src/trpc/react", () => ({
+  useTRPC: () => ({
+    admin: {
+      machineClients: { list: { queryOptions: () => ({ queryKey: ["machines"] }) } },
+      managed: {
+        connections: { queryOptions: () => ({ queryKey: ["connections"] }) },
+        configuration: { queryOptions: () => ({ queryKey: ["configuration"] }) },
+      },
+      scopes: { options: { queryOptions: () => ({ queryKey: ["scopes"] }) } },
+    },
+  }),
+}));
+vi.mock("../src/app/_components/herocrumbs", () => ({
+  HerocrumbsActions: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.machines = [];
+  mocks.connections = [];
+  mocks.providers = [];
+});
+
+describe("one status word per condition", () => {
+  it("prints Missing for a row with no usable credential in all three tables", () => {
+    mocks.machines = [
+      machine({
+        id: "machine-nokey",
+        clientId: "no-usable-key",
+        name: "No usable key",
+        // A revoked key stays listed, so the row has to read the revocation to know it is unusable.
+        keys: [{ ...activeKey, revokedAt: "2026-01-03T00:00:00.000Z" }],
+      }),
+    ];
+    mocks.connections = [connection({ hasCredential: false, name: "Personal calendar" })];
+    mocks.providers = [provider({ enabled: false, hasClientSecret: false, name: "Mail" })];
+
+    const machines = renderToStaticMarkup(<MachinesTable />);
+    const connections = renderToStaticMarkup(<ConnectionsTable />);
+    const providers = renderToStaticMarkup(<LoginProvidersPage />);
+
+    const words = [
+      firstWord(cellOf(machines, "No usable key", "Status")),
+      firstWord(cellOf(connections, "Personal calendar", "Status")),
+      firstWord(cellOf(providers, "Mail", "Credential")),
+    ];
+    expect(words).toEqual(["Missing", "Missing", "Missing"]);
+    // The badge carries the state in its glyph too, so colour is never the only carrier.
+    expect(rowOf(machines, "No usable key")).toContain('data-shape="alert"');
+  });
+
+  it("prints Disabled for a row switched off in all three tables", () => {
+    mocks.machines = [
+      machine({ id: "machine-off", clientId: "retired", name: "Retired runner", enabled: false }),
+    ];
+    mocks.connections = [connection({ enabled: false, name: "Retired connection" })];
+    mocks.providers = [provider({ enabled: false, name: "Retired provider" })];
+
+    const machines = renderToStaticMarkup(<MachinesTable />);
+    const connections = renderToStaticMarkup(<ConnectionsTable />);
+    const providers = renderToStaticMarkup(<LoginProvidersPage />);
+
+    const words = [
+      firstWord(cellOf(machines, "Retired runner", "Status")),
+      firstWord(cellOf(connections, "Retired connection", "Status")),
+      firstWord(cellOf(providers, "Retired provider", "Status")),
+    ];
+    expect(words).toEqual(["Disabled", "Disabled", "Disabled"]);
+  });
+
+  it("prints Enabled for a working row in all three tables", () => {
+    mocks.machines = [machine({ id: "machine-on", clientId: "runner", name: "Build runner" })];
+    mocks.connections = [connection({ name: "Production bot" })];
+    mocks.providers = [provider({ name: "Company" })];
+
+    const machines = renderToStaticMarkup(<MachinesTable />);
+    const connections = renderToStaticMarkup(<ConnectionsTable />);
+    const providers = renderToStaticMarkup(<LoginProvidersPage />);
+
+    const words = [
+      firstWord(cellOf(machines, "Build runner", "Status")),
+      firstWord(cellOf(connections, "Production bot", "Status")),
+      firstWord(cellOf(providers, "Company", "Status")),
+    ];
+    expect(words).toEqual(["Enabled", "Enabled", "Enabled"]);
+  });
+
+  it("keeps a provider state in its own word rather than folding it into on or off", () => {
+    mocks.connections = [
+      connection({ name: "Renewing bot", status: "REFRESHING" }),
+      connection({ name: "Reconnect bot", status: "RECONNECT_REQUIRED" }),
+      connection({ name: "Pending bot", status: "REVOCATION_PENDING" }),
+    ];
+    const html = renderToStaticMarkup(<ConnectionsTable />);
+
+    expect(firstWord(cellOf(html, "Renewing bot", "Status"))).toBe("Refreshing");
+    expect(firstWord(cellOf(html, "Reconnect bot", "Status"))).toBe("Reconnect");
+    expect(firstWord(cellOf(html, "Pending bot", "Status"))).toBe("Disconnect");
+    expect(html).toContain("Reconnect required");
+    expect(html).toContain("Disconnect pending");
+  });
+
+  it("stops printing two conditions in one label", () => {
+    mocks.machines = [
+      machine({
+        id: "machine-nokey",
+        clientId: "no-usable-key",
+        name: "No usable key",
+        keys: [{ ...activeKey, revokedAt: "2026-01-03T00:00:00.000Z" }],
+      }),
+    ];
+    mocks.connections = [connection({ hasCredential: false, name: "Personal calendar" })];
+
+    const machines = renderToStaticMarkup(<MachinesTable />);
+    const connections = renderToStaticMarkup(<ConnectionsTable />);
+
+    expect(machines).not.toContain("credential missing");
+    expect(connections).not.toContain("credential missing");
+    // "Ready" named the same healthy state the other two tables call "Enabled".
+    expect(connections).not.toContain("Ready");
+    expect(machines).not.toContain("—");
+    expect(connections).not.toContain("—");
+  });
+
+  it("keeps the stored status values the filter sends", () => {
+    expect(Object.keys(connectionStatuses)).toEqual([
+      "READY",
+      "DISABLED",
+      "REFRESHING",
+      "RECONNECT_REQUIRED",
+      "REVOCATION_PENDING",
+    ]);
+  });
+});
+
+describe("Owner only is defined where it is printed", () => {
+  it("prints the word in the Use scopes cell and defines it above the table", () => {
+    mocks.connections = [
+      connection({ accessMode: "OWNER_ONLY", key: null, name: "Personal calendar", useScopes: [] }),
+    ];
+    const html = renderToStaticMarkup(<ConnectionsTable />);
+
+    expect(textOf(cellOf(html, "Personal calendar", "Use scopes"))).toBe("Owner only");
+    expect(textOf(html)).toContain("so its Use scopes cell reads Owner only.");
+  });
+});
+
+/** Text as a reader sees it: tags removed, whitespace collapsed. */
+function textOf(html: string): string {
+  return [...html.matchAll(/>([^<>]+)</g)]
+    .map((match) => match[1])
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function firstWord(html: string): string {
+  return textOf(html).split(" ")[0] ?? "";
+}
+
+/** Column labels in rendered order, so a cell is read by name rather than by position. */
+function headersOf(html: string): string[] {
+  return [...html.matchAll(/<th\b[\s\S]*?<\/th>/g)].map((match) => textOf(match[0]));
+}
+
+/** One rendered row, found by the text in it. */
+function rowOf(html: string, text: string): string {
+  const row = html.split("<tr").slice(1).find((part) => part.includes(text));
+  if (!row) throw new Error(`No table row names ${text}.`);
+  return row;
+}
+
+/** One cell of a row, read by the column's own label. */
+function cellOf(html: string, rowText: string, column: string): string {
+  const index = headersOf(html).findIndex((header) => header.startsWith(column));
+  if (index < 0) throw new Error(`No ${column} column.`);
+  return rowOf(html, rowText).split("<td").slice(1)[index] ?? "";
+}
+
+const activeKey = {
+  id: "key-1",
+  kid: "kid-1",
+  publicJwk: { kty: "EC", crv: "P-256", x: "x", y: "y" },
+  thumbprint: "thumbprint-1",
+  revokedAt: null as string | null,
+  createdAt: "2026-01-01T00:00:00.000Z",
+};
+
+function machine(overrides: { id: string; clientId: string; name: string } & Record<string, unknown>) {
+  return {
+    enabled: true,
+    deactivatedAt: null,
+    version: 1,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-02T00:00:00.000Z",
+    management: { type: "manual" },
+    keys: [activeKey],
+    access: { resourceIds: ["resource-1"], resources: [], scopeIds: [], scopes: [] },
+    ...overrides,
+  };
+}
+
+/** A stored credential row; the fields a shared and a personal row do not share are overridden. */
+const storedConnection: ConnectionRow = {
+  id: "connection-1",
+  accessMode: "SCOPED",
+  key: "production-bot",
+  useScopes: ["jira:shared"],
+  capabilities: ["mcp"],
+  ownerId: "owner-1",
+  connectorId: "connector-1",
+  connectorKey: "atlassian",
+  name: "Production bot",
+  accountId: "provider-account",
+  accountName: "bot@example.com",
+  owner: { name: "Alice", email: "alice@example.com" },
+  connectorEnabled: true,
+  status: "READY",
+  enabled: true,
+  hasCredential: true,
+  readiness: "READY",
+  version: 1,
+  selectedScopes: [],
+  grantedScopes: [],
+  scopeLabels: {},
+  requestCount: 0,
+  revocationError: null,
+  lastUsedAt: null,
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
+};
+
+function connection(overrides: Partial<ConnectionRow>): ConnectionRow {
+  return { ...storedConnection, ...overrides };
+}
+
+function provider(overrides: Record<string, unknown>) {
+  return {
+    id: "00000000-0000-4000-8000-000000000003",
+    name: "Company",
+    buttonLabel: "Continue with SSO",
+    buttonColor: "#2563eb",
+    sortOrder: 10,
+    issuer: "https://login.acme.com",
+    allowedEmailDomains: ["acme.com"],
+    enabled: true,
+    hasClientSecret: true,
+    management: { type: "manual" },
+    ...overrides,
+  };
+}
