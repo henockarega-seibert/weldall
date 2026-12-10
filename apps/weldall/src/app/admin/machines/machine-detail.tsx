@@ -118,8 +118,8 @@ export function MachineDetail({
     }),
   );
 
-  // Seed from the record the page already read, so the first render carries the stored identity
-  // instead of empty inputs that only fill in once an effect has run.
+  // Seed from the record the page already read, so the first render carries the stored identity and
+  // grant instead of empty inputs that only fill in once an effect has run.
   const machineForm = useForm({
     defaultValues: {
       clientId: machineQuery.data?.clientId ?? "",
@@ -169,7 +169,10 @@ export function MachineDetail({
     },
   });
   const accessForm = useForm({
-    defaultValues: { resourceIds: [] as string[], scopeIds: [] as string[] },
+    defaultValues: {
+      resourceIds: machineQuery.data?.access.resourceIds ?? [],
+      scopeIds: machineQuery.data?.access.scopeIds ?? [],
+    },
     onSubmit: async ({ value }) => {
       if (!machineQuery.data) return;
       await replaceAccessMutation.mutateAsync({
@@ -540,6 +543,9 @@ export function MachineDetail({
                 id="machine-access-title"
                 title="Machine access"
               />
+              <Text color="secondary" type="supporting">
+                {machineAccessSummary(machine.access)}
+              </Text>
               <AccessOptionsError query={accessOptionsQuery} />
               <Card padding={6}>
                 <form
@@ -655,6 +661,20 @@ function SectionHeading({
       <Text color="secondary">{description}</Text>
     </div>
   );
+}
+
+/** The stored grant in one line, so the section answers "what can it still do" before the editor. */
+function machineAccessSummary(access: MachineClientDto["access"]): string {
+  const resourceCount = access.resourceIds.length;
+  const scopeCount = access.scopeIds.length;
+  const resourceNames = access.resources.map(({ name }) => name);
+  const resources = `${resourceCount} ${resourceCount === 1 ? "resource" : "resources"}${
+    resourceNames.length ? ` (${resourceNames.join(", ")})` : ""
+  }`;
+  const scopes = `${scopeCount} ${scopeCount === 1 ? "scope" : "scopes"}${
+    access.scopeKeys.length ? ` (${access.scopeKeys.join(", ")})` : ""
+  }`;
+  return `Granted now: ${resources}, ${scopes}.`;
 }
 
 function AccessOptionsError({ query }: { query: { error: { message: string } | null } }) {
