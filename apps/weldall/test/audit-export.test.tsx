@@ -6,6 +6,10 @@ const mocks = vi.hoisted(() => ({
   useQuery: vi.fn(),
   useQueryStates: vi.fn(),
   listAuditEvents: vi.fn(),
+  listUserAuditEvents: vi.fn(),
+  requireAdminUser: vi.fn(),
+  getSession: vi.fn(),
+  auditEventCreate: vi.fn(),
   listUsers: vi.fn(),
   listResources: vi.fn(),
   listMachineClients: vi.fn(),
@@ -25,6 +29,11 @@ vi.mock("../src/server/audit/service", async (importOriginal) => ({
 vi.mock("../src/server/admin/service", () => ({
   listResources: mocks.listResources,
   listUsers: mocks.listUsers,
+  listUserAuditEvents: mocks.listUserAuditEvents,
+  requireAdminUser: mocks.requireAdminUser,
+}));
+vi.mock("../src/server/auth/auth", () => ({
+  auth: { api: { getSession: mocks.getSession } },
 }));
 vi.mock("../src/server/machines/service", () => ({ listMachineClients: mocks.listMachineClients }));
 vi.mock("../src/server/connectors/core/connections", () => ({
@@ -33,6 +42,7 @@ vi.mock("../src/server/connectors/core/connections", () => ({
 vi.mock("@weldall/db", () => ({
   Prisma: {},
   db: {
+    auditEvent: { create: mocks.auditEventCreate },
     emailScopeAssignment: { findMany: mocks.scopeAssignments },
     groupProvider: { findMany: mocks.groupProviders },
     groupScopeAssignment: { findMany: mocks.groupAssignments },
@@ -51,6 +61,7 @@ vi.mock("nuqs", () => ({
 }));
 
 import { AuditEventsTable } from "../src/app/admin/audit/audit-events-table";
+import { GET as exportAuditCsv } from "../src/app/admin/audit/export/route";
 import AdminIndex from "../src/app/admin/page";
 import { AUDIT_EVENT_COPY } from "../src/lib/audit-event-labels";
 import { parseAuditExportQuery, type AuditEventRecord } from "../src/server/audit/service";
@@ -131,6 +142,13 @@ beforeEach(() => {
     isPending: false,
   });
   mocks.listAuditEvents.mockReset().mockResolvedValue({ items: [auditEvent()], total: 1 });
+  mocks.listUserAuditEvents.mockReset().mockResolvedValue({ items: [], total: 0 });
+  mocks.requireAdminUser.mockReset().mockResolvedValue({
+    id: "user-1",
+    email: "alice@example.com",
+  });
+  mocks.getSession.mockReset().mockResolvedValue({ user: { id: "user-1" } });
+  mocks.auditEventCreate.mockReset().mockResolvedValue({});
   mocks.listUsers.mockReset().mockResolvedValue({ items: [], total: 1 });
   mocks.listResources.mockReset().mockResolvedValue({ items: [], total: 1 });
   mocks.listMachineClients.mockReset().mockResolvedValue([]);
@@ -216,6 +234,65 @@ describe("audit export link", () => {
 
   it("labels the link as the rows beside it", () => {
     expect(renderTable()).toContain("Save these audit rows as CSV");
+  });
+});
+
+describe("audit export record", () => {
+  function exportRequest(query = ""): Request {
+    return new Request(`http://localhost/admin/audit/export${query}`, {
+      headers: { "x-request-id": "request-export-1" },
+    });
+  }
+
+  it("records the actor, the filter set and the row count", async () => {
+    mocks.listAuditEvents.mockResolvedValue({
+      items: [auditEvent(), auditEvent({ id: "audit-2" })],
+      total: 2,
+    });
+
+    const response = await exportAuditCsv(
+      exportRequest(
+        "?eventType=id_jag.issued&outcome=denied&subject=weldall-cli&sort=occurredAt.asc",
+      ),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.auditEventCreate).toHaveBeenCalledTimes(1);
+    expect(mocks.auditEventCreate.mock.calls[0]?.[0].data).toMatchObject({
+      eventType: "audit.exported",
+      actorType: "user",
+      actorId: "user-1",
+      actorEmail: "alice@example.com",
+      requestId: "request-export-1",
+      outcome: "success",
+      metadata: {
+        filters: {
+          eventType: "id_jag.issued",
+          outcome: "denied",
+          subject: "weldall-cli",
+          sort: "occurredAt.asc",
+        },
+        rowCount: 2,
+      },
+    });
+  });
+
+  it("refuses to hand out a file it could not record", async () => {
+    mocks.auditEventCreate.mockRejectedValue(new Error("audit store unavailable"));
+
+    const response = await exportAuditCsv(exportRequest());
+
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain("occurred_at");
+  });
+
+  it("records nothing for a caller who is not an administrator", async () => {
+    mocks.requireAdminUser.mockRejectedValue(new Error("Administrator access is required."));
+
+    const response = await exportAuditCsv(exportRequest());
+
+    expect(response.status).toBe(403);
+    expect(mocks.auditEventCreate).not.toHaveBeenCalled();
   });
 });
 

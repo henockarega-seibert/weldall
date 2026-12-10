@@ -1,10 +1,14 @@
 import { listUserAuditEvents, requireAdminUser } from "@/server/admin/service";
 import {
+  AUDIT_EXPORT_EVENT_TYPE,
   auditCsv,
+  auditRequestIdentifiers,
   auditSubjectMatches,
   listAuditEvents,
   parseAuditExportQuery,
+  prismaAuditWriter,
   type AuditEventRecord,
+  type AuditExportQuery,
 } from "@/server/audit/service";
 import { auth } from "@/server/auth/auth";
 
@@ -22,8 +26,9 @@ async function download(request: Request) {
   if (!session?.user) {
     return new Response("Sign in to read the audit log.", { status: 401 });
   }
+  let actor: { id: string; email: string };
   try {
-    await requireAdminUser(session.user.id);
+    actor = await requireAdminUser(session.user.id);
   } catch {
     return new Response("Administrator access is required.", { status: 403 });
   }
@@ -54,14 +59,42 @@ async function download(request: Request) {
     if (result.items.length < PAGE_SIZE || page * PAGE_SIZE >= result.total) break;
   }
 
+  const identifiers = auditRequestIdentifiers(request);
+  try {
+    await prismaAuditWriter.write({
+      eventType: AUDIT_EXPORT_EVENT_TYPE,
+      actorType: "user",
+      actorId: actor.id,
+      actorEmail: actor.email,
+      requestId: identifiers.requestId,
+      ...(identifiers.correlationId ? { correlationId: identifiers.correlationId } : {}),
+      outcome: "success",
+      metadata: { filters: exportFilters(query), rowCount: rows.length },
+    });
+  } catch {
+    // A bulk export of every address in the log is the one action that must leave a trace, so an
+    // unrecorded export is refused rather than handed out.
+    return new Response("The export could not be recorded, so no file was produced.", {
+      status: 503,
+    });
+  }
+
   return new Response(auditCsv(rows), {
     headers: {
       "content-type": "text/csv; charset=utf-8",
       "content-disposition": `attachment; filename="${filename(query.userId)}"`,
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
+      "x-request-id": identifiers.requestId,
     },
   });
+}
+
+/** The filter set the row records, without the absent filters, so the row names what was asked. */
+function exportFilters(query: AuditExportQuery): AuditExportQuery {
+  return Object.fromEntries(
+    Object.entries(query).filter(([, value]) => value !== undefined),
+  ) as AuditExportQuery;
 }
 
 function filename(userId: string | undefined): string {
