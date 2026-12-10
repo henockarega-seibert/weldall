@@ -189,7 +189,10 @@ describe("one list heading level", () => {
 
   it("opens each list with one level-1 heading", () => {
     for (const [name, html] of Object.entries(surfaces())) {
-      expect(headingLevels(html).filter((level) => level === 1), name).toHaveLength(1);
+      expect(
+        headingLevels(html).filter((level) => level === 1),
+        name,
+      ).toHaveLength(1);
       expect(headingLevels(html)[0], name).toBe(1);
     }
   });
@@ -203,9 +206,9 @@ describe("one list heading level", () => {
     expect(agents).toContain('aria-label="Agents"');
     // No surface names a second list region: the scopes table's scroll container is the only
     // other one, and it is named for the table, not for the list.
-    expect(scopes.match(/<section[^>]*aria-labelledby="directory-table-title"/gu) ?? []).toHaveLength(
-      1,
-    );
+    expect(
+      scopes.match(/<section[^>]*aria-labelledby="directory-table-title"/gu) ?? [],
+    ).toHaveLength(1);
     expect(skills.match(/role="region"/gu) ?? []).toHaveLength(1);
     expect(agents.match(/<section\b/gu) ?? []).toHaveLength(1);
   });

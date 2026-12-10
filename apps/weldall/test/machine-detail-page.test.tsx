@@ -2,9 +2,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminLayout from "../src/app/admin/layout";
-import MachinePage, {
-  generateMetadata,
-} from "../src/app/admin/machines/[machineId]/page";
+import MachinePage, { generateMetadata } from "../src/app/admin/machines/[machineId]/page";
 import { MachineDetail } from "../src/app/admin/machines/machine-detail";
 import { reconcileMachineAudit } from "../src/app/admin/machines/machine-audit";
 import { MachinesTable } from "../src/app/admin/machines/machines-table";
@@ -280,10 +278,9 @@ describe("machine detail route", () => {
   });
 
   it("writes the machine's name to the tab", async () => {
-    const { applyDocumentTitle } =
-      await vi.importActual<typeof import("../src/app/_components/herocrumbs")>(
-        "../src/app/_components/herocrumbs",
-      );
+    const { applyDocumentTitle } = await vi.importActual<
+      typeof import("../src/app/_components/herocrumbs")
+    >("../src/app/_components/herocrumbs");
     mocks.getMachineClient.mockResolvedValue(machineFixture());
 
     renderToStaticMarkup(
@@ -299,9 +296,9 @@ describe("machine detail route", () => {
   it("names the document title after a machine that is gone without throwing", async () => {
     mocks.getMachineClient.mockRejectedValue(notFoundError());
 
-    await expect(generateMetadata({ params: Promise.resolve({ machineId: "gone" }) })).resolves.toEqual(
-      { title: "Machine not found" },
-    );
+    await expect(
+      generateMetadata({ params: Promise.resolve({ machineId: "gone" }) }),
+    ).resolves.toEqual({ title: "Machine not found" });
   });
 });
 

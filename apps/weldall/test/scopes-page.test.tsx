@@ -117,7 +117,11 @@ beforeEach(() => {
 async function renderScopesPage() {
   // The page's table reads its filter from the URL, which nuqs needs an adapter for.
   return renderToStaticMarkup(
-    createElement(NuqsTestingAdapter, null, await ScopesPage({ searchParams: Promise.resolve({}) })),
+    createElement(
+      NuqsTestingAdapter,
+      null,
+      await ScopesPage({ searchParams: Promise.resolve({}) }),
+    ),
   );
 }
 
