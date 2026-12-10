@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { AnyFieldApi } from "@tanstack/react-form";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Card } from "@astryxdesign/core/Card";
@@ -25,6 +25,10 @@ export function AssignmentDetail({ assignmentId }: { assignmentId: string | null
   const formId = useId();
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const isNew = assignmentId === null;
+  // A grant link carries one `?scope=` entry per missing scope, so a new form opens with the whole
+  // set ticked and one save completes the grant. Repeated keys are why this reads the platform's
+  // params directly: the house nuqs parsers read one comma-separated value, not repeats.
+  const searchParams = useSearchParams();
   const assignmentQuery = useQuery({
     ...trpc.admin.assignments.get.queryOptions({ id: assignmentId ?? "new" }),
     enabled: !isNew,
@@ -56,7 +60,7 @@ export function AssignmentDetail({ assignmentId }: { assignmentId: string | null
   const form = useForm({
     defaultValues: {
       email: "",
-      scopeKeys: [] as string[],
+      scopeKeys: isNew ? preselectedScopeKeys(searchParams.getAll("scope")) : ([] as string[]),
     },
     onSubmit: async ({ value }) => {
       await mutation.mutateAsync({
@@ -246,6 +250,11 @@ export function AssignmentDetail({ assignmentId }: { assignmentId: string | null
       />
     </>
   );
+}
+
+/** The keys a grant link preselected, in the order it named them, without blanks or repeats. */
+export function preselectedScopeKeys(scopeParams: readonly string[]): string[] {
+  return [...new Set(scopeParams.map((key) => key.trim()).filter(Boolean))];
 }
 
 function validateEmail(value: unknown): string | undefined {
