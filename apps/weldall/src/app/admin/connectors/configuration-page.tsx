@@ -381,7 +381,7 @@ export function ManagedConfiguration() {
         actionLabel="Delete connector"
         description={
           action
-            ? `Permanently delete ${action.connector.config.name} and all its connections? This removes configuration, authorization attempts and stored credentials from Weldall, but does not revoke provider access. Ask owners to disconnect first, or remove the OAuth application in your provider's administration console. This may affect other users and applications sharing the OAuth client; existing tokens may remain valid according to the provider's policies. In-flight requests may still finish.`
+            ? `Permanently delete ${action.connector.config.name} and all its connections? This removes configuration, authorization attempts and stored credentials from Weldall, but does not revoke provider access. Ask owners to disconnect first, or remove the OAuth application in your provider's administration console. This may affect other users and applications sharing the OAuth client; existing tokens may remain valid according to the provider's policies. In-flight requests may still finish. This cannot be undone.`
             : "Confirm deletion."
         }
         isActionLoading={deleteMutation.isPending}

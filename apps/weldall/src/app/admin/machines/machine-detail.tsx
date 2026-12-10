@@ -36,6 +36,49 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
 });
 
 /**
+ * What a revocation takes away, in one sentence: the key and the machine that holds it by name,
+ * what stops working, and that nothing brings it back. The resource delete dialog states the same
+ * three things in the same shape.
+ */
+export function revokeKeyDescription(machineName: string, kid: string): string {
+  return `Revoke ${kid} on ${machineName}? It stops every token the machine signed with that key from being accepted, so any client still presenting one is refused until the machine registers a new key. This cannot be undone.`;
+}
+
+/** The revoke confirmation, in the shape the resource delete dialog uses. */
+export function RevokeKeyDialog({
+  machineName,
+  clientKey,
+  isPending,
+  onCancel,
+  onConfirm,
+}: {
+  machineName: string | undefined;
+  // Not `key`: React reserves that name for reconciliation and never passes it to the component.
+  clientKey: MachineClientDto["keys"][number] | null;
+  isPending: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <AlertDialog
+      actionLabel="Revoke public key"
+      description={
+        clientKey
+          ? revokeKeyDescription(machineName ?? "this machine", clientKey.kid)
+          : "Revoke this public key?"
+      }
+      isActionLoading={isPending}
+      isOpen={clientKey !== null}
+      onAction={onConfirm}
+      onOpenChange={(open) => {
+        if (!open && !isPending) onCancel();
+      }}
+      title="Revoke public key?"
+    />
+  );
+}
+
+/**
  * `machine` is the record the page already read, so the first paint is the machine itself rather
  * than a spinner. The query keeps it live after a save, a key registration or a revoke.
  */
@@ -618,27 +661,19 @@ export function MachineDetail({
         ) : null}
       </div>
 
-      <AlertDialog
-        actionLabel="Revoke public key"
-        description={
-          keyToRevoke
-            ? `Revoke ${keyToRevoke.kid}? Tokens signed with this key will no longer be accepted.`
-            : "Revoke this public key?"
-        }
-        isActionLoading={revokeKeyMutation.isPending}
-        isOpen={Boolean(keyToRevoke)}
-        onAction={() => {
+      <RevokeKeyDialog
+        clientKey={keyToRevoke}
+        machineName={machine?.name}
+        isPending={revokeKeyMutation.isPending}
+        onCancel={() => {
+          revokeKeyMutation.reset();
+          setKeyToRevoke(null);
+        }}
+        onConfirm={() => {
           if (machine && keyToRevoke) {
             revokeKeyMutation.mutate({ clientId: machine.id, keyId: keyToRevoke.id });
           }
         }}
-        onOpenChange={(open) => {
-          if (!open && !revokeKeyMutation.isPending) {
-            revokeKeyMutation.reset();
-            setKeyToRevoke(null);
-          }
-        }}
-        title="Revoke public key?"
       />
     </>
   );
