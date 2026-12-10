@@ -232,12 +232,29 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         enableSorting: false,
         cell: ({ row }) => {
           const label = row.original.subjectLabel ?? row.original.subjectId;
-          return label ? (
-            <OverflowFade title={label}>
-              <Text>{label}</Text>
-            </OverflowFade>
-          ) : (
-            <Text color="secondary">None</Text>
+          if (!label) return <Text color="secondary">None</Text>;
+          const keyId = auditKeyId(row.original.metadata);
+          const assignmentHref = auditAssignmentHref(row.original);
+          return (
+            <div className="grid gap-0.5">
+              <OverflowFade title={label}>
+                <Link href={auditSubjectHref(row.original)} className="underline">
+                  <Text>{label}</Text>
+                </Link>
+              </OverflowFade>
+              {keyId ? (
+                <Text color="secondary" type="supporting">
+                  Key <code>{keyId}</code>
+                </Text>
+              ) : null}
+              {assignmentHref ? (
+                <Link href={assignmentHref} className="underline">
+                  <Text color="secondary" type="supporting">
+                    What this person holds
+                  </Text>
+                </Link>
+              ) : null}
+            </div>
           );
         },
       },
@@ -514,6 +531,33 @@ function auditExportHref(filters: AuditListFilters, subject: string, sort: strin
   }
   if (subject) params.set("subject", subject);
   return `/admin/audit/export?${params.toString()}`;
+}
+
+/**
+ * The filtered log the overview links to for the same event: its type plus the object it names, or
+ * the actor when it names none. A row read here opens what the same row opens on the overview.
+ * shortcut: the overview keeps its own copy in src/app/admin/page.tsx; the test renders both and
+ * compares the href, so fold them into one module the next time that page is edited.
+ */
+function auditSubjectHref(event: AuditRow): string {
+  const params = new URLSearchParams({ eventType: event.eventType });
+  if (event.subjectLabel) params.set("subject", event.subjectLabel);
+  else if (event.actorEmail) params.set("email", event.actorEmail);
+  return `/admin/audit?${params.toString()}`;
+}
+
+/** A key row names its client, so the key id is the only thing that tells two keys apart. */
+function auditKeyId(metadata: unknown): string | null {
+  const record = typeof metadata === "object" && metadata !== null ? metadata : {};
+  const kid = (record as Record<string, unknown>).kid;
+  return typeof kid === "string" && kid.trim() ? kid.trim() : null;
+}
+
+/** A person's row answers "what does this person hold" on the assignment view, filtered to them. */
+function auditAssignmentHref(event: AuditRow): string | null {
+  return event.subjectType === "email_scope_assignment" && event.subjectLabel
+    ? `/admin/assignments?q=${encodeURIComponent(event.subjectLabel)}`
+    : null;
 }
 
 /**
