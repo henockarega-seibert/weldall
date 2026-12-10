@@ -95,26 +95,72 @@ async function renderResourcesPage() {
   return renderToStaticMarkup(await ResourcesPage({ searchParams: Promise.resolve({}) }));
 }
 
+/** One row's "Your access" cell: the surface the availability claim has to hold on. */
+function accessCell(html: string, key: string): string {
+  const start = html.indexOf(`id="directory-row-${key}"`);
+  if (start < 0) throw new Error(`no row ${key} in the resources table`);
+  const cells = html.slice(start, html.indexOf("</tr>", start)).split("<td");
+  return cells[cells.length - 1] ?? "";
+}
+
 describe("the resources list says what access each reader has", () => {
-  it("names the column for the reader and labels the states in their own words", async () => {
+  it("names the column for the reader and labels each row's state in their own words", async () => {
     const html = await renderResourcesPage();
 
     expect(html).toContain("Your access");
     expect(html).not.toContain("Availability");
     // The CRM resource is reachable with the one scope the viewer holds, the expense service is not.
-    expect(html).toContain("Available to you");
-    expect(html).toContain("Locked");
+    expect(accessCell(html, "crm")).toContain("Available to you");
+    expect(accessCell(html, "expenses")).toContain("Locked");
   });
 
-  it("states what the column answers, above the table, and claims no scope for anyone else", async () => {
+  it("answers the cell from the scope set the scopes page prints, admin or not", async () => {
+    mocks.isAdminEmail.mockResolvedValue(true);
+
     const html = await renderResourcesPage();
 
-    expect(html).toContain(
-      "Available to you means you hold at least one of the scopes this resource supports",
-    );
-    expect(html).toContain("Locked means you hold none.");
+    // /scopes prints effectiveScopesFor for the same reader, so the cell has to answer from it.
+    expect(mocks.effectiveScopesFor).toHaveBeenCalledWith("viewer@example.com");
+    expect(accessCell(html, "expenses")).toContain("Locked");
+    expect(accessCell(html, "expenses")).not.toContain("Available to you");
+    expect(accessCell(html, "crm")).toContain("Available to you");
+  });
+
+  it("moves the cell when the held scopes move, so the flag alone never decides it", async () => {
+    mocks.isAdminEmail.mockResolvedValue(true);
+    mocks.effectiveScopesFor.mockResolvedValue(["expenses:read"]);
+
+    const html = await renderResourcesPage();
+
+    expect(accessCell(html, "expenses")).toContain("Available to you");
+    expect(accessCell(html, "crm")).toContain("Locked");
+  });
+
+  it("carries the admin fact in a marker of its own, beside the availability words", async () => {
+    mocks.isAdminEmail.mockResolvedValue(true);
+
+    const html = await renderResourcesPage();
+
+    expect(accessCell(html, "expenses")).toContain("You administer this");
+    // The marker is separate: the words around it still answer for the reader's own scopes.
+    expect(accessCell(html, "expenses")).toContain("Locked");
+  });
+
+  it("shows no admin marker to a reader who does not administer", async () => {
+    const html = await renderResourcesPage();
+
+    expect(html).not.toContain("You administer this");
+  });
+
+  it("claims no scope for anyone else and offers no 'or you administer' shortcut", async () => {
+    mocks.isAdminEmail.mockResolvedValue(true);
+
+    const html = await renderResourcesPage();
+
     // M10: the page claimed an administrator holds every scope, which /scopes contradicts.
     expect(html).not.toContain("An administrator holds every scope.");
+    // Q1: the admin fact belongs in the marker, not in the availability rule.
+    expect(html).not.toContain("or you administer Weldall");
   });
 });
 

@@ -1,3 +1,4 @@
+import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -24,6 +25,7 @@ interface ResourceRow {
   key: string;
   name: string;
   description: string;
+  /** True when the viewer holds at least one scope: the same set the scopes page prints. */
   available: boolean;
   missingScopes: string[];
   /** Read only for the detail view of a resource the viewer may reach. */
@@ -33,7 +35,7 @@ interface ResourceRow {
 const cellClassName = "border-b border-[color:var(--color-border)] px-3 py-2 align-middle";
 
 /** The public list: names, descriptions and availability, never the internal address. */
-async function loadResourceRows(email: string, isAdmin: boolean): Promise<ResourceRow[]> {
+async function loadResourceRows(email: string): Promise<ResourceRow[]> {
   const [resources, heldScopes] = await Promise.all([
     db.downstreamResource.findMany({
       where: { enabled: true },
@@ -59,7 +61,7 @@ async function loadResourceRows(email: string, isAdmin: boolean): Promise<Resour
       key: resource.key,
       name: resource.name,
       description: scopes.map((scope) => scope.description).join(" "),
-      available: isAdmin || missingScopes.length < scopes.length,
+      available: missingScopes.length < scopes.length,
       missingScopes,
       resourceIdentifier: resource.resourceIdentifier,
     };
@@ -91,7 +93,7 @@ export default async function ResourcesPage({
     appsOffered(),
     searchParams,
   ]);
-  const rows = await loadResourceRows(session.user.email, isAdmin);
+  const rows = await loadResourceRows(session.user.email);
   const selectedKey = typeof params.resource === "string" ? params.resource : undefined;
   const selected = rows.find((row) => row.key === selectedKey);
 
@@ -115,6 +117,9 @@ export default async function ResourcesPage({
             <p className="directory-table-empty">
               Your access answers for you: Available to you means you hold at least one of the
               scopes this resource supports, and Locked means you hold none.
+              {isAdmin
+                ? " You administer this marks a resource whose access you can change."
+                : null}
             </p>
             <ResizableTable
               className="directory-table"
@@ -155,11 +160,16 @@ export default async function ResourcesPage({
                     </td>
                     <td className={cellClassName}>{row.description}</td>
                     <td className={cellClassName}>
-                      {row.available ? (
-                        <StatusBadge label="Available to you" state="enabled" />
-                      ) : (
-                        <StatusBadge cause="missing-permission" state="disabled" />
-                      )}
+                      <span className="inline-flex flex-wrap items-center gap-2">
+                        {row.available ? (
+                          <StatusBadge label="Available to you" state="enabled" />
+                        ) : (
+                          <StatusBadge cause="missing-permission" state="disabled" />
+                        )}
+                        {/* The admin fact is its own marker, so the availability words keep
+                            meaning exactly what the legend says they mean. */}
+                        {isAdmin ? <Badge label="You administer this" variant="info" /> : null}
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -184,7 +194,7 @@ export default async function ResourcesPage({
                     <code>{selected.key}</code>
                   </dd>
                 </div>
-                {selected.available ? (
+                {isAdmin || selected.available ? (
                   <div>
                     <dt>Internal address</dt>
                     <dd>
