@@ -179,6 +179,17 @@ function notFoundError() {
   return new mocks.AdminDomainError("NOT_FOUND", "Machine client not found.");
 }
 
+// The form flags a required field in two places: the label word and aria-required on the input.
+function inputByPlaceholder(html: string, placeholder: string): string {
+  return html.match(new RegExp(`<input[^>]*placeholder="${placeholder}"[^>]*>`))?.[0] ?? "";
+}
+
+function labelForInput(html: string, input: string): string {
+  const id = input.match(/id="([^"]+)"/)?.[1];
+  if (!id) return "";
+  return html.match(new RegExp(`<label for="${id}"[^>]*>([\\s\\S]*?)</label>`))?.[1] ?? "";
+}
+
 describe("machine credential administration gate", () => {
   it("redirects a visitor without a session to the login page", async () => {
     mocks.getSession.mockResolvedValue(null);
@@ -299,6 +310,47 @@ describe("machine detail route", () => {
     await expect(
       generateMetadata({ params: Promise.resolve({ machineId: "gone" }) }),
     ).resolves.toEqual({ title: "Machine not found" });
+  });
+});
+
+describe("machine identity fields", () => {
+  it("renders the stored client id and name in their inputs", async () => {
+    mocks.getMachineClient.mockResolvedValue(machineFixture());
+
+    const html = renderToStaticMarkup(
+      await MachinePage({ params: Promise.resolve({ machineId: "machine-1" }) }),
+    );
+
+    expect(inputByPlaceholder(html, "expenses-a")).toContain('value="dev-expenses-reader"');
+    expect(inputByPlaceholder(html, "Expenses A")).toContain(
+      'value="Development expenses reader"',
+    );
+  });
+
+  it("does not label the fixed client id as a required field", async () => {
+    mocks.getMachineClient.mockResolvedValue(machineFixture());
+
+    const html = renderToStaticMarkup(
+      await MachinePage({ params: Promise.resolve({ machineId: "machine-1" }) }),
+    );
+
+    const clientId = inputByPlaceholder(html, "expenses-a");
+    expect(clientId).toContain('disabled=""');
+    expect(clientId).not.toContain('aria-required="true"');
+    expect(labelForInput(html, clientId)).not.toContain("Required");
+    // The name stays editable, so it keeps the required marker.
+    const nameInput = inputByPlaceholder(html, "Expenses A");
+    expect(labelForInput(html, nameInput)).toContain("Required");
+  });
+
+  it("keeps the client id required while it is still editable", () => {
+    const html = renderToStaticMarkup(<MachineDetail machineId={null} />);
+
+    const clientId = inputByPlaceholder(html, "expenses-a");
+    expect(clientId).toContain('value=""');
+    expect(clientId).not.toContain("disabled");
+    expect(clientId).toContain('aria-required="true"');
+    expect(labelForInput(html, clientId)).toContain("Required");
   });
 });
 

@@ -118,15 +118,17 @@ export function MachineDetail({
     }),
   );
 
+  // Seed from the record the page already read, so the first render carries the stored identity
+  // instead of empty inputs that only fill in once an effect has run.
   const machineForm = useForm({
     defaultValues: {
-      clientId: "",
-      name: "",
-      enabled: true,
+      clientId: machineQuery.data?.clientId ?? "",
+      name: machineQuery.data?.name ?? "",
+      enabled: machineQuery.data?.enabled ?? true,
       kid: "",
       publicJwk: "",
-      resourceIds: [] as string[],
-      scopeIds: [] as string[],
+      resourceIds: machineQuery.data?.access.resourceIds ?? [],
+      scopeIds: machineQuery.data?.access.scopeIds ?? [],
     },
     onSubmit: async ({ value }) => {
       if (machineQuery.data) {
@@ -290,7 +292,9 @@ export function MachineDetail({
                   {(field) => (
                     <TextInput
                       isDisabled={!isNew}
-                      isRequired
+                      // The client id is fixed after creation, and a disabled control is not a field
+                      // the reader must fill in.
+                      isRequired={isNew}
                       label="Client ID"
                       onBlur={field.handleBlur}
                       onChange={field.handleChange}
