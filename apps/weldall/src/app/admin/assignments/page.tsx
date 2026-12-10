@@ -11,11 +11,11 @@ export default function AssignmentsPage() {
       title="Scope assignments"
       description={
         <>
-          An assignment grants scopes to one email address, so a person holds exactly the access
-          those scopes give. An assignment can be created before the person's first sign-in, so the
-          scopes are already in place when they arrive.{" "}
+          The table below lists email assignments. An assignment grants scopes to one email address,
+          so a person holds exactly the access those scopes give. An assignment can be created
+          before the person's first sign-in, so the scopes are already in place when they arrive.{" "}
           <Link href="/admin/scopes" className="underline">
-            Admin scopes
+            Scopes
           </Link>{" "}
           lists what each key means, and{" "}
           <Link href="/admin/group-assignments" className="underline">

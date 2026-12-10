@@ -22,6 +22,7 @@ import {
   isInteractiveTableTarget,
   OverflowFade,
   ResizableTableHeader,
+  tableResultCountText,
   TableRowAction,
 } from "../resizable-table";
 
@@ -168,7 +169,7 @@ export function GroupAssignmentsPage() {
       ) : null}
       {assignmentsQuery.error ? null : isEmpty ? (
         <Card>
-          <GroupAssignmentsEmptyState />
+          <GroupAssignmentsEmptyState total={assignmentsQuery.data?.total ?? 0} />
         </Card>
       ) : (
         <div>
@@ -255,9 +256,12 @@ export function GroupAssignmentsPage() {
   );
 }
 
-function GroupAssignmentsEmptyState() {
+function GroupAssignmentsEmptyState({ total }: { total: number }) {
   return (
     <div className="flex flex-col gap-1">
+      <div aria-live="polite" className="min-h-[1.25rem]" role="status">
+        {tableResultCountText(total, false, { one: "group assignment", many: "group assignments" })}
+      </div>
       <Text>Group assignments need a group provider.</Text>
       <Text color="secondary">
         An assignment maps one directory group to scopes, so the provider that reads those groups
