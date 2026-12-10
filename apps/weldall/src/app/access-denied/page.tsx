@@ -106,19 +106,24 @@ export function AccessDeniedNotice({
   freshInstall,
   scopeKey,
   canGrant = false,
+  preview = false,
 }: {
   email: string;
   freshInstall: boolean;
   scopeKey: RequestableScope;
   /** Set by {@link canGrantScopes}; the default keeps the request for a reader who cannot grant. */
   canGrant?: boolean;
+  /** Set by the page when an administrator opens it to read the screen a denied person reports. */
+  preview?: boolean;
 }) {
   const { heading, route, purpose } = REQUESTABLE_SCOPES[scopeKey];
-  const explanation = freshInstall
-    ? `Your verified email does not have the ${scopeKey} scope. This installation has no administrator yet: the first administrator is created by the setup flow.`
-    : canGrant
-      ? `Your verified email does not have the ${scopeKey} scope. You hold ${ADMIN_SCOPE_KEY}, so you can grant it yourself.`
-      : `Your verified email does not have the ${scopeKey} scope. An administrator must grant it before you can ${purpose}.`;
+  const explanation = preview
+    ? `You hold ${ADMIN_SCOPE_KEY}, so this is the page a person without ${scopeKey} sees. The request below is the text they would send.`
+    : freshInstall
+      ? `Your verified email does not have the ${scopeKey} scope. This installation has no administrator yet: the first administrator is created by the setup flow.`
+      : canGrant
+        ? `Your verified email does not have the ${scopeKey} scope. You hold ${ADMIN_SCOPE_KEY}, so you can grant it yourself.`
+        : `Your verified email does not have the ${scopeKey} scope. An administrator must grant it before you can ${purpose}.`;
 
   return (
     <VStack gap={4} hAlign="start">
@@ -144,14 +149,21 @@ export default async function AccessDeniedPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user.email) redirect("/login");
 
-  // A session the guard admits is not denied, so it is sent to the surface the guard protects
-  // instead of being told it lacks a scope it holds. The granter check is the same one the
-  // statistics denial runs, so both surfaces offer a holder of the scope the assignment page.
-  const [scopeKey, canGrant] = await Promise.all([
-    denialScopeFor(session.user),
-    canGrantScopes(session.user),
-  ]);
-  if (!scopeKey) redirect(ADMIN_DENIAL.route);
+  const scopeKey = await denialScopeFor(session.user);
+  if (!scopeKey) {
+    // An administrator keeps the page: a support agent reads the denial a user reports, and a
+    // redirect to the overview would hide the screen they asked for.
+    return (
+      <PublicPage>
+        <AccessDeniedNotice
+          email={session.user.email}
+          freshInstall={false}
+          scopeKey={ADMIN_DENIAL.scopeKey}
+          preview
+        />
+      </PublicPage>
+    );
+  }
 
   // Only the fresh-install copy needs the administrator count, so it is read after the verdict.
   const freshInstall = await hasNoAdministrators();
@@ -162,7 +174,6 @@ export default async function AccessDeniedPage() {
         email={session.user.email}
         freshInstall={freshInstall}
         scopeKey={scopeKey}
-        canGrant={canGrant}
       />
     </PublicPage>
   );
