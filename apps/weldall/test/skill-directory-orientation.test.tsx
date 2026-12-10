@@ -82,7 +82,10 @@ vi.mock("../src/app/_components/directory-user-menu", () => ({ DirectoryUserMenu
 import AgentsPage, { metadata as agentsMetadata } from "../src/app/agents/page";
 import AppsPage, { metadata as appsMetadata } from "../src/app/apps/page";
 import SkillsPage, { metadata as skillsMetadata } from "../src/app/skills/page";
-import { SkillDirectoryOrientation } from "../src/app/_components/skill-directory-orientation";
+import {
+  SKILLS_TITLE_ID,
+  SkillDirectoryOrientation,
+} from "../src/app/_components/skill-directory-orientation";
 
 const DESCRIPTION =
   "This directory lists the agent skills this deployment publishes, with a lock on the ones your scopes do not unlock yet.";
@@ -92,6 +95,7 @@ const skill = (
   updatedAt: string,
   available = true,
   missingScopes: string[] = ["reports:read"],
+  tags: string[] = [],
 ): VisibleSkill => ({
   slug,
   title: `Title ${slug}`,
@@ -101,6 +105,7 @@ const skill = (
   available,
   missingScopes: available ? [] : missingScopes,
   updatedAt,
+  meta: { tags },
   source: { type: "admin" },
 });
 
@@ -144,13 +149,14 @@ const app = (name: string): VisibleApp => ({
 });
 
 /** Both the band and the grid read the directory query from the URL. */
-const withDirectoryQuery = (element: React.ReactElement) =>
-  createElement(NuqsTestingAdapter, null, element);
+const withDirectoryQuery = (element: React.ReactElement, searchParams?: string) =>
+  createElement(NuqsTestingAdapter, searchParams ? { searchParams } : null, element);
 
 const renderBand = (skills: readonly VisibleSkill[]) =>
   renderToStaticMarkup(withDirectoryQuery(<SkillDirectoryOrientation skills={skills} />));
 
-const renderSkillsPage = async () => renderToStaticMarkup(withDirectoryQuery(await SkillsPage()));
+const renderSkillsPage = async (searchParams?: string) =>
+  renderToStaticMarkup(withDirectoryQuery(await SkillsPage(), searchParams));
 
 /** Every heading level in document order. */
 const headingLevels = (html: string) =>
@@ -158,6 +164,34 @@ const headingLevels = (html: string) =>
 
 const recentLinks = (html: string) =>
   [...html.matchAll(/href="\/skill\/([^"]+)"/gu)].map((match) => match[1]);
+
+/** The name a region takes from the heading its aria-labelledby points at. */
+function regionName(html: string): string | null {
+  const region = /<div[^>]*role="region"[^>]*>/u.exec(html)?.[0];
+  const id = region ? /aria-labelledby="([^"]+)"/u.exec(region)?.[1] : undefined;
+  if (!id) return null;
+  const target = new RegExp(`<h([1-6]) id="${id}"[^>]*>([\\s\\S]*?)</h\\1>`, "u").exec(html);
+  return target ? (target[2] ?? "").replace(/<[^>]+>/gu, "").trim() : null;
+}
+
+/** Every live region's text, in document order. */
+const statusTexts = (html: string) =>
+  [...html.matchAll(/<p[^>]*role="status"[^>]*>([\s\S]*?)<\/p>/gu)].map((match) =>
+    (match[1] ?? "").replace(/<[^>]+>/gu, "").trim(),
+  );
+
+/** Each card article with the heading that names it, resolved through its own id. */
+const cardNames = (html: string) =>
+  [...html.matchAll(/<article aria-labelledby="([^"]+)"[^>]*>([\s\S]*?)<\/article>/gu)].map(
+    (match) => ({
+      id: match[1] ?? "",
+      name:
+        new RegExp(`<h3[^>]*id="${match[1]}"[^>]*>([\\s\\S]*?)</h3>`, "u")
+          .exec(match[2] ?? "")?.[1]
+          ?.replace(/<[^>]+>/gu, "")
+          .trim() ?? null,
+    }),
+  );
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -179,7 +213,7 @@ describe("skill directory orientation band", () => {
     const html = await renderSkillsPage();
     const levels = headingLevels(html);
     const bandStart = html.indexOf('class="skill-directory-intro"');
-    const titleIndex = html.indexOf("<h1>Skills</h1>");
+    const titleIndex = html.indexOf(`<h1 id="${SKILLS_TITLE_ID}">Skills</h1>`);
 
     expect(titleIndex).toBeGreaterThan(bandStart);
     expect(titleIndex).toBeLessThan(html.indexOf("</section>", bandStart));
@@ -314,6 +348,71 @@ describe("skill directory orientation band", () => {
     expect(html).toContain("0 of 1 skills available to you");
     expect(html).toContain("No skill is available to you yet");
     expect(html).toContain('href="/scopes"');
+  });
+});
+
+describe("the skill directory's accessible names", () => {
+  it("names the band from the page heading, and keeps that name through a tag filter", async () => {
+    mocks.listVisibleSkills.mockResolvedValue({
+      items: [
+        skill("alpha", "2026-01-01T00:00:00.000Z", true, [], ["budgeting"]),
+        skill("beta", "2026-01-02T00:00:00.000Z"),
+      ],
+      warnings: [],
+    });
+
+    const unfiltered = await renderSkillsPage();
+    const filtered = await renderSkillsPage("?tag=budgeting");
+
+    // The landmark answers to the page's own heading, not to a count.
+    expect(regionName(unfiltered)).toBe("Skills");
+    expect(headingLevels(unfiltered).indexOf(1)).toBe(0);
+    // The filter changes what the list holds; it does not rename the landmark.
+    expect(statusTexts(filtered)).toContain("1 available");
+    expect(regionName(filtered)).toBe(regionName(unfiltered));
+  });
+
+  it("prints the availability count in a live region, not in the landmark's name", async () => {
+    mocks.listVisibleSkills.mockResolvedValue({
+      items: [
+        skill("alpha", "2026-01-01T00:00:00.000Z"),
+        skill("locked", "2026-01-03T00:00:00.000Z", false),
+      ],
+      warnings: [],
+    });
+
+    const html = await renderSkillsPage();
+
+    // The same numbers a sighted reader sees, in the regions that announce a change.
+    expect(statusTexts(html)).toEqual([
+      "1 of 2 skills available to you, 1 locked",
+      "1 available, 1 locked",
+    ]);
+    expect(html).toContain(`id="${SKILLS_TITLE_ID}">Skills</h1>`);
+    // Nothing names a landmark with the number that moves.
+    expect(regionName(html)).not.toMatch(/\d+ of \d+/u);
+    expect(html).not.toContain('aria-labelledby="skill-availability"');
+  });
+
+  it("names every card article with the heading it carries", async () => {
+    mocks.listVisibleSkills.mockResolvedValue({
+      items: [
+        skill("alpha", "2026-01-01T00:00:00.000Z"),
+        skill("closed", "2026-01-04T00:00:00.000Z", false, ["reports:read", "reports:write"]),
+      ],
+      warnings: [],
+    });
+
+    const html = await renderSkillsPage();
+    const cards = cardNames(html);
+
+    expect(cards).toEqual([
+      { id: "skill-alpha", name: "Title alpha" },
+      { id: "skill-closed", name: "Title closed" },
+    ]);
+    // A locked card is named too: the article's name is its title, not its lock state.
+    expect(cards.every(({ name }) => Boolean(name))).toBe(true);
+    expect(new Set(cards.map(({ name }) => name)).size).toBe(cards.length);
   });
 });
 

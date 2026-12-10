@@ -62,16 +62,23 @@ vi.mock("../src/app/_components/directory-user-menu", () => ({ DirectoryUserMenu
 
 import ScopesPage from "../src/app/scopes/page";
 import SkillsPage from "../src/app/skills/page";
+import { SKILLS_TITLE_ID } from "../src/app/_components/skill-directory-orientation";
 
-const skill = (slug: string, title: string): VisibleSkill => ({
+const skill = (
+  slug: string,
+  title: string,
+  tags: string[] = [],
+  available = true,
+): VisibleSkill => ({
   slug,
   title,
   preview: `${title} preview`,
-  requiredScopes: [],
+  requiredScopes: available ? [] : ["reports:read"],
   visibility: "DEFAULT",
-  available: true,
-  missingScopes: [],
+  available,
+  missingScopes: available ? [] : ["reports:read"],
   updatedAt: "2026-01-01T00:00:00.000Z",
+  meta: { tags },
   source: { type: "admin" },
 });
 
@@ -98,6 +105,38 @@ const headings = (html: string) =>
 
 const SCOPES_SENTENCE = "The table lists the scopes you hold.";
 const SCOPES_TITLE = '<h1 id="directory-table-title"';
+
+/** The name a region takes from the heading its aria-labelledby points at. */
+function regionName(html: string): string | null {
+  const region = /<div[^>]*role="region"[^>]*>/u.exec(html)?.[0];
+  const id = region ? /aria-labelledby="([^"]+)"/u.exec(region)?.[1] : undefined;
+  if (!id) return null;
+  const target = new RegExp(`<h([1-6]) id="${id}"[^>]*>([\\s\\S]*?)</h\\1>`, "u").exec(html);
+  return target ? (target[2] ?? "").replace(/<[^>]+>/gu, "").trim() : null;
+}
+
+/** Every live region's text, in document order. */
+const statusTexts = (html: string) =>
+  [...html.matchAll(/<p[^>]*role="status"[^>]*>([\s\S]*?)<\/p>/gu)].map((match) =>
+    (match[1] ?? "").replace(/<[^>]+>/gu, "").trim(),
+  );
+
+/** Each card article with the heading that names it, resolved through its own id. */
+const cardNames = (html: string) =>
+  [...html.matchAll(/<article aria-labelledby="([^"]+)"[^>]*>([\s\S]*?)<\/article>/gu)].map(
+    (match) => ({
+      id: match[1] ?? "",
+      name:
+        new RegExp(`<h3[^>]*id="${match[1]}"[^>]*>([\\s\\S]*?)</h3>`, "u")
+          .exec(match[2] ?? "")?.[1]
+          ?.replace(/<[^>]+>/gu, "")
+          .trim() ?? null,
+    }),
+  );
+
+/** The classes on one heading, so a test names the heading it means. */
+const headingClass = (html: string, level: number, text: string) =>
+  new RegExp(`<h${level} class="([^"]*)"[^>]*>${text}</h${level}>`, "u").exec(html)?.[1] ?? "";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -145,6 +184,89 @@ describe("skill directory heading outline", () => {
         (levels[index] ?? 0) + 1,
       );
     });
+  });
+});
+
+describe("skill directory names", () => {
+  it("names the band from the page heading, and keeps that name through a tag filter", async () => {
+    mocks.listVisibleSkills.mockResolvedValue({
+      items: [skill("alpha", "Alpha skill", ["budgeting"]), skill("beta", "Beta skill")],
+      warnings: [],
+    });
+
+    const unfiltered = await renderSkillsPage();
+    const filtered = await renderSkillsPage("?tag=budgeting");
+
+    // The region is called what the page is called, and the name is the h1's own text.
+    expect(regionName(unfiltered)).toBe("Skills");
+    expect(unfiltered).toContain(`id="${SKILLS_TITLE_ID}"`);
+    expect(headings(unfiltered).filter(({ level }) => level === 1)).toEqual([
+      { level: 1, text: "Skills" },
+    ]);
+    // A filter narrows the list; it does not rename the landmark.
+    expect(statusTexts(filtered)).toContain("1 available");
+    expect(regionName(filtered)).toBe(regionName(unfiltered));
+  });
+
+  it("prints both counts in live regions, never in a landmark's name", async () => {
+    mocks.listVisibleSkills.mockResolvedValue({
+      items: [
+        skill("alpha", "Alpha skill", ["budgeting"]),
+        skill("beta", "Beta skill"),
+        skill("closed", "Closed skill", [], false),
+      ],
+      warnings: [],
+    });
+
+    const html = await renderSkillsPage();
+
+    // The inventory count and the list's own count, each in a region that announces a change.
+    expect(statusTexts(html)).toEqual([
+      "2 of 3 skills available to you, 1 locked",
+      "2 available, 1 locked",
+    ]);
+    // The count moved out of the name, so no landmark is named by a number that moves.
+    expect(regionName(html)).not.toMatch(/\d+ of \d+/u);
+    expect(html).not.toContain('aria-label="Available skills:');
+  });
+
+  it("names every card article with the heading it carries", async () => {
+    mocks.listVisibleSkills.mockResolvedValue({
+      items: [skill("alpha", "Alpha skill"), skill("beta", "Beta skill")],
+      warnings: [],
+    });
+
+    const html = await renderSkillsPage();
+    const cards = cardNames(html);
+
+    expect(cards).toEqual([
+      { id: "skill-alpha", name: "Alpha skill" },
+      { id: "skill-beta", name: "Beta skill" },
+    ]);
+    // Every article has a name, and no two cards answer to the same one.
+    expect(cards.every(({ name }) => Boolean(name))).toBe(true);
+    expect(new Set(cards.map(({ name }) => name)).size).toBe(cards.length);
+  });
+
+  it("sets the section and card headings from the shipped heading scale", async () => {
+    mocks.listVisibleSkills.mockResolvedValue({
+      items: [skill("alpha", "Alpha skill")],
+      warnings: [],
+    });
+
+    const html = await renderSkillsPage();
+    const section = headingClass(html, 2, "All skills");
+    const recent = headingClass(html, 2, "Recently updated");
+    const card = headingClass(html, 3, "Alpha skill");
+
+    // Both sections sit at level 2 and the card at level 3, each from the theme's own classes.
+    expect(section).toContain("astryx-heading level-2");
+    expect(recent).toContain("astryx-heading level-2");
+    expect(card).toContain("astryx-heading level-3");
+    // No heading reinvents size, leading, tracking, weight or case next to the token.
+    for (const value of [section, recent, card]) {
+      expect(value).not.toMatch(/text-\[|leading-\[|tracking-\[|font-weight:|capitalize/u);
+    }
   });
 });
 

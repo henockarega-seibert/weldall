@@ -152,7 +152,7 @@ export function SkillDirectory({
     () => sortSkillsForDirectory(filteredSkills, sort, retrievalCounts),
     [filteredSkills, retrievalCounts, sort],
   );
-  // The count comes from the same array the region renders, so the two cannot disagree.
+  // The count comes from the same array the list renders, so the two cannot disagree.
   const availableCount = sortedSkills.filter((skill) => skill.available).length;
   const lockedCount = sortedSkills.length - availableCount;
   const tagOptions = useMemo(() => {
@@ -198,17 +198,19 @@ export function SkillDirectory({
   }
 
   return (
-    <section
-      className="skill-directory-layout"
-      aria-label={`Available skills: ${availableCount} of ${sortedSkills.length} available to you${
-        lockedCount ? `, ${lockedCount} locked` : ""
-      }`}
-    >
+    <section className="skill-directory-layout" aria-label="Skill results">
       <div className="skill-directory-results">
         <div className="skill-directory-results-heading">
-          <h2 className="m-0 text-lg font-semibold capitalize">
-            {activeTagFilter ? formatTagLabel(activeTagFilter) : "All skills"}
-          </h2>
+          <div>
+            <h2 className="astryx-heading level-2 m-0">
+              {activeTagFilter ? formatTagLabel(activeTagFilter) : "All skills"}
+            </h2>
+            {/* The status carries the count, so narrowing the list is announced and the region
+                keeps one name of its own. */}
+            <p className="m-0 text-sm text-[var(--color-text-secondary)]" role="status">
+              {availableCount} available{lockedCount ? `, ${lockedCount} locked` : ""}
+            </p>
+          </div>
           <div className="directory-heading-actions">
             <Selector
               changeAction={async (value) => {
@@ -310,12 +312,17 @@ export function SkillCard({
 }) {
   const resourceName = skill.source.type === "resource" ? skill.source.name.trim() : "";
   const preview = formatCardPreview(skill);
+  const titleId = `skill-${skill.slug}`;
   const style = {
     "--skill-card-animation-order": animationOrder,
   } as CSSProperties;
 
   return (
-    <article className={`skill-card${skill.available ? "" : " skill-card-locked"}`} style={style}>
+    <article
+      aria-labelledby={titleId}
+      className={`skill-card${skill.available ? "" : " skill-card-locked"}`}
+      style={style}
+    >
       <a
         aria-label={formatCardLinkLabel(skill)}
         className="skill-card-link"
@@ -330,8 +337,12 @@ export function SkillCard({
             seed={skill.slug}
           />
           <div className="skill-card-name">
-            {/* Level 3: the card sits under the directory's level-2 section heading. */}
-            <h3 className="m-0 min-w-0 flex-none text-[1.25rem] leading-[1.25] tracking-[-0.02em] [font-weight:650] [overflow-wrap:anywhere]">
+            {/* Level 3: the card sits under the directory's level-2 section heading, and the
+                heading names the article it titles. */}
+            <h3
+              className="astryx-heading level-3 m-0 min-w-0 flex-none [overflow-wrap:anywhere]"
+              id={titleId}
+            >
               {skill.title}
             </h3>
           </div>
