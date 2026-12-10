@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { Heading } from "@astryxdesign/core/Heading";
 import type { CliLogoUrls } from "@/server/branding";
 import { ThemeLogo } from "./theme-logo";
 import { WeldallLogo, WeldallMark } from "./weldall-logo";
@@ -27,9 +28,9 @@ export function DirectoryListHeader({
 }) {
   return (
     <section className="directory-table-layout" aria-labelledby={DIRECTORY_TITLE_ID}>
-      <div className="directory-table-heading">
-        <h1 id={DIRECTORY_TITLE_ID}>{title}</h1>
-      </div>
+      <Heading id={DIRECTORY_TITLE_ID} level={1}>
+        {title}
+      </Heading>
       <p className="skill-detail-muted">{qualifier}</p>
       {children}
     </section>

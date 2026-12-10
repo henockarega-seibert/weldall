@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
+import { Heading } from "@astryxdesign/core/Heading";
 import { isAdminEmail } from "@/server/admin/service";
 import {
   agentContent,
@@ -79,9 +80,9 @@ export default async function AgentsPage() {
           // resource's own page in Resources. The resources list has no such control.
           <section aria-label="Agents" className="skill-directory-layout">
             <div className="skill-directory-results">
-              <div className="skill-directory-results-heading">
-                <h1>All agents</h1>
-              </div>
+              <Heading className="mb-4" level={1}>
+                All agents
+              </Heading>
               <div className="skill-directory-empty">
                 {/* One heading on the page, the level-1 above: this is the answer, not a section. */}
                 <p className="text-lg font-semibold">No agents are published yet</p>

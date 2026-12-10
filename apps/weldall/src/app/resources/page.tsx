@@ -1,5 +1,6 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
+import { Heading } from "@astryxdesign/core/Heading";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -128,9 +129,9 @@ export default async function ResourcesPage({
       </DirectoryHeader>
       <main className="public-page-main">
         <section className="directory-table-layout" aria-labelledby="resources-table-title">
-          <div className="directory-table-heading">
-            <h1 id="resources-table-title">Resources</h1>
-          </div>
+          <Heading id="resources-table-title" level={1}>
+            Resources
+          </Heading>
           <Card>
             <p className="directory-table-empty">
               Your access answers for you: Available to you means you hold at least one of the
@@ -206,8 +207,10 @@ export default async function ResourcesPage({
         </section>
         {selected ? (
           <section aria-labelledby="resource-detail-title" className="directory-table-layout">
-            <div className="directory-table-heading">
-              <h2 id="resource-detail-title">{selected.name}</h2>
+            <div className="flex items-center justify-between gap-4">
+              <Heading id="resource-detail-title" level={2}>
+                {selected.name}
+              </Heading>
               <a className="directory-table-empty" href="/resources">
                 Back to resources
               </a>
