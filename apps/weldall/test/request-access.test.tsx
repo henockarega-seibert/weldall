@@ -22,6 +22,16 @@ vi.mock("@weldall/db", () => ({
   db: {
     emailScopeAssignment: { findMany: async () => [] },
     user: { findMany: async () => [] },
+    downstreamResource: {
+      findMany: async () => [
+        {
+          key: "contracts",
+          name: "Contract Service",
+          resourceIdentifier: "https://contracts.example.test",
+          scopes: [{ scope: { key: "contracts:read", description: "Read contracts" } }],
+        },
+      ],
+    },
   },
 }));
 vi.mock("@/server/admin/service", () => ({
@@ -46,6 +56,40 @@ vi.mock("@/server/branding", () => ({
   getEffectiveCliLogoUrls: async () => ({ light: "", dark: "" }),
 }));
 vi.mock("@/server/skills/catalogs", () => ({ refreshDueCatalogs: () => undefined }));
+// One locked skill, so a card renders and the branch under test is the one a card takes.
+vi.mock("@/server/skills/service", () => ({
+  listVisibleSkills: async () => ({
+    items: [
+      {
+        slug: "expense-review",
+        title: "Review expenses",
+        preview: "",
+        requiredScopes: ["expenses:read", "expenses:approve"],
+        visibility: "DEFAULT",
+        available: false,
+        missingScopes: ["expenses:read", "expenses:approve"],
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        source: { type: "admin" },
+      },
+    ],
+    warnings: [],
+    counts: { total: 1, available: 0, locked: 1 },
+  }),
+}));
+vi.mock("@/server/skills/retrieval-metrics", () => ({
+  getSkillRetrievalCountsBySlugs: async () => ({}),
+}));
+// Icon resolution reads two large icon catalogues and no assertion here is about an icon.
+vi.mock("@/server/skills/appearance-icons", () => ({ resolveLucideIconNode: () => null }));
+vi.mock("@/server/skills/brand-icons", () => ({ resolveBrandIcon: () => null }));
+vi.mock("@/server/directory/search", () => ({
+  countDirectoryScopes: async () => 30,
+  listDirectoryScopes: async () => [
+    { key: "weldall:administer", description: "Administer the deployment" },
+    { key: "expenses:read", description: "Read expenses" },
+  ],
+}));
+vi.mock("@/server/policy/resources", () => ({ effectiveScopesFor: async () => [] }));
 vi.mock("@/server/statistics/access", () => ({ canViewStatistics: async () => false }));
 // The real PublicPage resolves the session and the header, none of which a denial body renders.
 vi.mock("../src/app/_components/public-page", () => ({
@@ -53,7 +97,23 @@ vi.mock("../src/app/_components/public-page", () => ({
 }));
 // The directory shells around the empty state are not what these assertions are about.
 vi.mock("../src/app/_components/directory-header", () => ({
+  DIRECTORY_TITLE_ID: "directory-title",
   DirectoryHeader: ({ children }: { children?: React.ReactNode }) => <header>{children}</header>,
+  DirectoryListHeader: ({
+    children,
+    qualifier,
+    title,
+  }: {
+    children?: React.ReactNode;
+    qualifier: string;
+    title: string;
+  }) => (
+    <section aria-labelledby="directory-title">
+      <h1 id="directory-title">{title}</h1>
+      <p>{qualifier}</p>
+      {children}
+    </section>
+  ),
 }));
 vi.mock("../src/app/_components/directory-user-menu", () => ({ DirectoryUserMenu: () => null }));
 // The skills directory names the reader's own address in the request, so it needs a session.
@@ -67,6 +127,9 @@ import type { VisibleSkill } from "@/server/skills/service";
 import { AccessDeniedNotice } from "../src/app/access-denied/page";
 import AgentsPage from "../src/app/agents/page";
 import AppsPage from "../src/app/apps/page";
+import ResourcesPage from "../src/app/resources/page";
+import ScopesPage from "../src/app/scopes/page";
+import SkillsPage from "../src/app/skills/page";
 import {
   ASSIGNMENTS_ROUTE,
   COPY_ANNOUNCEMENT,
@@ -74,6 +137,7 @@ import {
   REQUESTED_LABEL,
   REQUESTED_NOTE,
   RequestAccess,
+  RequestedAccess,
   copyRequestAccessText,
   grantScopeHref,
   readRequestedRoutes,
@@ -155,6 +219,8 @@ function stubStorage() {
 
 beforeEach(() => {
   mocks.isAdminEmail.mockResolvedValue(false);
+  // The granter guard refuses unless a test says otherwise, so the request branch is the default.
+  mocks.requireAdminUser.mockRejectedValue(new Error("Administrator access is required."));
   mocks.getSession.mockResolvedValue({
     user: { id: "user-1", email: viewer },
     session: { id: "session-1" },
@@ -382,9 +448,8 @@ describe("requested state", () => {
 
     expect(html).toContain(REQUESTED_LABEL);
     expect(html).toContain(REQUESTED_NOTE);
-    expect(html).not.toContain("Request access");
-    expect(html).not.toContain("Please grant the");
     expect(html).not.toContain("Copy request");
+    expect(html).not.toContain("Please grant the");
   });
 
   it("keeps a requested card's state visible in text, not by colour alone", () => {
@@ -394,6 +459,24 @@ describe("requested state", () => {
     expect(html).toContain('role="status"');
     expect(REQUESTED_LABEL).not.toBe("");
     expect(REQUESTED_NOTE).not.toBe("");
+  });
+
+  it("confirms the sentence the clipboard holds, not just that a copy happened", async () => {
+    const writeText = stubClipboard(async () => undefined);
+    const sentence = requestAccessSentence({
+      email: viewer,
+      route: "/admin",
+      scopes: [ADMIN_SCOPE_KEY],
+    });
+
+    await copyRequestAccessText(sentence);
+    const html = renderToStaticMarkup(<RequestedAccess sentence={sentence} />);
+
+    // One string: what the clipboard holds is what the confirmation repeats.
+    expect(writeText).toHaveBeenCalledWith(sentence);
+    expect(html).toContain(REQUESTED_LABEL);
+    expect(readableText(html)).toContain(sentence);
+    expect(html).not.toContain("Copy request");
   });
 });
 
@@ -528,7 +611,7 @@ describe("the grant branch", () => {
 
     expect(html).toContain(`href="${ASSIGNMENTS_ROUTE}?scope=expenses:read"`);
     expect(html).toContain(">Grant it<");
-    expect(html).not.toContain("Request access");
+    expect(html).not.toContain("Copy request");
     // The reader can grant, so nothing tells them an administrator has to.
     expect(html).not.toContain("An administrator must grant");
     expect(html).not.toContain("Please grant the");
@@ -553,17 +636,97 @@ describe("the grant branch", () => {
   });
 });
 
+describe("the grant branch on the directory pages", () => {
+  /** The real page render, with the nuqs context a client directory needs. */
+  const renderSkillsPage = async () =>
+    renderToStaticMarkup(createElement(NuqsTestingAdapter, null, await SkillsPage()));
+
+  const renderScopesPage = async () =>
+    renderToStaticMarkup(
+      createElement(
+        NuqsTestingAdapter,
+        null,
+        await ScopesPage({ searchParams: Promise.resolve({}) }),
+      ),
+    );
+
+  const renderResourcesPage = async (resource?: string) =>
+    renderToStaticMarkup(
+      await ResourcesPage({ searchParams: Promise.resolve(resource ? { resource } : {}) }),
+    );
+
+  /** The granter guard admits this reader, the way `/statistics` learns it can offer the grant. */
+  const admitGranter = () =>
+    mocks.requireAdminUser.mockResolvedValue({ id: "user-1", email: administrator });
+
+  it("renders the admin /skills page with the grant link and no request control", async () => {
+    admitGranter();
+
+    const html = await renderSkillsPage();
+
+    expect(html).toContain(`href="${ASSIGNMENTS_ROUTE}?scope=expenses:read"`);
+    expect(readableText(html)).toContain(
+      "You hold the administrator scope, so you can grant the missing scopes yourself.",
+    );
+    // The grant happens on the assignment page, so nothing is offered for copying.
+    expect(html).not.toContain("Copy request");
+  });
+
+  it("keeps the request control on /skills for a reader who cannot grant", async () => {
+    const html = await renderSkillsPage();
+
+    expect(html).toContain('aria-label="Copy the access request for Review expenses"');
+    expect(html).not.toContain(ASSIGNMENTS_ROUTE);
+    expect(readableText(html)).toContain("An administrator must grant them.");
+  });
+
+  it("sends a granter from /scopes to the assignment list", async () => {
+    admitGranter();
+    const admin = await renderScopesPage();
+
+    expect(admin).toContain(`href="${ASSIGNMENTS_ROUTE}"`);
+    expect(readableText(admin)).toContain(
+      "You hold the administrator scope, so you can grant the others yourself.",
+    );
+    expect(readableText(admin)).not.toContain("granted by an administrator");
+
+    mocks.requireAdminUser.mockRejectedValue(new Error("Administrator access is required."));
+    const viewerMarkup = await renderScopesPage();
+
+    expect(viewerMarkup).not.toContain(ASSIGNMENTS_ROUTE);
+    expect(readableText(viewerMarkup)).toContain(
+      "Scopes you do not hold are granted by an administrator.",
+    );
+  });
+
+  it("sends a granter from /resources to the assignment page filtered by the missing scope", async () => {
+    admitGranter();
+    const admin = await renderResourcesPage("contracts");
+
+    expect(admin).toContain(`href="${ASSIGNMENTS_ROUTE}?scope=contracts:read"`);
+    expect(admin).toContain("Grant contracts:read in scope assignments");
+    expect(admin).not.toContain("An administrator must grant");
+
+    mocks.requireAdminUser.mockRejectedValue(new Error("Administrator access is required."));
+    const viewerMarkup = await renderResourcesPage("contracts");
+
+    expect(viewerMarkup).not.toContain(ASSIGNMENTS_ROUTE);
+    expect(readableText(viewerMarkup)).toContain(
+      "Missing scope: contracts:read. An administrator must grant it.",
+    );
+  });
+});
+
 describe("locked cards", () => {
   it("gives a locked card one quiet action and leaves the request block closed", () => {
     const html = cardMarkup();
 
-    expect(occurrences(html, ">Request access<")).toBe(1);
-    expect(html).toContain('aria-label="Request access to Review expenses"');
+    expect(occurrences(html, ">Copy request<")).toBe(1);
+    expect(html).toContain('aria-label="Copy the access request for Review expenses"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('type="button"');
     // Closed: no sentence and no copy button on the card until the action is used.
     expect(html).not.toContain("Please grant the");
-    expect(html).not.toContain("Copy request");
   });
 
   it("opens the existing request block, pre-filled with that card's missing scopes", () => {
@@ -576,7 +739,8 @@ describe("locked cards", () => {
     expect(html).toContain(cardSentence());
     expect(html).toContain('aria-expanded="true"');
     expect(occurrences(html, "Please grant the")).toBe(1);
-    expect(occurrences(html, "Copy request")).toBe(1);
+    // The card toggle and the block copy control both read Copy request.
+    expect(occurrences(html, "Copy request")).toBe(2);
   });
 
   it("keeps the block off the whole list until a reader opens one card", () => {
@@ -584,15 +748,14 @@ describe("locked cards", () => {
       .map((slug) => cardMarkup({ skill: createLockedSkill({ slug, title: `Skill ${slug}` }) }))
       .join("");
 
-    expect(occurrences(html, ">Request access<")).toBe(3);
+    expect(occurrences(html, ">Copy request<")).toBe(3);
     expect(occurrences(html, "Please grant the")).toBe(0);
-    expect(occurrences(html, "Copy request")).toBe(0);
   });
 
   it("leaves an available card without a request action", () => {
     const html = cardMarkup({ skill: createLockedSkill({ available: true, missingScopes: [] }) });
 
-    expect(html).not.toContain("Request access");
+    expect(html).not.toContain("Copy request");
     expect(html).not.toContain("Please grant the");
   });
 
