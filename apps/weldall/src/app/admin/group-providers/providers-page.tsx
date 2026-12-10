@@ -29,12 +29,14 @@ import type { GroupProviderDto } from "@/server/group-providers/service";
 import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
+import { GroupProvidersEmptyState } from "../empty-state";
 import {
   isInteractiveTableTarget,
   OverflowFade,
   ResizableTableHeader,
   TableRowAction,
 } from "../resizable-table";
+import { tableResultCountText } from "../table-count";
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -160,6 +162,11 @@ export function GroupProvidersPage() {
   const rows = table.getRowModel().rows;
   // With no rows the header grid labels nothing, so the empty state stands alone.
   const isEmpty = !providersQuery.isPending && rows.length === 0;
+  // The empty state prints this count itself, so a reader meets the total in one slot either way.
+  const count = tableResultCountText(providers.length, false, {
+    one: "group provider",
+    many: "group providers",
+  });
 
   return (
     <>
@@ -179,72 +186,74 @@ export function GroupProvidersPage() {
         />
       ) : null}
       {providersQuery.error ? null : isEmpty ? (
-        <Card>
-          <GroupProvidersEmptyState />
-        </Card>
+        <GroupProvidersEmptyState count={providers.length} />
       ) : (
-        <TableContext.Provider
-          value={{
-            density: "balanced",
-            dividers: "grid",
-            hasHover: false,
-            isStriped: false,
-            textOverflow: "wrap",
-            verticalAlign: "middle",
-          }}
-        >
-          <Card>
-            <div className="w-full overflow-x-auto" role="group" aria-label="Group providers table">
-              <table
-                className="admin-resizable-table table-fixed border-collapse text-left"
-                style={{ minWidth: "100%", width: table.getTotalSize() }}
+        <>
+          <div aria-live="polite" className="min-h-[1.25rem]" role="status">
+            <Text color="secondary" type="supporting">
+              {providersQuery.isPending ? "Loading group providers…" : count}
+            </Text>
+          </div>
+          <TableContext.Provider
+            value={{
+              density: "balanced",
+              dividers: "grid",
+              hasHover: false,
+              isStriped: false,
+              textOverflow: "wrap",
+              verticalAlign: "middle",
+            }}
+          >
+            <Card>
+              <div
+                className="w-full overflow-x-auto"
+                role="group"
+                aria-label="Group providers table"
               >
-                <ResizableTableHeader table={table} />
-                <TableBody>
-                  {rows.map((row) => (
-                    <TableRow
-                      key={row.id}
-                      aria-label={`Edit ${row.original.name}`}
-                      data-clickable="true"
-                      onClick={(event) => {
-                        if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
-                        setEditingProvider(row.original);
-                      }}
-                    >
-                      {row.getVisibleCells().map((cell, index) => (
-                        <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                          {index === 0 ? (
-                            <TableRowAction
-                              label={`Edit ${row.original.name}`}
-                              onActivate={() => setEditingProvider(row.original)}
-                            >
-                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                            </TableRowAction>
-                          ) : (
-                            flexRender(cell.column.columnDef.cell, cell.getContext())
-                          )}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
-                  {providersQuery.isPending ? (
-                    <TableRow>
-                      <TableCell colSpan={columns.length}>
-                        <Text color="secondary">Loading group providers…</Text>
-                      </TableCell>
-                    </TableRow>
-                  ) : null}
-                </TableBody>
-              </table>
-            </div>
-          </Card>
-        </TableContext.Provider>
+                <table
+                  className="admin-resizable-table table-fixed border-collapse text-left"
+                  style={{ minWidth: "100%", width: table.getTotalSize() }}
+                >
+                  <ResizableTableHeader table={table} />
+                  <TableBody>
+                    {rows.map((row) => (
+                      <TableRow
+                        key={row.id}
+                        aria-label={`Edit ${row.original.name}`}
+                        data-clickable="true"
+                        onClick={(event) => {
+                          if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
+                          setEditingProvider(row.original);
+                        }}
+                      >
+                        {row.getVisibleCells().map((cell, index) => (
+                          <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
+                            {index === 0 ? (
+                              <TableRowAction
+                                label={`Edit ${row.original.name}`}
+                                onActivate={() => setEditingProvider(row.original)}
+                              >
+                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                              </TableRowAction>
+                            ) : (
+                              flexRender(cell.column.columnDef.cell, cell.getContext())
+                            )}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </table>
+              </div>
+            </Card>
+          </TableContext.Provider>
+        </>
       )}
       <AlertDialog
         actionLabel="Delete provider"
         description={
           deletingProvider
-            ? `Delete ${deletingProvider.name}? Providers with group assignments cannot be deleted.`
+            ? groupProviderDeleteDescription(deletingProvider)
             : "Delete this group provider?"
         }
         isActionLoading={deleteMutation.isPending}
@@ -284,23 +293,20 @@ export function GroupProvidersPage() {
   );
 }
 
-function GroupProvidersEmptyState() {
-  return (
-    <div className="flex flex-col gap-1">
-      <Text>Group providers come first.</Text>
-      <Text color="secondary">
-        Add the provider that reads groups from the directory, then create a{" "}
-        <a className="underline" href="/admin/group-assignments/new">
-          group assignment
-        </a>{" "}
-        for each group it should grant.
-      </Text>
-      <Text color="secondary">
-        The group path is optional. An email assignment grants the same scopes to one person by
-        address, so group providers and group assignments can wait.
-      </Text>
-    </div>
-  );
+/**
+ * What a delete takes away, and what holds it back. The dialog prints it for the
+ * provider it deletes, so the consequence is named before the action runs.
+ */
+export function groupProviderDeleteDescription(
+  provider: Pick<GroupProviderDto, "name" | "assignmentCount">,
+): string {
+  const base = `Delete ${provider.name}? Its connection and stored credential are removed, so the provider has to be added again with a new token. This cannot be undone.`;
+  if (provider.assignmentCount === 0) return base;
+  const uses =
+    provider.assignmentCount === 1
+      ? "1 group assignment still uses"
+      : `${provider.assignmentCount} group assignments still use`;
+  return `${base} Weldall refuses the delete while ${uses} it.`;
 }
 
 function ProviderDialog({
