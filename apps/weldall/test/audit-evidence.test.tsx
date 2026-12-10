@@ -43,6 +43,7 @@ vi.mock("../src/server/auth/auth", () => ({
 vi.mock("@weldall/db", () => ({
   Prisma: {},
   db: {
+    auditEvent: { create: vi.fn() },
     emailScopeAssignment: { findMany: mocks.scopeAssignments },
     groupProvider: { findMany: mocks.groupProviders },
     groupScopeAssignment: { findMany: mocks.groupAssignments },
@@ -486,6 +487,7 @@ describe("audit export", () => {
   });
 
   it("downloads the rows under the active filters", async () => {
+    mocks.requireAdminUser.mockResolvedValue({ id: "admin-1", email: "alice@example.com" });
     const request = new Request(
       "https://weldall.example.com/admin/audit/export?eventType=resource_scopes.replaced&subject=expenses",
     );

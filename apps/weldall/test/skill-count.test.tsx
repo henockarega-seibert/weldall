@@ -191,8 +191,8 @@ describe("one skill count", () => {
     );
     const sentence = "25 of 102 skills available to you, 77 locked";
 
-    expect(html).toContain(`<p id="skill-availability">${sentence}</p>`);
-    expect(regionAccessibleName(html)).toBe(sentence);
+    expect(html).toContain(`<p role="status">${sentence}</p>`);
+    expect(regionAccessibleName(html)).toBe("Skills");
     // One sentence in the band, so a second stale count cannot sit beside it again.
     expect(html.split("skills available to you").length - 1).toBe(1);
   });

@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { grantScopeHref } from "./grant-scope-href";
+
 export type CopyState = "idle" | "copied" | "failed";
 
 /** Shown beside the sentence and never copied: the instruction is for the reader, not for the grant. */
@@ -87,19 +89,7 @@ export function useRequestedRoutes(): readonly string[] {
   return useSyncExternalStore(subscribe, getSnapshot, () => NO_ROUTES);
 }
 
-/** Where a scope is granted, used instead of the request when the reader can grant it themselves. */
-export const ASSIGNMENTS_ROUTE = "/admin/assignments";
-
-/**
- * The assignment list filtered to the scope it names, so a reader lands on the holders of that key
- * instead of the whole list. No key to name means the whole list.
- */
-export function grantScopeHref(scopes: readonly string[]): string {
-  const [firstScope] = scopes;
-  // shortcut: the `?scope=` shape is repeated from the assignments list's own builder, which sits in
-  // a table module a copy block must not pull in; move the builder to a leaf module when it grows.
-  return firstScope ? `${ASSIGNMENTS_ROUTE}?scope=${firstScope}` : ASSIGNMENTS_ROUTE;
-}
+export { ASSIGNMENTS_ROUTE, grantScopeHref } from "./grant-scope-href";
 
 /**
  * The counterpart of the request for a reader holding `weldall:administer`: the grant happens on the

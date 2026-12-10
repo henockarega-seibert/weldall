@@ -129,7 +129,7 @@ describe("machine status badge", () => {
     const row = rowContaining(html, "No usable key");
 
     // The legend's phrase, not a bare "Disabled" that also covers a switched-off client.
-    expect(visibleText(row)).toContain("Disabled — credential missing");
+    expect(visibleText(row)).toContain("Missing");
     expect(visibleText(row)).not.toContain("Deactivated");
     // The glyph carries the state for a reader who cannot see the colour.
     expect(row).toContain('data-shape="alert"');

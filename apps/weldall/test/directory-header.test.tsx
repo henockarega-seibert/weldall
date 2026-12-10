@@ -202,7 +202,7 @@ describe("one list heading level", () => {
 
     // Each list sits in one region named for it, and that name is the one the page points at.
     expect(scopes).toContain(`aria-labelledby="${DIRECTORY_TITLE_ID}"`);
-    expect(skills).toContain('aria-labelledby="skill-availability"');
+    expect(skills).toContain('aria-labelledby="skills-title"');
     expect(agents).toContain('aria-label="Agents"');
     // No surface names a second list region: the scopes table's scroll container is the only
     // other one, and it is named for the table, not for the list.

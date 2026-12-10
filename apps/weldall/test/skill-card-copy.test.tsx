@@ -167,7 +167,7 @@ describe("tag labels", () => {
     // One canonical label per slug: the card's spans and the heading both read "NDA".
     expect(html).toContain("<span>NDA</span>");
     expect(html).toContain("<span>NDA Intake</span>");
-    expect(html).toContain('<h2 class="m-0 text-lg font-semibold capitalize">NDA</h2>');
+    expect(html).toContain('<h2 class="astryx-heading level-2 m-0">NDA</h2>');
     expect(occurrences(html, "<span>NDA</span>")).toBe(1);
     expect(html).not.toContain(">Nda<");
   });

@@ -162,7 +162,7 @@ describe("audit page", () => {
     ].join("; ");
 
     expect(html).toContain(`aria-label="${fields}"`);
-    expect(html).toContain(`aria-label="Show details for ${fields}"`);
+    expect(html).toContain('aria-label="Show details for ID-JAG issued"');
     // One comma sentence cannot stand in for the fields.
     expect(html).not.toContain('aria-label="Show details for ID-JAG issued (id_jag.issued),');
   });

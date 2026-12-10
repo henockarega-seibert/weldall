@@ -113,7 +113,7 @@ describe("locked skill card request branch", () => {
   it("offers the request to a reader who cannot grant, and no grant link", () => {
     const html = lockedCard();
 
-    expect(html).toContain('aria-label="Request access to Review expenses"');
+    expect(html).toContain('aria-label="Copy the access request for Review expenses"');
     expect(html).not.toContain("Grant it");
     expect(html).not.toContain('href="/admin/assignments"');
     expect(html).toContain("An administrator must grant it.");

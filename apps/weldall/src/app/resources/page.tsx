@@ -16,7 +16,8 @@ import { StatusBadge } from "../admin/status-badge";
 import { tableResultCountText } from "../admin/table-count";
 import { DirectoryHeader } from "../_components/directory-header";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
-import { GrantScopeLink, grantScopeHref } from "../_components/request-access";
+import { GrantScopeLink } from "../_components/request-access";
+import { grantScopeHref } from "../_components/grant-scope-href";
 
 export const dynamic = "force-dynamic";
 

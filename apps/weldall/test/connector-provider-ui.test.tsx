@@ -157,8 +157,10 @@ function audienceCells(html: string) {
   );
   if (audienceColumn < 0) throw new Error("no Audience column");
   return [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)]
-    .map((row) => [...(row[1] ?? "").matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)])
-    .filter((cells) => cells.length > 1)
+    .map((row) => [
+      ...(row[1] ?? "").matchAll(/<(?:td|th)\b[^>]*>([\s\S]*?)<\/(?:td|th)>/g),
+    ])
+    .filter((cells) => cells.length > 1 && /scope="row"/.test(cells[0]?.[0] ?? ""))
     .map((cells) => text(cells[audienceColumn]?.[1] ?? ""));
 }
 
