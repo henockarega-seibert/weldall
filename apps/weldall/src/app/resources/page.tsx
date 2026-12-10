@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@weldall/db";
-import { isAdminEmail } from "@/server/admin/service";
+import { isAdminEmail, requireAdminUser } from "@/server/admin/service";
 import { agentsOffered } from "@/server/agents/service";
 import { appsOffered } from "@/server/apps/service";
 import { auth } from "@/server/auth/auth";
@@ -16,8 +16,22 @@ import { StatusBadge } from "../admin/status-badge";
 import { tableResultCountText } from "../admin/table-count";
 import { DirectoryHeader } from "../_components/directory-header";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
+import { GrantScopeLink, grantScopeHref } from "../_components/request-access";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * The granter check `/statistics` runs, asked through the guard that produces a denial rather than
+ * inferred from the route. A refusal, or a guard that cannot answer, means no grant is offered.
+ */
+async function canGrantFor(user: { id: string }): Promise<boolean> {
+  try {
+    await requireAdminUser(user.id);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export const metadata: Metadata = { title: "Resources" };
 
@@ -86,11 +100,14 @@ export default async function ResourcesPage({
   ]);
   if (!session?.user.email) redirect("/login");
 
-  const [isAdmin, canSeeStatistics, showAgents, showApps, params] = await Promise.all([
+  const [isAdmin, canSeeStatistics, showAgents, showApps, canGrant, params] = await Promise.all([
     isAdminEmail(session.user.email),
     canViewStatistics(session.user.email),
     agentsOffered(),
     appsOffered(),
+    // The same granter check /statistics runs, so a locked row offers the grant to the reader who
+    // can make it instead of naming an administrator they cannot reach.
+    canGrantFor(session.user),
     searchParams,
   ]);
   const rows = await loadResourceRows(session.user.email);
@@ -169,6 +186,15 @@ export default async function ResourcesPage({
                         {/* The admin fact is its own marker, so the availability words keep
                             meaning exactly what the legend says they mean. */}
                         {isAdmin ? <Badge label="You administer this" variant="info" /> : null}
+                        {canGrant && !row.available ? (
+                          <a
+                            aria-label={`Grant the scopes ${row.name} requires`}
+                            className="underline"
+                            href={grantScopeHref(row.missingScopes)}
+                          >
+                            Grant
+                          </a>
+                        ) : null}
                       </span>
                     </td>
                   </tr>
@@ -203,7 +229,10 @@ export default async function ResourcesPage({
                   </div>
                 ) : null}
               </dl>
-              {selected.available || selected.missingScopes.length === 0 ? null : (
+              {selected.available || selected.missingScopes.length === 0 ? null : canGrant ? (
+                // The reader can grant, so nothing is sent to an administrator they are themselves.
+                <GrantScopeLink scopes={selected.missingScopes} />
+              ) : (
                 <p>{formatMissingScopes(selected.missingScopes)}</p>
               )}
             </Card>

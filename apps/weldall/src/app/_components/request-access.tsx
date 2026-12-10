@@ -7,6 +7,9 @@ export type CopyState = "idle" | "copied" | "failed";
 /** Shown beside the sentence and never copied: the instruction is for the reader, not for the grant. */
 export const REQUEST_INSTRUCTION = "Send this to a Weldall administrator.";
 
+/** The one visible name for the control that copies the request sentence. */
+export const COPY_REQUEST_LABEL = "Copy request";
+
 /**
  * The sentence a reader sends to an administrator. Built only from the signed-in address, the
  * missing scope keys and the route those scopes unlock, so it can name no third party.
@@ -153,14 +156,18 @@ export async function sendRequestAccess({
   return state;
 }
 
-/** What every surface shows in place of the request once it has been sent. */
-export function RequestedAccess() {
+/**
+ * What every surface shows in place of the request once it has been sent. The sentence comes back
+ * with it, so the confirmation names what the clipboard holds instead of only that a copy happened.
+ */
+export function RequestedAccess({ sentence }: { sentence?: string }) {
   return (
     <div className="welcome-copy-action" data-state="requested">
       <span className="text-sm font-medium" role="status">
         {REQUESTED_LABEL}
       </span>
       <p className="m-0 max-w-prose text-sm leading-relaxed">{REQUESTED_NOTE}</p>
+      {sentence ? <p className="m-0 max-w-prose text-sm leading-relaxed">{sentence}</p> : null}
     </div>
   );
 }
@@ -197,7 +204,7 @@ export function RequestAccess(props: RequestAccessProps) {
     resetTimer.current = window.setTimeout(() => setCopyState("idle"), 5000);
   };
 
-  if (isRequested) return <RequestedAccess />;
+  if (isRequested) return <RequestedAccess sentence={sentence} />;
 
   return (
     <div className="welcome-copy-action" data-state={copyState}>
