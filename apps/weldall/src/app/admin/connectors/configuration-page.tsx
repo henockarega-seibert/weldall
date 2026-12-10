@@ -138,6 +138,48 @@ export function connectorStatus({
   };
 }
 
+/**
+ * What a connector delete takes away, in one sentence. The delete dialog prints it for the connector
+ * it deletes, so the consequence is stated before the action runs.
+ */
+export const deleteConnectorConsequence =
+  "removes its connections, configuration, authorization attempts and stored credentials from Weldall, but does not revoke provider access. Ask owners to disconnect first, or remove the OAuth application in your provider's administration console. This may affect other users and applications sharing the OAuth client; existing tokens may remain valid according to the provider's policies. In-flight requests may still finish. This cannot be undone.";
+
+/** The confirmation the delete dialog prints for the connector it deletes. */
+export function deleteConnectorDescription(name: string): string {
+  return `Delete ${name}? It ${deleteConnectorConsequence}`;
+}
+
+/** The connector delete confirmation, in the shape the resource delete dialog uses. */
+export function DeleteConnectorDialog({
+  connector,
+  isPending,
+  onCancel,
+  onConfirm,
+}: {
+  // Only the name is printed, so the dialog takes what it reads.
+  connector: { config: { name: string } } | null;
+  isPending: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <AlertDialog
+      actionLabel="Delete connector"
+      description={
+        connector ? deleteConnectorDescription(connector.config.name) : "Delete this connector?"
+      }
+      isActionLoading={isPending}
+      isOpen={connector !== null}
+      onAction={onConfirm}
+      onOpenChange={(open) => {
+        if (!open && !isPending) onCancel();
+      }}
+      title="Delete connector?"
+    />
+  );
+}
+
 /** Coordinates connector administration, filtering, editing, and lifecycle mutations. */
 export function ManagedConfiguration() {
   const trpc = useTRPC();
@@ -377,23 +419,14 @@ export function ManagedConfiguration() {
           }}
         />
       ) : null}
-      <AlertDialog
-        actionLabel="Delete connector"
-        description={
-          action
-            ? `Permanently delete ${action.connector.config.name} and all its connections? This removes configuration, authorization attempts and stored credentials from Weldall, but does not revoke provider access. Ask owners to disconnect first, or remove the OAuth application in your provider's administration console. This may affect other users and applications sharing the OAuth client; existing tokens may remain valid according to the provider's policies. In-flight requests may still finish. This cannot be undone.`
-            : "Confirm deletion."
-        }
-        isActionLoading={deleteMutation.isPending}
-        isOpen={Boolean(action)}
-        onAction={() => {
+      <DeleteConnectorDialog
+        connector={action?.connector ?? null}
+        isPending={deleteMutation.isPending}
+        onCancel={() => setAction(null)}
+        onConfirm={() => {
           if (!action) return;
           deleteMutation.mutate({ id: action.connector.id, version: action.connector.version });
         }}
-        onOpenChange={(open) => {
-          if (!open && !deleteMutation.isPending) setAction(null);
-        }}
-        title="Delete connector?"
       />
     </>
   );
