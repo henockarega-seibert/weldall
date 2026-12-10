@@ -328,8 +328,7 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
     page.getByRole("button", { name: "Create skill" }).click(),
   ]);
   await page.goto("https://weldall.seibert.localdev/skills?q=expenses.list");
-  const skillDirectory = page.getByRole("region", { name: "Skills" });
-  await expect(skillDirectory.getByRole("link", { name: "View List expenses" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "View List expenses" })).toHaveAttribute(
     "href",
     "/skill/expenses.list",
   );
