@@ -1,106 +1,19 @@
 /**
- * One status vocabulary for every table that prints a state. Server-safe on purpose: the module
- * carries no client directive, so a server component may call statusBadge() and render the badge
- * without React #441 at request time.
+ * The one badge component. The words live in status-badge-state.ts, so a server component can
+ * read a state without importing this module and the client badge it renders.
  */
-import { Badge, type BadgeVariant } from "@astryxdesign/core/Badge";
+import { Badge } from "@astryxdesign/core/Badge";
 import { Text } from "@astryxdesign/core/Text";
+import { FIXTURE_DEFINITION } from "./fixture-badge";
+import { statusBadge, type StatusInput, type StatusShape } from "./status-badge-state";
 
-/** Why a row is off. One sentence each, so the cause is on the surface the reader is on. */
-export type DisabledCause =
-  "missing-secret" | "missing-permission" | "switched-off" | "discovery-off";
-
-/**
- * Every state a configuration row reports. `label` renames the state in the surface's own words
- * (the public directory says "Available"), and is the only thing a surface may override.
- */
-export type StatusInput = (
-  | { state: "enabled" }
-  | { state: "disabled"; cause: DisabledCause }
-  | { state: "missing" }
-  | { state: "configured" }
-  | { state: "test" }
-) & { label?: string };
-
-/** The glyph that carries the state when colour does not reach the reader. */
-export type StatusShape = "check" | "off" | "lock" | "alert" | "flask";
-
-export interface StatusDescriptor {
-  state: StatusInput["state"];
-  cause: DisabledCause | null;
-  label: string;
-  shape: StatusShape;
-  tone: BadgeVariant;
-  /** The cause in words. Null only for a state that has nothing to explain. */
-  reason: string | null;
-}
-
-interface Copy {
-  label: string;
-  shape: StatusShape;
-  tone: BadgeVariant;
-  reason: string | null;
-}
-
-/** Four ways a row is off, four sentences. A discovery column says "Off", never "Disabled". */
-const disabledCopy: Record<DisabledCause, Copy> = {
-  "switched-off": {
-    label: "Disabled",
-    shape: "off",
-    tone: "neutral",
-    reason: "Switched off by an administrator.",
-  },
-  "missing-secret": {
-    label: "Disabled",
-    shape: "off",
-    tone: "warning",
-    reason: "No client secret is stored.",
-  },
-  "missing-permission": {
-    label: "Locked",
-    shape: "lock",
-    tone: "neutral",
-    reason:
-      "You do not hold the scopes this resource requires. Ask an administrator to grant them.",
-  },
-  "discovery-off": {
-    label: "Off",
-    shape: "off",
-    tone: "neutral",
-    reason: "Discovery is switched off for this resource.",
-  },
-};
-
-const stateCopy: Record<Exclude<StatusInput["state"], "disabled">, Copy> = {
-  enabled: { label: "Enabled", shape: "check", tone: "success", reason: null },
-  missing: { label: "Missing", shape: "alert", tone: "warning", reason: null },
-  configured: { label: "Configured", shape: "check", tone: "success", reason: null },
-  test: { label: "Test", shape: "flask", tone: "purple", reason: "Development fixture." },
-};
-
-/** One source for the words a row shows and the shape that repeats them without colour. */
-export function statusBadge(status: StatusInput): StatusDescriptor {
-  if (status.state === "disabled") {
-    const copy = disabledCopy[status.cause];
-    return {
-      state: status.state,
-      cause: status.cause,
-      label: status.label ?? copy.label,
-      shape: copy.shape,
-      tone: copy.tone,
-      reason: copy.reason,
-    };
-  }
-  const copy = stateCopy[status.state];
-  return {
-    state: status.state,
-    cause: null,
-    label: status.label ?? copy.label,
-    shape: copy.shape,
-    tone: copy.tone,
-    reason: copy.reason,
-  };
-}
+export {
+  statusBadge,
+  type DisabledCause,
+  type StatusDescriptor,
+  type StatusInput,
+  type StatusShape,
+} from "./status-badge-state";
 
 export function StatusBadge(status: StatusInput) {
   const { state, cause, label, shape, tone, reason } = statusBadge(status);
@@ -110,6 +23,9 @@ export function StatusBadge(status: StatusInput) {
       data-cause={cause ?? undefined}
       data-shape={shape}
       data-status={state}
+      // The marker carries its own definition, so the legend is on the row that prints it.
+      aria-description={state === "test" ? FIXTURE_DEFINITION : undefined}
+      title={state === "test" ? FIXTURE_DEFINITION : undefined}
     >
       <Badge icon={<ShapeIcon shape={shape} />} label={label} variant={tone} />
       {reason ? (
