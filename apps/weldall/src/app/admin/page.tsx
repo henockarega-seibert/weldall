@@ -213,6 +213,11 @@ export default async function AdminIndex() {
     connections: connections.length,
   };
   const chainStates = await Promise.allSettled(accessChain.map((step) => step.read()));
+  // A step is outstanding while it needs action. A step whose read failed cannot say either way, so
+  // the page does not claim the setup is done; an optional step and a test fixture are not left to do.
+  const setupOutstanding = chainStates.some(
+    (result) => result.status === "rejected" || result.value.state === "Needs action",
+  );
   const events = audit.items.slice(0, RECENT_EVENT_COUNT);
   const showsIdJag = events.some((event) => event.eventType.startsWith("id_jag."));
   return (
@@ -220,6 +225,9 @@ export default async function AdminIndex() {
       <VStack gap={1} hAlign="stretch">
         <Heading level={1}>Overview</Heading>
         <Text color="secondary">What this deployment holds and what changed recently.</Text>
+        {/* /setup sends a finished installation here, so this is where that address learns that it
+            has nothing left to configure. */}
+        {setupOutstanding ? null : <Text color="secondary">No setup step is outstanding.</Text>}
       </VStack>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {countLinks.map(({ key, label, href }) => {
