@@ -491,13 +491,15 @@ describe("group assignments access gate", () => {
 });
 
 describe("group providers empty state", () => {
-  it("says the group path is optional and email assignments cover the same job", () => {
+  it("names the absence, its cause and the one action", () => {
     providersMocks.list.mockReturnValue({ data: [], isPending: false, error: null });
 
     const html = renderToStaticMarkup(<GroupProvidersPage />);
 
     expect(html).toContain("Group providers come first.");
-    expect(html).toContain("The group path is optional.");
-    expect(html).toContain("An email assignment grants the same scopes to one person by address");
+    expect(html).toContain(
+      "Add the provider that reads groups from the directory, then create a group assignment for each group it should grant.",
+    );
+    expect(html).toContain("Create a group assignment");
   });
 });
