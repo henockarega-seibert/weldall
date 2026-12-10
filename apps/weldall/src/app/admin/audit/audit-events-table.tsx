@@ -347,6 +347,11 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         >
           Save CSV
         </Link>
+        <Text color="secondary" type="supporting">
+          {`${(auditQuery.data?.total ?? 0).toLocaleString("en-US")} ${
+            auditQuery.data?.total === 1 ? "row" : "rows"
+          } will be saved`}
+        </Text>
       </div>
       {auditQuery.error ? (
         <Banner
