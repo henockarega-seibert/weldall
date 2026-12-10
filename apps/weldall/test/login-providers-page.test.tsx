@@ -152,7 +152,7 @@ describe("shared status badge", () => {
     [
       "disabled",
       { state: "disabled", reason: "No client secret is stored." } as const,
-      "Disabled",
+      "Not configured",
       "off",
     ],
     ["test", { state: "test", reason: "Development fixture." } as const, "Test", "flask"],

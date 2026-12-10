@@ -232,19 +232,16 @@ describe("skill directory orientation band", () => {
     });
 
     const html = await renderSkillsPage();
-    const sentenceEnd =
-      html.indexOf("2 of 2 skills available to you") + "2 of 2 skills available to you".length;
     const searchIndex = html.indexOf("<input");
+    const countIndex = html.indexOf("2 of 2 skills shown, 2 available, 0 locked");
     const gridIndex = html.indexOf('class="skill-directory-list"');
 
-    expect(sentenceEnd).toBeGreaterThan(-1);
-    expect(searchIndex).toBeGreaterThan(sentenceEnd);
+    expect(searchIndex).toBeGreaterThan(-1);
+    expect(countIndex).toBeGreaterThan(searchIndex);
     expect(html.slice(searchIndex, searchIndex + 120)).toContain('placeholder="Search skills"');
-    // Inside the band, and above the grid.
+    // The search box sits in the band, above the results that carry the one count.
     expect(searchIndex).toBeLessThan(html.indexOf('class="skill-directory-layout"'));
-    expect(gridIndex).toBeGreaterThan(searchIndex);
-    // Nothing but closing tags may sit between the sentence and the search box.
-    expect(html.slice(sentenceEnd, searchIndex)).not.toMatch(/<(p|h[1-6]|ul|a|section)\b/u);
+    expect(gridIndex).toBeGreaterThan(countIndex);
   });
 
   it("keeps the directory description and the availability count", async () => {
@@ -260,7 +257,7 @@ describe("skill directory orientation band", () => {
     const html = await renderSkillsPage();
 
     expect(html).toContain(DESCRIPTION);
-    expect(html).toContain("2 of 3 skills available to you");
+    expect(html).toContain("3 of 3 skills shown");
     expect(html.indexOf("skill-directory-intro")).toBeLessThan(
       html.indexOf('class="skill-directory-list"'),
     );
@@ -309,7 +306,6 @@ describe("skill directory orientation band", () => {
   it("still marks a locked skill when the reader can open nothing", () => {
     const html = renderBand([skill("closed", "2026-01-07T00:00:00.000Z", false)]);
 
-    expect(html).toContain("0 of 1 skills available to you");
     expect(html).toContain("Recently updated");
     expect(recentLinks(html)).toEqual(["closed"]);
     expect(html).toContain("Locked · missing 1 scope");
@@ -345,7 +341,7 @@ describe("skill directory orientation band", () => {
 
     const html = await renderSkillsPage();
 
-    expect(html).toContain("0 of 1 skills available to you");
+    expect(html).toContain("1 of 1 skills shown");
     expect(html).toContain("No skill is available to you yet");
     expect(html).toContain('href="/scopes"');
   });
@@ -368,7 +364,7 @@ describe("the skill directory's accessible names", () => {
     expect(regionName(unfiltered)).toBe("Skills");
     expect(headingLevels(unfiltered).indexOf(1)).toBe(0);
     // The filter changes what the list holds; it does not rename the landmark.
-    expect(statusTexts(filtered)).toContain("1 available");
+    expect(statusTexts(filtered).join(" ")).toContain("1 available");
     expect(regionName(filtered)).toBe(regionName(unfiltered));
   });
 
@@ -384,10 +380,7 @@ describe("the skill directory's accessible names", () => {
     const html = await renderSkillsPage();
 
     // The same numbers a sighted reader sees, in the regions that announce a change.
-    expect(statusTexts(html)).toEqual([
-      "1 of 2 skills available to you, 1 locked",
-      "1 available, 1 locked",
-    ]);
+    expect(statusTexts(html)).toEqual(["2 of 2 skills shown, 1 available, 1 locked"]);
     expect(html).toContain(`id="${SKILLS_TITLE_ID}">Skills</h1>`);
     // Nothing names a landmark with the number that moves.
     expect(regionName(html)).not.toMatch(/\d+ of \d+/u);

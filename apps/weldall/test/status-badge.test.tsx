@@ -65,7 +65,7 @@ const states: readonly { name: string; input: StatusInput; label: string; shape:
   {
     name: "disabled by a missing secret",
     input: { state: "disabled", cause: "missing-secret" },
-    label: "Disabled",
+    label: "Not configured",
     shape: "off",
   },
   {
@@ -119,8 +119,8 @@ describe("status vocabulary", () => {
   it("distinguishes the four meanings of off by cause, not by the word", () => {
     const reasons = causes.map((cause) => statusBadge({ state: "disabled", cause }).reason);
     expect(new Set(reasons).size).toBe(causes.length);
-    expect(reasons).toContain("No client secret is stored.");
     expect(reasons).toContain("Switched off by an administrator.");
+    expect(reasons).toContain("Discovery is switched off for this resource.");
     // The permission cause carries the action, so a locked row is not a dead end.
     expect(reasons).toContain(
       "You do not hold the scopes this resource requires. Ask an administrator to grant them.",
@@ -138,9 +138,7 @@ describe("status vocabulary", () => {
   it("explains a cause in the row and leaves an on state unexplained", () => {
     expect(statusBadge({ state: "enabled" }).reason).toBeNull();
     expect(statusBadge({ state: "configured" }).reason).toBeNull();
-    expect(statusBadge({ state: "disabled", cause: "missing-secret" }).reason).toBe(
-      "No client secret is stored.",
-    );
+    expect(statusBadge({ state: "disabled", cause: "missing-secret" }).reason).toBeNull();
   });
 
   it("lets a directory name a state in its own words", () => {
@@ -259,7 +257,7 @@ describe("login provider legend", () => {
     const html = renderToStaticMarkup(await LoginProvidersPage());
 
     expect(html).toContain('data-cause="missing-secret"');
-    expect(html).toContain("No client secret is stored.");
+    expect(html).toContain("Not configured");
     expect(html).toContain('data-status="missing"');
     expect(html).toContain("Missing");
   });

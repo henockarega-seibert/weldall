@@ -131,7 +131,8 @@ function filterLabels(html: string): string[] {
 
 /** The name each column header announces, which is also the text it prints. */
 function columnLabels(html: string): string[] {
-  return [...html.matchAll(/<th[^>]*aria-label="([^"]*)"/g)].map((match) => match[1]);
+  const head = /<thead[\s\S]*?<\/thead>/u.exec(html)?.[0] ?? "";
+  return [...head.matchAll(/<th[^>]*aria-label="([^"]*)"/g)].map((match) => match[1]);
 }
 
 beforeEach(() => {

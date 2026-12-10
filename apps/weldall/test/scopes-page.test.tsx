@@ -169,7 +169,7 @@ describe("scopes page landmarks", () => {
     expect(html).not.toMatch(/<section[^>]*aria-label="Scopes"/u);
     // One level-1 heading on the page, and it is the one the region and the table are named by.
     expect(html.match(/<h1\b/gu) ?? []).toHaveLength(1);
-    expect(html).toContain('<h1 id="directory-table-title">Scopes</h1>');
+    expect(html).toMatch(/<h1[^>]*id="directory-table-title"[^>]*>Scopes<\/h1>/);
     // The table keeps the name the reader is told to look for.
     expect(html.match(/aria-label="Scopes table"/gu)).toHaveLength(1);
 
@@ -255,7 +255,7 @@ describe("denial granter branches", () => {
     expect(html).toContain("Statistics access required");
     expect(html).toContain("weldall:statistics");
     expect(html).toContain("You hold weldall:administer, so you can grant it yourself.");
-    expect(html).toContain(`href="${ASSIGNMENTS_ROUTE}?scope=weldall:statistics"`);
+    expect(html).toContain('href="/admin/assignments/new?scope=weldall:statistics"');
     expect(html).toContain("Grant weldall:statistics in scope assignments");
     // The granter is not told to ask themselves.
     expect(html).not.toContain("Please grant the");

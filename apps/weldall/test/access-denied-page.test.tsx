@@ -168,15 +168,16 @@ describe("access denied page", () => {
     expect(html).not.toContain("Please grant the");
   });
 
-  it("sends a session the guard admits to the administration area, not a denial", async () => {
+  it("keeps the denial page for an administrator as a preview of the denied screen", async () => {
     signedIn();
     adminsExist();
     adminSession();
 
-    await expect(AccessDeniedPage()).rejects.toThrow("redirect");
+    const html = await render();
 
-    expect(mocks.redirect).toHaveBeenCalledWith(ADMIN_DENIAL.route);
-    expect(mocks.redirect).not.toHaveBeenCalledWith("/login");
+    expect(mocks.redirect).not.toHaveBeenCalled();
+    expect(html).toContain("this is the page a person without");
+    expect(html).toContain("Administrator access required");
   });
 
   it("renders the denial when the guard refuses the session", async () => {

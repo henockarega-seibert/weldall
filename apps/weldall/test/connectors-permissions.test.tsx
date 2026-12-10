@@ -273,15 +273,15 @@ describe("client secret cause", () => {
     // A row that requires a client secret and stores one is off because an administrator said so.
     const stored = rowText(html, "Mailbox connector, secret stored");
     expect(stored).toContain("Switched off by an administrator.");
-    expect(stored).not.toContain("No client secret is stored.");
+    expect(stored).not.toContain("Not configured");
 
     // The sentence stays where it is true: a provider that needs a secret and has none.
-    expect(rowText(html, "Mailbox connector, no secret")).toContain("No client secret is stored.");
+    expect(rowText(html, "Mailbox connector, no secret")).toContain("Not configured");
 
     // A provider that needs no client secret is switched off, not short of a secret.
     const registration = rowText(html, "Registration connector");
     expect(registration).toContain("Switched off by an administrator.");
     expect(registration).toContain("Not required");
-    expect(registration).not.toContain("No client secret is stored.");
+    expect(registration).not.toContain("Not configured");
   });
 });

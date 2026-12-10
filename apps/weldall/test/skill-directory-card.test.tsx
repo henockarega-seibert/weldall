@@ -56,12 +56,14 @@ function listedScopes(card: string): string[] {
 
 /** The live status count, and the counts it should match. */
 function availability(html: string) {
-  const match = html.match(/<p[^>]*role="status"[^>]*>(\d+) available(?:, (\d+) locked)?<\/p>/u);
+  const match = html.match(
+    /<p[^>]*role="status"[^>]*>(\d+) of (\d+) skills shown, (\d+) available, (\d+) locked<\/p>/u,
+  );
   return match
     ? {
-        available: Number(match[1]),
-        total: Number(match[1]) + Number(match[2] ?? 0),
-        locked: Number(match[2] ?? 0),
+        total: Number(match[1]),
+        available: Number(match[3]),
+        locked: Number(match[4]),
       }
     : null;
 }

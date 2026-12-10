@@ -132,6 +132,7 @@ import ScopesPage from "../src/app/scopes/page";
 import SkillsPage from "../src/app/skills/page";
 import {
   ASSIGNMENTS_ROUTE,
+  NEW_ASSIGNMENT_ROUTE,
   COPY_ANNOUNCEMENT,
   REQUEST_INSTRUCTION,
   REQUESTED_LABEL,
@@ -578,14 +579,16 @@ describe("empty states", () => {
 });
 
 describe("the grant branch", () => {
-  it("links the assignment list filtered to the scope it names", () => {
+  it("opens the assignment form with every missing scope ticked", () => {
     expect(grantScopeHref([STATISTICS_SCOPE_KEY])).toBe(
-      `${ASSIGNMENTS_ROUTE}?scope=${STATISTICS_SCOPE_KEY}`,
+      `${NEW_ASSIGNMENT_ROUTE}?scope=${STATISTICS_SCOPE_KEY}`,
     );
     // No key to name means the whole list, not a filter with an empty value.
     expect(grantScopeHref([])).toBe(ASSIGNMENTS_ROUTE);
-    // One link carries one filter, so a card with two missing keys opens the first.
-    expect(grantScopeHref(cardScopes)).toBe(`${ASSIGNMENTS_ROUTE}?scope=expenses:read`);
+    // Every missing key travels, so one grant finishes the card.
+    expect(grantScopeHref(cardScopes)).toBe(
+      `${NEW_ASSIGNMENT_ROUTE}?scope=expenses:read&scope=expenses:approve`,
+    );
   });
 
   it("gives an administrator the self-grant sentence on the empty directory", () => {
@@ -607,10 +610,12 @@ describe("the grant branch", () => {
     expect(html).not.toContain("Your Weldall administrator");
   });
 
-  it("links a locked card to the assignments filtered by its first missing scope", () => {
+  it("links a locked card to the assignment form with all its missing scopes", () => {
     const html = cardMarkup({ canGrant: true });
 
-    expect(html).toContain(`href="${ASSIGNMENTS_ROUTE}?scope=expenses:read"`);
+    expect(html).toContain(
+      `href="${NEW_ASSIGNMENT_ROUTE}?scope=expenses:read&amp;scope=expenses:approve"`,
+    );
     expect(html).toContain(">Grant it<");
     expect(html).not.toContain("Copy request");
     // The reader can grant, so nothing tells them an administrator has to.
@@ -629,7 +634,7 @@ describe("the grant branch", () => {
       />,
     );
 
-    expect(html).toContain(`href="${ASSIGNMENTS_ROUTE}?scope=${STATISTICS_SCOPE_KEY}"`);
+    expect(html).toContain(`href="${NEW_ASSIGNMENT_ROUTE}?scope=${STATISTICS_SCOPE_KEY}"`);
     expect(html).toContain(`Grant ${STATISTICS_SCOPE_KEY} in scope assignments`);
     expect(html).not.toContain("Copy request");
     expect(html).not.toContain("Please grant the");
@@ -665,7 +670,9 @@ describe("the grant branch on the directory pages", () => {
 
     const html = await renderSkillsPage();
 
-    expect(html).toContain(`href="${ASSIGNMENTS_ROUTE}?scope=expenses:read"`);
+    expect(html).toContain(
+      `href="${NEW_ASSIGNMENT_ROUTE}?scope=expenses:read&amp;scope=expenses:approve"`,
+    );
     expect(readableText(html)).toContain(
       "You hold the administrator scope, so you can grant the missing scopes yourself.",
     );
@@ -704,7 +711,7 @@ describe("the grant branch on the directory pages", () => {
     admitGranter();
     const admin = await renderResourcesPage("contracts");
 
-    expect(admin).toContain(`href="${ASSIGNMENTS_ROUTE}?scope=contracts:read"`);
+    expect(admin).toContain(`href="${NEW_ASSIGNMENT_ROUTE}?scope=contracts:read"`);
     expect(admin).toContain("Grant contracts:read in scope assignments");
     expect(admin).not.toContain("An administrator must grant");
 

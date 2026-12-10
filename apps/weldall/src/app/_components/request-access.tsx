@@ -89,7 +89,7 @@ export function useRequestedRoutes(): readonly string[] {
   return useSyncExternalStore(subscribe, getSnapshot, () => NO_ROUTES);
 }
 
-export { ASSIGNMENTS_ROUTE, grantScopeHref } from "./grant-scope-href";
+export { ASSIGNMENTS_ROUTE, NEW_ASSIGNMENT_ROUTE, grantScopeHref } from "./grant-scope-href";
 
 /**
  * The counterpart of the request for a reader holding `weldall:administer`: the grant happens on the

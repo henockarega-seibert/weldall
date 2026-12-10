@@ -390,7 +390,7 @@ describe("resizable table header", () => {
     const separator = resizer(name.content, "Name");
 
     expect(separator("aria-label")).toBe("Resize Name column");
-    expect(separator("tabindex")).toBe("0");
+    expect(separator("tabindex")).toBe("-1");
     expect(name.accessibleText).toBe("Name");
   });
 

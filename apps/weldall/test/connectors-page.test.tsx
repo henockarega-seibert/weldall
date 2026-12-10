@@ -221,7 +221,7 @@ describe("/connectors explanation page", () => {
     expect(rows[0]).toContain("Calendar sandbox");
     expect(rows[0]).toContain("Enabled");
     expect(rows[1]).toContain("Mail sandbox");
-    expect(rows[1]).toContain("Disabled");
+    expect(rows[1]).toContain("Not configured");
     expect(html).not.toContain("Ask an administrator");
   });
 

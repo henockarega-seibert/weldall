@@ -145,7 +145,9 @@ describe("directory list header", () => {
     expect(headingLevels(html)).toEqual([1]);
     expect(html.match(/<section\b/gu) ?? []).toHaveLength(1);
     expect(html).toContain(`aria-labelledby="${DIRECTORY_TITLE_ID}"`);
-    expect(html).toContain(`<h1 id="${DIRECTORY_TITLE_ID}">Scopes</h1>`);
+    expect(html).toMatch(
+      new RegExp(`<h1[^>]*id="${DIRECTORY_TITLE_ID}"[^>]*>Scopes</h1>`),
+    );
 
     const heading = html.indexOf("<h1");
     const qualifier = html.indexOf("You hold 2 of 5 scopes.");

@@ -48,9 +48,14 @@ vi.mock("@/trpc/react", () => {
     }),
   };
 });
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/admin/unknown",
+  useRouter: () => ({ push: vi.fn() }),
+}));
 // The real action row portals into the page header, which no static render has; keep its children.
 vi.mock("../src/app/_components/herocrumbs", () => ({
+  adminRouteTitle: (path: string) =>
+    path.startsWith("/admin/assignments") ? "Assignments" : null,
   HerocrumbsActions: ({ children }: { children: ReactNode }) =>
     createElement("div", null, children),
 }));

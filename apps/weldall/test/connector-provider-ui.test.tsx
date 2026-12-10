@@ -316,7 +316,7 @@ describe("connector state", () => {
       expect(html).toContain('data-status="enabled"');
       expect(html).toContain('data-status="disabled"');
       expect(html).toContain('data-shape="off"');
-      expect(text(html)).toContain("No client secret is stored.");
+      expect(text(html)).toContain("Not configured");
     }
   });
 

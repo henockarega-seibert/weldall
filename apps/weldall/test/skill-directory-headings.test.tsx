@@ -204,11 +204,11 @@ describe("skill directory names", () => {
       { level: 1, text: "Skills" },
     ]);
     // A filter narrows the list; it does not rename the landmark.
-    expect(statusTexts(filtered)).toContain("1 available");
+    expect(statusTexts(filtered).join(" ")).toContain("1 available");
     expect(regionName(filtered)).toBe(regionName(unfiltered));
   });
 
-  it("prints both counts in live regions, never in a landmark's name", async () => {
+  it("prints the count in one live region, never in a landmark's name", async () => {
     mocks.listVisibleSkills.mockResolvedValue({
       items: [
         skill("alpha", "Alpha skill", ["budgeting"]),
@@ -221,10 +221,7 @@ describe("skill directory names", () => {
     const html = await renderSkillsPage();
 
     // The inventory count and the list's own count, each in a region that announces a change.
-    expect(statusTexts(html)).toEqual([
-      "2 of 3 skills available to you, 1 locked",
-      "2 available, 1 locked",
-    ]);
+    expect(statusTexts(html)).toEqual(["3 of 3 skills shown, 2 available, 1 locked"]);
     // The count moved out of the name, so no landmark is named by a number that moves.
     expect(regionName(html)).not.toMatch(/\d+ of \d+/u);
     expect(html).not.toContain('aria-label="Available skills:');
