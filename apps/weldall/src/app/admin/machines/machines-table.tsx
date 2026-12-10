@@ -16,7 +16,6 @@ import type { MachineClientDto } from "@/server/machines/service";
 import { useTRPC } from "@/trpc/react";
 import { FixtureBadge } from "../fixture-badge";
 import { StatusBadge } from "../status-badge";
-import { connectionBadge } from "../connections/connection-view";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
   isInteractiveTableTarget,
@@ -310,21 +309,13 @@ function activeKeyCount(machine: MachineClientDto) {
   return machine.keys.filter((key) => !key.revokedAt).length;
 }
 
-/** The connections legend's own words for a connection that has no stored credential. */
-const missingCredentialLabel = connectionBadge({
-  enabled: true,
-  hasCredential: false,
-  status: "READY",
-}).label;
-
 /**
  * A client with no unrevoked key cannot sign in at all, so the row says that before it says whether
- * the switch is on. The words are the connections legend's, so "Disabled" means one thing across
- * the admin instead of naming a missing credential and a switched-off row alike.
+ * the switch is on. The words are the shared badge's, so "Missing" means the same here as in the
+ * connections status column and the login providers credential column.
  */
 function MachineStatus({ machine }: { machine: MachineClientDto }) {
-  if (activeKeyCount(machine) === 0)
-    return <StatusBadge label={missingCredentialLabel} state="missing" />;
+  if (activeKeyCount(machine) === 0) return <StatusBadge state="missing" />;
   return <StatusBadge cause="switched-off" state={machine.enabled ? "enabled" : "disabled"} />;
 }
 
