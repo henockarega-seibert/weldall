@@ -566,6 +566,13 @@ test("denies CLI login without weldall:login while preserving browser authentica
     "the weldall:login scope must be assigned to your account",
   );
 
+  // The denial redirects the browser to the CLI's loopback callback; let that land
+  // before navigating again, or the goto is interrupted by the in-flight redirect.
+  await page
+    .waitForURL(/127\.0\.0\.1:\d+\/callback/, { timeout: 30_000 })
+    .catch(() => undefined);
+  await page.waitForLoadState("load").catch(() => undefined);
+
   await page.goto("https://weldall.seibert.localdev/");
   // The skill directory moved from "/" to "/skills" and its "Skill directory"
   // heading was replaced by the "Skills" region (see 92b4949). Assert
