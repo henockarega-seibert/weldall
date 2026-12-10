@@ -276,7 +276,9 @@ export function UsersTable() {
 
 function UsersOnboarding() {
   return (
-    <div className="flex flex-col gap-1">
+    <details className="admin-explainer-disclosure">
+      <summary className="cursor-pointer text-sm">Where accounts and access come from</summary>
+      <div className="flex flex-col gap-1 pt-2">
       <Text color="secondary">
         People are not created here. An account appears after the first successful sign-in through a{" "}
         <a className="underline" href="/admin/login-providers">
@@ -298,7 +300,7 @@ function UsersOnboarding() {
       </Text>
       <Text color="secondary">
         Direct scopes are what this person&apos;s own email scope assignment grants. Group
-        membership assignments grant scopes as well. The person&apos;s page lists the two together
+        assignments grant scopes as well. The person&apos;s page lists the two together
         in its Access section, on the Scopes tab.
       </Text>
       <Text color="secondary">
@@ -306,7 +308,8 @@ function UsersOnboarding() {
         to show. A row marked Test is a fixture account: the development stack seeds it under{" "}
         <code>example.com</code> and signs it in through the development login provider.
       </Text>
-    </div>
+      </div>
+    </details>
   );
 }
 

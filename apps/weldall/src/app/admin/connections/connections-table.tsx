@@ -339,21 +339,26 @@ export function ConnectionsTable() {
           />
         </div>
       </HerocrumbsActions>
-      <Text color="secondary">
-        Each row is one connection: a stored credential for one provider account. The Connector
-        column names the provider integration it belongs to. The Requested permissions column names
-        what Weldall asked the provider for, the Granted permissions column names what the provider
-        actually returned, and a permission only one of the two carries is marked in the column that
-        carries it. The Audience column names who can use the connection from Weldall, and the Use
-        scopes column names the Weldall scopes that grant that use. A personal connection grants no
-        shared use, so its Use scopes cell reads Owner only.
-      </Text>
-      <Legend entries={statusLegend} label="Connection status legend" />
-      <Legend entries={accessLegend} label="Connection type legend" />
-      <Text color="secondary">
-        {storageModel} The Owner column names the person responsible for a connection, not where its
-        credential is stored.
-      </Text>
+      <details className="admin-explainer-disclosure">
+        <summary className="cursor-pointer text-sm">What the columns mean</summary>
+        <div className="flex flex-col gap-1 pt-2">
+          <Text color="secondary">
+            Each row is one connection: a stored credential for one provider account. The Connector
+            column names the provider integration it belongs to. The Requested permissions column
+            names what Weldall asked the provider for, the Granted permissions column names what the
+            provider actually returned, and a permission only one of the two carries is marked in
+            the column that carries it. The Audience column names who can use the connection from
+            Weldall, and the Use scopes column names the Weldall scopes that grant that use. A
+            personal connection grants no shared use, so its Use scopes cell reads Owner only.
+          </Text>
+          <Legend entries={statusLegend} label="Connection status legend" />
+          <Legend entries={accessLegend} label="Connection type legend" />
+          <Text color="secondary">
+            {storageModel} The Owner column names the person responsible for a connection, not where
+            its credential is stored.
+          </Text>
+        </div>
+      </details>
       <div
         className="flex flex-wrap items-center gap-3"
         role="group"
