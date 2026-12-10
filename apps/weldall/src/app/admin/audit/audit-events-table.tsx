@@ -137,15 +137,13 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
       page: currentPage,
       pageSize: PAGE_SIZE,
       ...listFilters,
+      ...(subjectQuery.trim() ? { subject: subjectQuery.trim() } : {}),
       sort: sortingToAuditSort(sorting),
     }),
   );
   const events = auditQuery.data?.items ?? emptyAuditEvents;
   const subject = subjectQuery.trim();
-  const visibleEvents = useMemo(
-    () => events.filter((event) => matchesSubject(event, subject)),
-    [events, subject],
-  );
+  const visibleEvents = events;
   // The marker repeats on every fixture row, so its meaning is stated once here instead.
   const hasFixtureRows = visibleEvents.some((event) => isFixtureEmail(event.actorEmail));
   const status = auditQuery.isPending
@@ -153,7 +151,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
     : auditQuery.error
       ? "Audit events could not be loaded."
       : subject
-        ? `${visibleEvents.length} of the ${events.length} events on this page match “${subject}”. The saved file holds every match in the log.`
+        ? `${auditQuery.data?.total ?? 0} events in the log match “${subject}”. The saved file holds the same rows.`
         : auditResultCountText(auditQuery.data?.total ?? 0, hasFilters);
   const exportHref = auditExportHref(listFilters, subject, sortingToAuditSort(sorting));
   const hasIdJagRows = visibleEvents.some((event) => event.eventType.startsWith("id_jag."));
@@ -399,7 +397,8 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
                         <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
                           {index === 0 ? (
                             <TableRowAction
-                              label={`Show details for ${rowName}`}
+                              expanded={selectedEvent?.id === row.original.id}
+                              label={`Show details for ${auditEventCopy(row.original.eventType).label}`}
                               onActivate={() => setSelectedEvent(row.original)}
                             >
                               {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -507,14 +506,6 @@ function sortingToAuditSort(sorting: SortingState) {
 }
 
 /** The same object rule the export applies, so a filtered view and its saved file agree. */
-function matchesSubject(event: AuditRow, query: string): boolean {
-  if (!query) return true;
-  const needle = query.toLowerCase();
-  return [event.subjectLabel, event.subjectId].some(
-    (value) => typeof value === "string" && value.toLowerCase().includes(needle),
-  );
-}
-
 /** The save link carries the list's own filter set, so the file holds the rows the table shows. */
 function auditExportHref(filters: AuditListFilters, subject: string, sort: string): string {
   const params = new URLSearchParams({ sort });

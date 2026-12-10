@@ -21,8 +21,14 @@ export function isInteractiveTableTarget(
 }
 
 type TableRowActionProps =
-  | { children: ReactNode; href: string; label: string; onActivate?: never }
-  | { children: ReactNode; href?: never; label: string; onActivate: () => void };
+  | { children: ReactNode; href: string; label: string; onActivate?: never; expanded?: never }
+  | {
+      children: ReactNode;
+      href?: never;
+      label: string;
+      onActivate: () => void;
+      expanded?: boolean;
+    };
 
 export function TableRowAction(props: TableRowActionProps) {
   const className = "admin-table-row-action";
@@ -31,7 +37,13 @@ export function TableRowAction(props: TableRowActionProps) {
       {props.children}
     </a>
   ) : (
-    <button aria-label={props.label} className={className} onClick={props.onActivate} type="button">
+    <button
+      aria-expanded={props.expanded}
+      aria-label={props.label}
+      className={className}
+      onClick={props.onActivate}
+      type="button"
+    >
       {props.children}
     </button>
   );
