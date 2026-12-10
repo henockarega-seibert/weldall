@@ -3,6 +3,9 @@ import { SkillDirectorySearch } from "./skill-directory";
 
 const RECENT_SKILL_LIMIT = 3;
 
+/** The page's own heading names the region, so the name does not move when the list is filtered. */
+export const SKILLS_TITLE_ID = "skills-title";
+
 /**
  * Orientation band above the skill directory: the page title, what the directory holds, how much
  * of it the signed-in person can open, the search box, and the three most recently updated
@@ -23,8 +26,8 @@ export function SkillDirectoryOrientation({
     available: available.length,
     locked: skills.length - available.length,
   };
-  // One expression for the visible sentence and for the region's accessible name: the region names
-  // itself from this paragraph, so a screen reader and a sighted reader cannot be told two counts.
+  // One expression for the sentence and for its live region, so a screen reader and a sighted
+  // reader cannot be told two counts.
   const availability = `${band.available} of ${band.total} skills available to you, ${band.locked} locked`;
   // Available first, so the band leads with skills the reader can open and a locked skill only
   // appears when fewer than three available ones exist.
@@ -40,13 +43,15 @@ export function SkillDirectoryOrientation({
   return (
     <section className="skill-directory-intro">
       <div>
-        <div aria-labelledby="skill-availability" role="region">
-          <h1>Skills</h1>
+        <div aria-labelledby={SKILLS_TITLE_ID} role="region">
+          <h1 id={SKILLS_TITLE_ID}>Skills</h1>
           <p>
             This directory lists the agent skills this deployment publishes, with a lock on the ones
             your scopes do not unlock yet.
           </p>
-          <p id="skill-availability">{availability}</p>
+          {/* The count is a status, not the region's name: filtering or a new grant changes it,
+              and a landmark whose name moves is a landmark a screen reader cannot return to. */}
+          <p role="status">{availability}</p>
         </div>
         <SkillDirectorySearch />
         {available.length === 0 ? (
@@ -61,7 +66,7 @@ export function SkillDirectoryOrientation({
         ) : null}
         {recent.length ? (
           <div>
-            <h2>Recently updated</h2>
+            <h2 className="astryx-heading level-2">Recently updated</h2>
             <ul className="skill-retriever-list">
               {recent.map((skill) => (
                 <li key={skill.slug}>

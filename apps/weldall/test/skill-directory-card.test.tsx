@@ -54,16 +54,14 @@ function listedScopes(card: string): string[] {
   return match?.[1] ? match[1].split(", ") : [];
 }
 
-/** The availability count the region names, and the counts it should match. */
+/** The live status count, and the counts it should match. */
 function availability(html: string) {
-  const match = html.match(
-    /aria-label="Available skills: (\d+) of (\d+) available to you(?:, (\d+) locked)?"/u,
-  );
+  const match = html.match(/<p[^>]*role="status"[^>]*>(\d+) available(?:, (\d+) locked)?<\/p>/u);
   return match
     ? {
         available: Number(match[1]),
-        total: Number(match[2]),
-        locked: Number(match[3] ?? 0),
+        total: Number(match[1]) + Number(match[2] ?? 0),
+        locked: Number(match[2] ?? 0),
       }
     : null;
 }
