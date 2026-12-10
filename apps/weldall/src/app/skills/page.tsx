@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { after } from "next/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { isAdminEmail } from "@/server/admin/service";
+import { isAdminEmail, requireAdminUser } from "@/server/admin/service";
 import { auth } from "@/server/auth/auth";
 import { getEffectiveCliLogoUrls } from "@/server/branding";
 import { resolveLucideIconNode } from "@/server/skills/appearance-icons";
@@ -20,6 +20,19 @@ import { SkillDirectoryOrientation } from "../_components/skill-directory-orient
 
 export const dynamic = "force-dynamic";
 
+/**
+ * The granter check `/statistics` runs, asked through the guard that produces a denial rather than
+ * inferred from the route. A refusal, or a guard that cannot answer, means no grant is offered.
+ */
+async function canGrantFor(user: { id: string }): Promise<boolean> {
+  try {
+    await requireAdminUser(user.id);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const metadata: Metadata = { title: "Skills" };
 
 export default async function SkillsPage() {
@@ -30,13 +43,16 @@ export default async function SkillsPage() {
   if (!session?.user.email) redirect("/login");
 
   after(() => refreshDueCatalogs());
-  const [{ items: skills, counts }, isAdmin, canSeeStatistics, showAgents, showApps] =
+  const [{ items: skills, counts }, isAdmin, canSeeStatistics, showAgents, showApps, canGrant] =
     await Promise.all([
       listVisibleSkills(session.user.email),
       isAdminEmail(session.user.email),
       canViewStatistics(session.user.email),
       agentsOffered(),
       appsOffered(),
+      // The same granter check /statistics runs, so a locked card offers the grant to the reader
+      // who can make it instead of a sentence to send to themselves.
+      canGrantFor(session.user),
     ]);
   const retrievalCounts = await getSkillRetrievalCountsBySlugs(skills.map(({ slug }) => slug));
 
@@ -71,7 +87,11 @@ export default async function SkillsPage() {
           holds.
         </p>
         <SkillDirectoryOrientation counts={counts} skills={directorySkills} />
-        <SkillDirectory retrievalCounts={retrievalCounts} skills={directorySkills} />
+        <SkillDirectory
+          canGrant={canGrant}
+          retrievalCounts={retrievalCounts}
+          skills={directorySkills}
+        />
       </main>
     </div>
   );
