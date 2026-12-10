@@ -1,18 +1,13 @@
 import type { Metadata } from "next";
-import { HerocrumbsTitle } from "../../_components/herocrumbs";
 import { ResourcesTable } from "./resources-table";
 
-// The public /resources page already owns "Resources", so the admin tab says
-// which of the two it is.
-const title = "Admin resources";
+// The nav item "Resources" opens this page, so the admin chrome already renders that
+// name as the heading and the tab. The page sets no heading of its own, so the two
+// cannot drift apart.
+const title = "Resources";
 
 export const metadata: Metadata = { title };
 
 export default function ResourcesPage() {
-  return (
-    <>
-      <HerocrumbsTitle title={title} />
-      <ResourcesTable />
-    </>
-  );
+  return <ResourcesTable />;
 }
