@@ -11,7 +11,13 @@ import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import { TableBody, TableCell, TableContext, TableRow } from "@astryxdesign/core/Table";
+import {
+  TableBody,
+  TableCell,
+  TableContext,
+  TableHeaderCell,
+  TableRow,
+} from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
@@ -39,6 +45,7 @@ import {
   OverflowFade,
   ResizableTable,
   ResizableTableHeader,
+  rowHeaderStyle,
   TableRowAction,
 } from "../resizable-table";
 import { createSortingParser, resolveUpdater } from "../table-state";
@@ -456,9 +463,16 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
                         setSelectedEvent(row.original);
                       }}
                     >
-                      {row.getVisibleCells().map((cell, index) => (
-                        <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                          {index === 0 ? (
+                      {row.getVisibleCells().map((cell, index) =>
+                        index === 0 ? (
+                          <TableHeaderCell
+                            key={cell.id}
+                            // The row header names the object the event is about, not the
+                            // control that opens its details.
+                            aria-label={auditObjectName(row.original)}
+                            scope="row"
+                            style={{ width: cell.column.getSize(), ...rowHeaderStyle }}
+                          >
                             <TableRowAction
                               expanded={selectedEvent?.id === row.original.id}
                               label={`Show details for ${rowName}`}
@@ -466,11 +480,13 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
                             >
                               {flexRender(cell.column.columnDef.cell, cell.getContext())}
                             </TableRowAction>
-                          ) : (
-                            flexRender(cell.column.columnDef.cell, cell.getContext())
-                          )}
-                        </TableCell>
-                      ))}
+                          </TableHeaderCell>
+                        ) : (
+                          <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableCell>
+                        ),
+                      )}
                     </TableRow>
                   );
                 })}
@@ -630,7 +646,9 @@ function auditAssignmentHref(event: AuditRow): string | null {
 
 /**
  * The row's accessible name: one labelled field per column, so a reader hears where each value
- * starts. The overview names its link with auditEventRowName, which reads as a sentence.
+ * starts, with the object it is about among them. The overview names its link with
+ * auditEventRowName, which reads as a sentence. The row header cell, not this sentence, is what
+ * names the object.
  */
 function auditRowName(event: AuditRow): string {
   return [
@@ -640,6 +658,14 @@ function auditRowName(event: AuditRow): string {
     `Outcome: ${event.outcome}`,
     `Subject: ${event.subjectLabel ?? event.subjectId ?? "None"}`,
   ].join("; ");
+}
+
+/**
+ * The object the event is about, in the words a reader recognises it by: its label, else its id,
+ * else the kind of event when the event names no object at all.
+ */
+function auditObjectName(event: AuditRow): string {
+  return event.subjectLabel ?? event.subjectId ?? auditEventCopy(event.eventType).label;
 }
 
 function outcomeVariant(outcome: AuditEventDto["outcome"]): BadgeVariant {
