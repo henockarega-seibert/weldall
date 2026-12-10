@@ -11,6 +11,13 @@ const FIXTURE_EMAIL_DOMAIN = "example.com";
 /** The marker's words, stated once: the badge prints them and an accessible name reuses them. */
 export const FIXTURE_LABEL = "Test data";
 
+/**
+ * What the marker means, stated once. Every surface that prints the badge names the same object, so
+ * a reader who meets it in four tables reads one definition rather than four guesses.
+ */
+export const FIXTURE_DEFINITION =
+  "Test data is sample data the development seed script creates. It is safe to delete, and it is never in production.";
+
 /** The same words inside a sentence, where the row's state was already named. */
 export const FIXTURE_REASON = FIXTURE_LABEL.toLowerCase();
 
@@ -24,7 +31,7 @@ export function isFixtureEmail(email: string | null | undefined): boolean {
 /** Adds the marker beside a row's own data; it never replaces what the row shows. */
 export function FixtureBadge() {
   return (
-    <span className="inline-flex" data-fixture="true">
+    <span className="inline-flex" data-fixture="true" title={FIXTURE_DEFINITION}>
       {/* One label in one style: a badge plus a fragment read as two columns, not as a marker. */}
       <Badge label={FIXTURE_LABEL} variant="neutral" />
     </span>
