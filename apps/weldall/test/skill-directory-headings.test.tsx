@@ -39,7 +39,24 @@ vi.mock("../src/server/directory/search", () => ({
   listDirectoryScopes: mocks.listDirectoryScopes,
 }));
 vi.mock("../src/app/_components/directory-header", () => ({
+  DIRECTORY_TITLE_ID: "directory-table-title",
+  MAIN_CONTENT_ID: "main-content",
   DirectoryHeader: ({ children }: { children: ReactNode }) => <header>{children}</header>,
+  DirectoryListHeader: ({
+    children,
+    qualifier,
+    title,
+  }: {
+    children: ReactNode;
+    qualifier: string;
+    title: string;
+  }) => (
+    <section aria-labelledby="directory-table-title">
+      <h1 id="directory-table-title">{title}</h1>
+      <p>{qualifier}</p>
+      {children}
+    </section>
+  ),
 }));
 vi.mock("../src/app/_components/directory-user-menu", () => ({ DirectoryUserMenu: () => null }));
 
@@ -162,8 +179,8 @@ describe("scopes page heading outline", () => {
 
     expect(titleIndex).toBeGreaterThan(-1);
     expect(sentenceIndex).toBeGreaterThan(-1);
-    // The sentence meets the reader before the table heading that names the data.
-    expect(sentenceIndex).toBeLessThan(titleIndex);
+    // The table heading names the region first; the sentence sits under it, before the table.
+    expect(titleIndex).toBeLessThan(sentenceIndex);
     // The page-level region is gone; the table's own named region is the only one.
     expect(html).not.toContain('<section aria-label="Scopes"');
   });

@@ -427,7 +427,7 @@ describe("admin overview", () => {
 
     expect(html).toContain('aria-label="Login providers, Test, 1 fixture configured, test data"');
     expect(html).toContain('aria-label="Scope assignments, Test, 3 fixture addresses, test data"');
-    expect(html).toContain(renderToStaticMarkup(<Badge label="Test" variant="neutral" />));
+    expect(html).toContain(renderToStaticMarkup(<Badge label="Test data" variant="neutral" />));
     expect(html).toContain('aria-label="Group providers, Done, 2 configured"');
     expect(html).not.toContain("Login providers, Done");
   });

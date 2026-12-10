@@ -67,6 +67,21 @@ vi.mock("@astryxdesign/core/CommandPalette", () => ({
 }));
 vi.mock("../src/app/_components/directory-header", () => ({
   DirectoryHeader: ({ children }: { children?: ReactNode }) => <header>{children}</header>,
+  DirectoryListHeader: ({
+    children,
+    qualifier,
+    title,
+  }: {
+    children?: ReactNode;
+    qualifier: string;
+    title: string;
+  }) => (
+    <section aria-labelledby="directory-table-title">
+      <h1 id="directory-table-title">{title}</h1>
+      <p>{qualifier}</p>
+      {children}
+    </section>
+  ),
 }));
 vi.mock("../src/app/_components/directory-user-menu", () => ({ DirectoryUserMenu: () => null }));
 vi.mock("../src/app/_components/directory-table", () => ({
@@ -162,8 +177,8 @@ describe("H38 the scopes sentence follows the page heading", () => {
     const sentence = html.indexOf(SCOPES_SENTENCE);
 
     expect(firstHeading).toBeGreaterThan(-1);
-    // The qualifier meets the reader before the table heading, so the count precedes the data.
-    expect(sentence).toBeLessThan(firstHeading);
+    // The heading names the region first; the qualifier sits under it, before the table.
+    expect(firstHeading).toBeLessThan(sentence);
     expect(occurrences(html, SCOPES_SENTENCE)).toBe(1);
   });
 });

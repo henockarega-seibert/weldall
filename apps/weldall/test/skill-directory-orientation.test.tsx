@@ -321,7 +321,7 @@ describe("directory page titles", () => {
   it("titles the skills, agents and apps pages", async () => {
     expect(skillsMetadata.title).toBe("Skills");
     expect(agentsMetadata.title).toBe("Agents");
-    expect(appsMetadata.title).toBe("Apps");
+    expect(appsMetadata.title).toBe("All apps");
   });
 
   it("keeps the agents and apps directories rendering", async () => {

@@ -255,7 +255,7 @@ describe("denial granter branches", () => {
     expect(html).toContain("Statistics access required");
     expect(html).toContain("weldall:statistics");
     expect(html).toContain("You hold weldall:administer, so you can grant it yourself.");
-    expect(html).toContain(`href="${ASSIGNMENTS_ROUTE}"`);
+    expect(html).toContain(`href="${ASSIGNMENTS_ROUTE}?scope=weldall:statistics"`);
     expect(html).toContain("Grant weldall:statistics in scope assignments");
     // The granter is not told to ask themselves.
     expect(html).not.toContain("Please grant the");
