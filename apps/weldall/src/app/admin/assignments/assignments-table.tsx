@@ -6,6 +6,7 @@ import type { ColumnDef, SortingState, Updater } from "@tanstack/react-table";
 import { Card } from "@astryxdesign/core/Card";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { TableBody, TableCell, TableContext, TableRow } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -29,6 +30,8 @@ import { createSortingParser, resolveUpdater } from "../table-state";
 import { ScopeBadges } from "./scope-badges";
 
 const PAGE_SIZE = 200;
+/** The router caps `scopes.list` at this page size, so one page is the whole catalogue or none. */
+const SCOPE_CATALOGUE_PAGE_SIZE = 200;
 const sortingParser = createSortingParser(new Set(["email", "updatedAt"]), [
   { id: "email", desc: false },
 ]);
@@ -131,6 +134,15 @@ export function AssignmentsTable() {
     getCoreRowModel: getCoreRowModel(),
   });
 
+  const scopeStatus = scopeKey ? (
+    <>
+      {assignmentScopeResultText(assignments.length, total, scopeKey)}
+      <UnknownScopeNotice scopeKey={scopeKey} />
+    </>
+  ) : (
+    assignmentResultCountText(total, Boolean(q))
+  );
+
   return (
     <>
       <div aria-live="polite" className="min-h-[1.25rem]" role="status">
@@ -139,9 +151,7 @@ export function AssignmentsTable() {
             ? "Loading scope assignments…"
             : assignmentsQuery.error
               ? "Scope assignments could not be loaded."
-              : scopeKey
-                ? assignmentScopeResultText(assignments.length, total, scopeKey)
-                : assignmentResultCountText(total, Boolean(q))}
+              : scopeStatus}
         </Text>
       </div>
 
@@ -271,6 +281,79 @@ export function AssignmentsTable() {
       </div>
     </>
   );
+}
+
+/**
+ * `?scope=` is untrusted, so a key the catalogue does not define is named as unknown here instead of
+ * reading as a real scope that nobody holds. It mounts only for a filtered list, so the unfiltered
+ * page makes no extra request.
+ */
+function UnknownScopeNotice({ scopeKey }: { scopeKey: string }) {
+  const trpc = useTRPC();
+  const catalogueQuery = useQuery(
+    trpc.admin.scopes.list.queryOptions({ page: 1, pageSize: SCOPE_CATALOGUE_PAGE_SIZE }),
+  );
+  const catalogue = catalogueQuery.data;
+  // shortcut: a deployment with more scopes than one page keeps the quoted-key wording, rather
+  // than paging the whole catalogue for a status line. Raise the page size if that happens.
+  const notice =
+    catalogue && catalogue.items.length === catalogue.total
+      ? unknownScopeNotice(
+          scopeKey,
+          catalogue.items.map((scope) => scope.key),
+        )
+      : null;
+  if (!notice) return null;
+  return (
+    <>
+      {" "}
+      {notice.key} is not a scope in this deployment. The nearest key is{" "}
+      <Link href={assignmentScopeHref(notice.nearest)} className="underline">
+        {notice.nearest}
+      </Link>
+      {". "}
+      <Link href="/admin/scopes" className="underline">
+        Admin scopes
+      </Link>{" "}
+      lists every key this deployment defines.
+    </>
+  );
+}
+
+/**
+ * The notice for a `?scope=` key no scope defines: the key itself and the catalogue key closest to
+ * it, so a typo has somewhere to go. Null when the key is defined or the catalogue cannot answer.
+ */
+export function unknownScopeNotice(
+  scopeKey: string | null,
+  catalogue: readonly string[],
+): { key: string; nearest: string } | null {
+  if (!scopeKey || catalogue.includes(scopeKey)) return null;
+  let nearest: string | null = null;
+  let nearestDistance = Number.POSITIVE_INFINITY;
+  for (const candidate of catalogue) {
+    const distance = editDistance(scopeKey, candidate);
+    if (distance < nearestDistance) {
+      nearest = candidate;
+      nearestDistance = distance;
+    }
+  }
+  // An empty catalogue says nothing about the key, so the page keeps the quoted-key wording.
+  return nearest === null ? null : { key: scopeKey, nearest };
+}
+
+/** Levenshtein distance, one row at a time, so one key pair costs O(shorter key) memory. */
+function editDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      const substitution = (previous[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1);
+      current[j] = Math.min((previous[j] ?? 0) + 1, (current[j - 1] ?? 0) + 1, substitution);
+    }
+    previous = current;
+  }
+  return previous[b.length] ?? 0;
 }
 
 export function assignmentResultCountText(total: number, hasFilters: boolean) {
