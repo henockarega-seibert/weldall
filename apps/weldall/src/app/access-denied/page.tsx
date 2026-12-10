@@ -123,6 +123,9 @@ export function AccessDeniedNotice({
   return (
     <VStack gap={4} hAlign="start">
       <Heading level={1}>{heading}</Heading>
+      {/* A refusal is about one account: naming it lets the reader see they signed in as the
+          wrong person instead of asking an administrator for a scope they already hold. */}
+      <Text color="secondary">{`Signed in as ${email}`}</Text>
       <Text color="secondary">{explanation}</Text>
       {freshInstall ? null : canGrant ? (
         <GrantScopeLink scopes={[scopeKey]} />

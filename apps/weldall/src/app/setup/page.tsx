@@ -15,7 +15,9 @@ export default async function Setup({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  if (await installationCompleted()) redirect("/login");
+  // A finished install has no setup page: the overview is where the access chain and the state of
+  // each step are printed, and app/admin/layout.tsx keeps it signed-in and administrator-gated.
+  if (await installationCompleted()) redirect("/admin");
   const query = await searchParams;
   // Only an allowlisted reason forwarded by /login after a failed first administrator login.
   const failure = query.failed === "1" ? explainedLoginError(query.reason) : undefined;
