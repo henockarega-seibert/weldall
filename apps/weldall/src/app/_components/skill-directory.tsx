@@ -14,6 +14,7 @@ import {
   grantScopeHref,
   RequestAccess,
   RequestedAccess,
+  requestAccessSentence,
   useRequestedRoutes,
 } from "./request-access";
 import type { SkillAppearanceIconNode } from "./skill-appearance";
@@ -381,13 +382,19 @@ export function SkillCard({
                   </a>
                 </p>
               ) : isRequested ? (
-                <RequestedAccess />
+                <RequestedAccess
+                  sentence={requestAccessSentence({
+                    email,
+                    route: skillRoute(skill.slug),
+                    scopes: skill.missingScopes,
+                  })}
+                />
               ) : (
                 <>
                   <Button
                     aria-expanded={isRequestOpen}
-                    aria-label={`Request access to ${skill.title}`}
-                    label="Request access"
+                    aria-label={`Copy the access request for ${skill.title}`}
+                    label="Copy request"
                     onClick={onToggleRequest}
                     size="sm"
                     type="button"
