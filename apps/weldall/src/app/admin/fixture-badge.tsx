@@ -28,10 +28,19 @@ export function isFixtureEmail(email: string | null | undefined): boolean {
   );
 }
 
-/** Adds the marker beside a row's own data; it never replaces what the row shows. */
+/**
+ * Adds the marker beside a row's own data; it never replaces what the row shows. The marker carries
+ * the one legend in its title and in its accessible description, so every page that prints the
+ * badge reaches the definition from the row itself instead of needing a second copy of the words.
+ */
 export function FixtureBadge() {
   return (
-    <span className="inline-flex" data-fixture="true" title={FIXTURE_DEFINITION}>
+    <span
+      className="inline-flex"
+      data-fixture="true"
+      aria-description={FIXTURE_DEFINITION}
+      title={FIXTURE_DEFINITION}
+    >
       {/* One label in one style: a badge plus a fragment read as two columns, not as a marker. */}
       <Badge label={FIXTURE_LABEL} variant="neutral" />
     </span>
