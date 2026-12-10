@@ -11,6 +11,7 @@ import {
 } from "../src/app/admin/assignments/assignments-table";
 import { ScopeBadges } from "../src/app/admin/assignments/scope-badges";
 import { sortScopeKeys } from "../src/app/admin/assignments/sort-scope-keys";
+import AdminNotFound from "../src/app/admin/not-found";
 import { MachinesTable, machineResultCountText } from "../src/app/admin/machines/machines-table";
 import { ScopesTable } from "../src/app/admin/scopes/scopes-table";
 
@@ -41,7 +42,6 @@ vi.mock("@/trpc/react", () => {
         machineClients: { list: { queryOptions: () => queryOptions("machines") } },
         scopes: {
           list: { queryOptions: () => queryOptions("scopes") },
-          options: { queryOptions: () => queryOptions("scopeOptions") },
           delete: { mutationOptions },
         },
       },
@@ -72,7 +72,6 @@ const scopeCatalog = [
   { id: "scope-1", key: "expenses:read", description: "Read expenses", isSystem: false },
   { id: "scope-2", key: "weldall:statistics", description: "See statistics", isSystem: true },
 ];
-const knownScopeKeys = scopeCatalog.map((scope) => scope.key);
 const ada = {
   id: "assignment-1",
   email: "ada@example.com",
@@ -97,18 +96,14 @@ const statisticsScope = {
   management: { type: "manual" },
 };
 
-const noScopeOptions = { data: scopeCatalog, isPending: false, error: null };
-
 type QueryResults = {
   assignments: unknown;
   machines: unknown;
-  scopeOptions: unknown;
   scopes: unknown;
 };
 const defaultResults: QueryResults = {
   assignments: emptyAssignments,
   machines: emptyMachines,
-  scopeOptions: noScopeOptions,
   scopes: emptyScopes,
 };
 let results: QueryResults = defaultResults;
@@ -289,14 +284,13 @@ describe("assignments scope filter", () => {
     );
   });
 
-  it("keeps a known scope key and ignores one no scope defines", () => {
-    expect(resolveScopeFilter("expenses:read", knownScopeKeys)).toBe("expenses:read");
-    expect(resolveScopeFilter("weldall:nope", knownScopeKeys)).toBeNull();
-    expect(resolveScopeFilter("", knownScopeKeys)).toBeNull();
-    expect(resolveScopeFilter(null, knownScopeKeys)).toBeNull();
-    expect(resolveScopeFilter(undefined, knownScopeKeys)).toBeNull();
-    // An empty catalog (still loading, or a deployment with no scopes) whitelists nothing.
-    expect(resolveScopeFilter("expenses:read", [])).toBeNull();
+  it("keeps a scope key no scope defines so the page can quote it back", () => {
+    expect(resolveScopeFilter("expenses:read")).toBe("expenses:read");
+    expect(resolveScopeFilter("weldall:nope")).toBe("weldall:nope");
+    expect(resolveScopeFilter("  ")).toBeNull();
+    expect(resolveScopeFilter("")).toBeNull();
+    expect(resolveScopeFilter(null)).toBeNull();
+    expect(resolveScopeFilter(undefined)).toBeNull();
   });
 
   it("filters the loaded page by scope without mutating it", () => {
@@ -307,12 +301,21 @@ describe("assignments scope filter", () => {
     expect(assignments).toHaveLength(2);
   });
 
-  it("counts the holders against the whole deployment", () => {
+  it("counts the holders against the whole deployment grammatically for one and many", () => {
     expect(assignmentScopeResultText(1, 3, "expenses:read")).toBe(
-      "1 of 3 scope assignments hold expenses:read.",
+      "1 of 3 scope assignments that hold expenses:read.",
+    );
+    expect(assignmentScopeResultText(2, 3, "expenses:read")).toBe(
+      "2 of 3 scope assignments that hold expenses:read.",
     );
     expect(assignmentScopeResultText(1, 1, "expenses:read")).toBe(
-      "1 of 1 scope assignment holds expenses:read.",
+      "1 of 1 scope assignment that holds expenses:read.",
+    );
+    expect(assignmentScopeResultText(0, 1, "weldall:nope")).toBe(
+      "0 of 1 scope assignment that holds weldall:nope.",
+    );
+    expect(assignmentScopeResultText(0, 3, "weldall:nope")).toBe(
+      "0 of 3 scope assignments that hold weldall:nope.",
     );
   });
 
@@ -326,11 +329,11 @@ describe("assignments scope filter", () => {
 
     expect(html).toContain("ada@example.com");
     expect(html).not.toContain("bob@example.com");
-    expect(html).toContain("1 of 2 scope assignments hold expenses:read.");
+    expect(html).toContain("1 of 2 scope assignments that hold expenses:read.");
     expect(html).toContain("Clear scope filter");
   });
 
-  it("ignores a scope key no scope defines, so the list stays whole", () => {
+  it("quotes a scope key no scope defines and renders no holder", () => {
     mocks.useQueryStates.mockReturnValue([{ ...noSearch, scope: "weldall:nope" }, vi.fn()]);
     setResults({
       assignments: { data: { items: [ada, bob], total: 2 }, isPending: false, error: null },
@@ -338,10 +341,12 @@ describe("assignments scope filter", () => {
 
     const html = renderToStaticMarkup(createElement(AssignmentsTable));
 
-    expect(html).toContain("ada@example.com");
-    expect(html).toContain("bob@example.com");
-    expect(html).toContain("2 scope assignments in total.");
-    expect(html).not.toContain("Clear scope filter");
+    expect(html).toContain("0 of 2 scope assignments that hold weldall:nope.");
+    expect(html).toContain("No scope assignments hold weldall:nope.");
+    expect(html).toContain("Clear scope filter");
+    expect(html).not.toContain("ada@example.com");
+    expect(html).not.toContain("bob@example.com");
+    expect(html).not.toContain("2 scope assignments in total.");
   });
 
   it("links the holder count on /admin/scopes to the filtered list", () => {
@@ -374,6 +379,18 @@ describe("table result count copy", () => {
     expect(machineResultCountText(0, true)).toBe("0 machine clients match this search.");
     expect(machineResultCountText(1, true)).toBe("1 machine client matches this search.");
     expect(machineResultCountText(2, true)).toBe("2 machine clients match this search.");
+  });
+});
+
+describe("admin not-found boundary", () => {
+  it("keeps a missing admin object in admin chrome with a way back", () => {
+    // The boundary sits at app/admin, so Next renders it inside app/admin/layout.tsx.
+    const html = renderToStaticMarkup(createElement(AdminNotFound));
+
+    expect(html).toContain("Page not found");
+    expect(html).toContain("Back to overview");
+    expect(html).toContain('href="/admin"');
+    expect(html).not.toContain("Back to skills");
   });
 });
 
