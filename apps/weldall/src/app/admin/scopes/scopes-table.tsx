@@ -38,6 +38,7 @@ import {
   OverflowFade,
   ResizableTable,
   ResizableTableHeader,
+  rowHeaderStyle,
   tableResultCountText,
   TableRowAction,
 } from "../resizable-table";
@@ -45,16 +46,6 @@ import { createSortingParser, resolveUpdater } from "../table-state";
 
 const PAGE_SIZE = 200;
 
-/**
- * A body row's first cell names the row, so it is a row header. The header's own
- * look and its no-wrap are taken off it, so it reads and wraps like the cells beside it.
- */
-const rowHeaderStyle = {
-  color: "inherit",
-  fontWeight: "inherit",
-  overflowWrap: "break-word",
-  whiteSpace: "normal",
-} as const;
 const sortingParser = createSortingParser(new Set(["key", "updatedAt"]), [
   { id: "key", desc: false },
 ]);
@@ -274,9 +265,11 @@ export function ScopesTable() {
                 {table.getRowModel().rows.map((row) => {
                   const isEditable = !row.original.isSystem;
                   return (
+                    // The row is named after the scope it holds. The verb that opens the editor
+                    // belongs to the control that performs it, not to the row.
                     <TableRow
                       key={row.id}
-                      aria-label={isEditable ? `Edit ${row.original.key}` : undefined}
+                      aria-label={row.original.key}
                       data-clickable={isEditable ? "true" : undefined}
                       onClick={
                         isEditable
@@ -304,6 +297,7 @@ export function ScopesTable() {
                         return index === 0 ? (
                           <TableHeaderCell
                             key={cell.id}
+                            aria-label={row.original.key}
                             scope="row"
                             style={{ ...style, ...rowHeaderStyle }}
                           >
