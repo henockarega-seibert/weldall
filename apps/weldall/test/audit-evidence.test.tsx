@@ -126,6 +126,11 @@ function visibleText(html: string) {
   return [...html.matchAll(/>([^<>]+)</g)].map((match) => match[1]).join(" ");
 }
 
+/** The subject is the last column, so its cell is the last one in the last row of the table. */
+function subjectCell(html: string) {
+  return html.split("<tr").at(-1)?.split("<td").at(-1) ?? "";
+}
+
 beforeEach(() => {
   mocks.useQueryStates.mockReturnValue([noQueryState, vi.fn()]);
   mocks.useQuery.mockReturnValue({
@@ -243,13 +248,104 @@ describe("audit row subject", () => {
 
     const html = renderTable();
 
+    // The query filters the log, so the rows the server returned are the rows shown, and the status
+    // says so in the log's own words rather than counting a page-local subset.
     expect(visibleText(html)).toContain("downstream-resource-expenses");
-    expect(visibleText(html)).not.toContain("expense-helper");
-    expect(visibleText(html)).toContain("1 of the 2 events on this page match");
+    expect(visibleText(html)).toContain("2 events in the log match “expenses”.");
     expect(auditSubjectMatches(auditEvent(), "expenses")).toBe(true);
     expect(
       auditSubjectMatches(auditEvent({ subjectLabel: null, subjectId: null }), "expenses"),
     ).toBe(false);
+  });
+});
+
+describe("audit row subject link", () => {
+  it("opens the same filtered log the overview links to for that event", async () => {
+    mocks.listAuditEvents.mockResolvedValue({ items: [auditEvent()], total: 1 });
+
+    const tableHtml = renderTable();
+    const overviewHtml = renderToStaticMarkup(await AdminIndex());
+    const href =
+      'href="/admin/audit?eventType=resource_scopes.replaced&amp;subject=downstream-resource-expenses"';
+
+    // Both surfaces write the same URL, character for character, and the cell text is the link.
+    expect(subjectCell(tableHtml)).toContain(href);
+    expect(overviewHtml).toContain(href);
+    expect(subjectCell(tableHtml)).toMatch(
+      /<a[^>]+href="\/admin\/audit\?eventType=resource_scopes\.replaced&amp;subject=downstream-resource-expenses"[^>]*>[\s\S]*?downstream-resource-expenses[\s\S]*?<\/a>/,
+    );
+  });
+
+  it("names the key id on a machine row, beside the client it filters to", () => {
+    const kid = "key-2026-12-01-expenses";
+    mocks.useQuery.mockReturnValue({
+      data: {
+        items: [
+          auditEvent({
+            eventType: "machine_key.registered",
+            subjectType: "machine_key",
+            subjectLabel: "weldall-cli",
+            metadata: {
+              clientId: "weldall-cli",
+              kid,
+              revokedAt: null,
+              thumbprint: "a".repeat(43),
+            },
+          }),
+        ],
+        total: 1,
+      },
+      error: null,
+      isPending: false,
+    });
+
+    const cell = subjectCell(renderTable());
+
+    // Two active keys of one client read alike without it, so the id the payload holds is printed.
+    expect(cell).toContain(`<code>${kid}</code>`);
+    expect(cell).toContain(
+      'href="/admin/audit?eventType=machine_key.registered&amp;subject=weldall-cli"',
+    );
+  });
+
+  it("prints no key id on a row whose payload carries none", () => {
+    const cell = subjectCell(renderTable());
+
+    expect(cell).toContain("downstream-resource-expenses");
+    expect(cell).not.toContain("<code>");
+  });
+
+  it("links a person row to the assignments filtered to that person", () => {
+    mocks.useQuery.mockReturnValue({
+      data: {
+        items: [
+          auditEvent({
+            eventType: "user_scopes.replaced",
+            subjectType: "email_scope_assignment",
+            subjectLabel: "alice@example.com",
+            metadata: { normalizedEmail: "alice@example.com" },
+          }),
+        ],
+        total: 1,
+      },
+      error: null,
+      isPending: false,
+    });
+
+    const cell = subjectCell(renderTable());
+
+    expect(cell).toContain('href="/admin/assignments?q=alice%40example.com"');
+    // The subject still opens the log filtered to the same person.
+    expect(cell).toContain(
+      'href="/admin/audit?eventType=user_scopes.replaced&amp;subject=alice%40example.com"',
+    );
+  });
+
+  it("leaves a row that names no person without an assignment link", () => {
+    const cell = subjectCell(renderTable());
+
+    expect(cell).toContain("downstream-resource-expenses");
+    expect(cell).not.toContain("/admin/assignments?");
   });
 });
 
