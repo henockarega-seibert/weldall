@@ -12,7 +12,13 @@ import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Link } from "@astryxdesign/core/Link";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { TableBody, TableCell, TableContext, TableRow } from "@astryxdesign/core/Table";
+import {
+  TableBody,
+  TableCell,
+  TableContext,
+  TableHeaderCell,
+  TableRow,
+} from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -38,6 +44,17 @@ import {
 import { createSortingParser, resolveUpdater } from "../table-state";
 
 const PAGE_SIZE = 200;
+
+/**
+ * A body row's first cell names the row, so it is a row header. The header's own
+ * look and its no-wrap are taken off it, so it reads and wraps like the cells beside it.
+ */
+const rowHeaderStyle = {
+  color: "inherit",
+  fontWeight: "inherit",
+  overflowWrap: "break-word",
+  whiteSpace: "normal",
+} as const;
 const sortingParser = createSortingParser(new Set(["key", "updatedAt"]), [
   { id: "key", desc: false },
 ]);
@@ -271,9 +288,9 @@ export function ScopesTable() {
                           : undefined
                       }
                     >
-                      {row.getVisibleCells().map((cell, index) => (
-                        <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                          {index === 0 && isEditable ? (
+                      {row.getVisibleCells().map((cell, index) => {
+                        const content =
+                          index === 0 && isEditable ? (
                             <TableRowAction
                               label={`Edit ${row.original.key}`}
                               onActivate={() => setEditingScope(row.original)}
@@ -282,9 +299,22 @@ export function ScopesTable() {
                             </TableRowAction>
                           ) : (
                             flexRender(cell.column.columnDef.cell, cell.getContext())
-                          )}
-                        </TableCell>
-                      ))}
+                          );
+                        const style = { width: cell.column.getSize() };
+                        return index === 0 ? (
+                          <TableHeaderCell
+                            key={cell.id}
+                            scope="row"
+                            style={{ ...style, ...rowHeaderStyle }}
+                          >
+                            {content}
+                          </TableHeaderCell>
+                        ) : (
+                          <TableCell key={cell.id} style={style}>
+                            {content}
+                          </TableCell>
+                        );
+                      })}
                     </TableRow>
                   );
                 })}
