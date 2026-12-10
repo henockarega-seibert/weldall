@@ -20,8 +20,9 @@ import type { LoginProviderDto } from "@/server/admin/login-providers";
 import { buttonForeground } from "@/server/auth/oidc-config";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import { isDevelopmentFixture } from "../../_components/status-badge-state";
-import { FixtureBadge } from "../fixture-badge";
+import { FIXTURE_DEFINITION, FixtureBadge } from "../fixture-badge";
 import { StatusBadge } from "../status-badge";
+import { tableResultCountText } from "../table-count";
 import {
   isInteractiveTableTarget,
   OverflowFade,
@@ -31,6 +32,25 @@ import {
 import { api } from "./oidc-admin-api";
 
 const emptyLoginProviders: LoginProviderDto[] = [];
+
+/** The three provider settings the table shows, each defined once for every row that shows it. */
+const columnLegend: readonly { term: string; meaning: string }[] = [
+  {
+    term: "Issuer",
+    meaning:
+      "The provider's base URL. Weldall reads the endpoints from its discovery document, so this address is the whole configuration.",
+  },
+  {
+    term: "Bindings",
+    meaning:
+      "The email domains this provider may assert. An address outside them is refused after sign-in; empty trusts every verified address.",
+  },
+  {
+    term: "Method",
+    meaning:
+      "How Weldall authenticates to the provider's token endpoint: client_secret_basic sends the secret in a header, client_secret_post in the body.",
+  },
+];
 
 export function LoginProvidersPage() {
   const router = useRouter();
@@ -123,6 +143,33 @@ export function LoginProvidersPage() {
           <StatusBadge state={getValue<boolean>() ? "configured" : "missing"} />
         ),
       },
+      {
+        accessorKey: "tokenEndpointAuthMethod",
+        header: "Method",
+        size: 220,
+        minSize: 170,
+        maxSize: 320,
+        enableSorting: false,
+        cell: ({ getValue }) => (
+          <code className="whitespace-nowrap text-sm">{getValue<string>()}</code>
+        ),
+      },
+      {
+        accessorKey: "allowedEmailDomains",
+        header: "Bindings",
+        size: 220,
+        minSize: 170,
+        maxSize: 320,
+        enableSorting: false,
+        cell: ({ getValue }) => {
+          const domains = getValue<string[]>();
+          return (
+            <span className="whitespace-nowrap">
+              {domains.length > 0 ? domains.join(", ") : "Any verified address"}
+            </span>
+          );
+        },
+      },
     ],
     [],
   );
@@ -135,6 +182,15 @@ export function LoginProvidersPage() {
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
   });
+
+  const count = providersQuery.isPending
+    ? "Loading login providers…"
+    : providersQuery.error
+      ? "Login providers could not be loaded."
+      : tableResultCountText(providers.length, false, {
+          one: "login provider",
+          many: "login providers",
+        });
 
   return (
     <>
@@ -162,6 +218,12 @@ export function LoginProvidersPage() {
           title="Could not load login providers"
         />
       ) : null}
+      {/* The total comes before the rows, where every other admin list prints it. */}
+      <div aria-live="polite" className="min-h-[1.25rem]" role="status">
+        <Text color="secondary" type="supporting">
+          {count}
+        </Text>
+      </div>
       <TableContext.Provider
         value={{
           density: "balanced",
@@ -227,6 +289,25 @@ export function LoginProvidersPage() {
           </div>
         </Card>
       </TableContext.Provider>
+      <Text color="secondary">
+        OIDC is OpenID Connect, the protocol a login provider uses to assert who a person is. Each
+        row is one provider; these are the settings its columns show.
+      </Text>
+      <dl aria-label="Login provider column legend" className="m-0 grid gap-2 sm:grid-cols-3">
+        {columnLegend.map(({ term, meaning }) => (
+          <div key={term}>
+            <dt className="font-semibold">{term}</dt>
+            <dd className="m-0">
+              <Text color="secondary" type="supporting">
+                {meaning}
+              </Text>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <Text color="secondary" type="supporting">
+        {FIXTURE_DEFINITION}
+      </Text>
     </>
   );
 }
