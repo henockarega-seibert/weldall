@@ -328,7 +328,7 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
     page.getByRole("button", { name: "Create skill" }).click(),
   ]);
   await page.goto("https://weldall.seibert.localdev/skills?q=expenses.list");
-  const skillDirectory = page.getByRole("region", { name: "Available skills" });
+  const skillDirectory = page.getByRole("region", { name: "Skills" });
   await expect(skillDirectory.getByRole("link", { name: "View List expenses" })).toHaveAttribute(
     "href",
     "/skill/expenses.list",
@@ -569,9 +569,9 @@ test("denies CLI login without weldall:login while preserving browser authentica
 
   await page.goto("https://weldall.seibert.localdev/");
   // The skill directory moved from "/" to "/skills" and its "Skill directory"
-  // heading was replaced by the "Available skills" region (see 92b4949). Assert
+  // heading was replaced by the "Skills" region (see 92b4949). Assert
   // the region and allow generous time for the route to cold-compile in CI.
-  await expect(page.getByRole("region", { name: "Available skills" })).toBeVisible({
+  await expect(page.getByRole("region", { name: "Skills" })).toBeVisible({
     timeout: 60_000,
   });
   await expect(page.getByRole("link", { name: "View Analyze budget variance" })).toBeVisible();
