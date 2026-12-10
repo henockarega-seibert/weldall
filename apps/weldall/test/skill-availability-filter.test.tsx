@@ -2,10 +2,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import {
-  SKILL_AVAILABILITY_OPTIONS,
-  SkillDirectory,
-} from "../src/app/_components/skill-directory";
+import { SKILL_AVAILABILITY_OPTIONS, SkillDirectory } from "../src/app/_components/skill-directory";
 import type { VisibleSkill } from "../src/server/skills/service";
 
 function createSkill(overrides: Partial<VisibleSkill> & Pick<VisibleSkill, "slug">): VisibleSkill {

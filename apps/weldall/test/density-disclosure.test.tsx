@@ -59,15 +59,11 @@ describe("explainer density", () => {
   });
 
   it("wraps the connections explainer in the same disclosure shape", () => {
-    const source = readFileSync(
-      "src/app/admin/connections/connections-table.tsx",
-      "utf8",
-    );
+    const source = readFileSync("src/app/admin/connections/connections-table.tsx", "utf8");
     const detailsAt = source.indexOf("<details");
     const explainerAt = source.indexOf("Each row is one connection");
     expect(detailsAt).toBeGreaterThan(-1);
     expect(explainerAt).toBeGreaterThan(detailsAt);
     expect(source).toContain("What the columns mean");
   });
-
 });

@@ -171,7 +171,9 @@ describe("access-denied preview", () => {
     const html = renderToStaticMarkup(await AccessDeniedPage());
 
     expect(mocks.redirect).not.toHaveBeenCalled();
-    expect(html).toContain("An administrator must grant it before you can open the administration area.");
+    expect(html).toContain(
+      "An administrator must grant it before you can open the administration area.",
+    );
     expect(html).not.toContain("so this is the page a person without");
   });
 

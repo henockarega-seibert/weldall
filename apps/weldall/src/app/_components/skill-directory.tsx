@@ -54,8 +54,7 @@ const skillAvailabilityOptions = [...SKILL_AVAILABILITY_OPTIONS];
 
 export function isSkillAvailability(value: unknown): value is SkillAvailability {
   return (
-    typeof value === "string" &&
-    SKILL_AVAILABILITY_OPTIONS.some((option) => option.value === value)
+    typeof value === "string" && SKILL_AVAILABILITY_OPTIONS.some((option) => option.value === value)
   );
 }
 

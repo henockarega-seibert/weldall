@@ -279,35 +279,36 @@ function UsersOnboarding() {
     <details className="admin-explainer-disclosure">
       <summary className="cursor-pointer text-sm">Where accounts and access come from</summary>
       <div className="flex flex-col gap-1 pt-2">
-      <Text color="secondary">
-        People are not created here. An account appears after the first successful sign-in through a{" "}
-        <a className="underline" href="/admin/login-providers">
-          login provider
-        </a>
-        , and it holds no permissions until a{" "}
-        <a className="underline" href="/admin/assignments/new">
-          scope assignment
-        </a>{" "}
-        grants scopes to its address.
-      </Text>
-      <Text color="secondary">
-        Administrator rights come from a scope assignment that grants{" "}
-        <code>weldall:administer</code>, not from the account itself. Manage them in{" "}
-        <a className="underline" href="/admin/assignments">
-          scope assignments
-        </a>
-        .
-      </Text>
-      <Text color="secondary">
-        Direct scopes are what this person&apos;s own email scope assignment grants. Group
-        assignments grant scopes as well. The person&apos;s page lists the two together
-        in its Access section, on the Scopes tab.
-      </Text>
-      <Text color="secondary">
-        Weldall records the first successful sign-in and not the latest, so there is no last sign-in
-        to show. A row marked Test is a fixture account: the development stack seeds it under{" "}
-        <code>example.com</code> and signs it in through the development login provider.
-      </Text>
+        <Text color="secondary">
+          People are not created here. An account appears after the first successful sign-in through
+          a{" "}
+          <a className="underline" href="/admin/login-providers">
+            login provider
+          </a>
+          , and it holds no permissions until a{" "}
+          <a className="underline" href="/admin/assignments/new">
+            scope assignment
+          </a>{" "}
+          grants scopes to its address.
+        </Text>
+        <Text color="secondary">
+          Administrator rights come from a scope assignment that grants{" "}
+          <code>weldall:administer</code>, not from the account itself. Manage them in{" "}
+          <a className="underline" href="/admin/assignments">
+            scope assignments
+          </a>
+          .
+        </Text>
+        <Text color="secondary">
+          Direct scopes are what this person&apos;s own email scope assignment grants. Group
+          assignments grant scopes as well. The person&apos;s page lists the two together in its
+          Access section, on the Scopes tab.
+        </Text>
+        <Text color="secondary">
+          Weldall records the first successful sign-in and not the latest, so there is no last
+          sign-in to show. A row marked Test is a fixture account: the development stack seeds it
+          under <code>example.com</code> and signs it in through the development login provider.
+        </Text>
       </div>
     </details>
   );
