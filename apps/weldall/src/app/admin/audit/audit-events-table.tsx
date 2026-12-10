@@ -180,6 +180,19 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         : auditResultCountText(auditQuery.data?.total ?? 0, hasFilters);
   const exportHref = auditExportHref(listFilters, subject, sortingToAuditSort(sorting));
   const hasIdJagRows = visibleEvents.some((event) => event.eventType.startsWith("id_jag."));
+  // The pager sits above the rows as well as below them, so its count and page controls are
+  // reachable before 200 rows. The two landmarks take different names because they are two.
+  const pagerLabel = userId ? "User audit event pages" : "Audit event pages";
+  const pager = (label: string) => (
+    <Pagination
+      label={label}
+      onChange={(nextPage) => table.setPageIndex(nextPage - 1)}
+      page={pagination.pageIndex + 1}
+      pageSize={pagination.pageSize}
+      totalItems={total}
+      variant="count"
+    />
+  );
   const columns = useMemo<ColumnDef<AuditRow>[]>(
     () => [
       {
@@ -426,6 +439,9 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         </div>
       ) : null}
       <div>
+        {totalPages > 1 ? (
+          <div className="admin-table-footer">{pager(`${pagerLabel} above the rows`)}</div>
+        ) : null}
         <TableContext.Provider
           value={{
             density: "balanced",
@@ -475,7 +491,9 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
                           >
                             <TableRowAction
                               expanded={selectedEvent?.id === row.original.id}
-                              label={`Show details for ${rowName}`}
+                              // The row header beside it names the object, so the control names
+                              // only what it does instead of repeating 200 characters of row.
+                              label="Show details for this event"
                               onActivate={() => setSelectedEvent(row.original)}
                             >
                               {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -512,18 +530,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
             </ResizableTable>
           </Card>
         </TableContext.Provider>
-        <div className="admin-table-footer">
-          {totalPages > 1 ? (
-            <Pagination
-              label={userId ? "User audit event pages" : "Audit event pages"}
-              onChange={(nextPage) => table.setPageIndex(nextPage - 1)}
-              page={pagination.pageIndex + 1}
-              pageSize={pagination.pageSize}
-              totalItems={total}
-              variant="count"
-            />
-          ) : null}
-        </div>
+        <div className="admin-table-footer">{totalPages > 1 ? pager(pagerLabel) : null}</div>
       </div>
       {selectedEvent ? (
         <Dialog
