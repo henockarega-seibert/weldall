@@ -19,6 +19,27 @@ function auditGroupName(group: string): string {
   return group.replace("CLI settings", "CLI");
 }
 
+/**
+ * Where each gap is answered instead. The shared list states what the log cannot show; a reader who
+ * learns that needs the next step, so each item ends with one sentence naming the surface that does
+ * hold the answer.
+ * shortcut: keyed by each item's leading words; fold the sentence into the shared list when it moves.
+ */
+const UNRECORDED_NEXT_STEP: Record<string, string> = {
+  "Sign-in failures":
+    "Your login provider's own sign-in log records every refused sign-in and why it was refused.",
+  "User lifecycle":
+    "The directory at your login provider records accounts being created and removed, and /admin/users shows who currently exists.",
+  "Consent grants":
+    "The connections page lists each account a person connected and the scopes they approved.",
+};
+
+/** The gap the shared list states, followed by the surface that answers it. */
+function auditUnrecordedItem(group: string): string {
+  const nextStep = UNRECORDED_NEXT_STEP[group.split(":")[0]?.trim() ?? ""];
+  return nextStep ? `${group} ${nextStep}` : group;
+}
+
 export default function AuditPage() {
   return (
     <>
@@ -44,7 +65,7 @@ export default function AuditPage() {
         <ul className="m-0 grid gap-1 pl-5">
           {AUDIT_UNRECORDED_GROUPS.map((group) => (
             <li key={group}>
-              <Text color="secondary">{group}</Text>
+              <Text color="secondary">{auditUnrecordedItem(group)}</Text>
             </li>
           ))}
         </ul>

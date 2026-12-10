@@ -65,6 +65,20 @@ type AuditListFilters = {
   userId?: string;
 };
 const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/;
+// A cuid or a uuid names nothing a reader can recognise, so the cell prints neither. The server's
+// label rule skips the same shapes, and a client cannot import it.
+const opaqueSubjectId =
+  /^(?:c[a-z0-9]{20,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+/** The stored object's own admin page, for the subject types that have one. */
+const OBJECT_ROUTES: Record<string, { path: string; takesId?: true }> = {
+  machine_client: { path: "/admin/machines", takesId: true },
+  skill: { path: "/admin/skills", takesId: true },
+  "login-provider": { path: "/admin/login-providers", takesId: true },
+  email_scope_assignment: { path: "/admin/assignments", takesId: true },
+  group_scope_assignment: { path: "/admin/group-assignments", takesId: true },
+  connection: { path: "/admin/connections", takesId: true },
+  cli_settings: { path: "/admin/cli" },
+};
 // The stored timestamp is UTC; the zone is printed so a reader does not have to assume one.
 const zonedTimestamp = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -143,6 +157,10 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
   );
   const events = auditQuery.data?.items ?? emptyAuditEvents;
   const subject = subjectQuery.trim();
+  const total = auditQuery.data?.total ?? 0;
+  // The header row is a row too, so the count the table declares includes it.
+  const rowCount = total + 1;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const visibleEvents = events;
   // The marker repeats on every fixture row, so its meaning is stated once here instead.
   const hasFixtureRows = visibleEvents.some((event) => isFixtureEmail(event.actorEmail));
@@ -231,21 +249,36 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         maxSize: 480,
         enableSorting: false,
         cell: ({ row }) => {
-          const label = row.original.subjectLabel ?? row.original.subjectId;
+          const event = row.original;
+          const label = event.subjectLabel ?? event.subjectId;
           if (!label) return <Text color="secondary">None</Text>;
-          const keyId = auditKeyId(row.original.metadata);
-          const assignmentHref = auditAssignmentHref(row.original);
+          const objectHref = auditObjectHref(event);
+          const objectId = auditObjectId(event, label);
+          const keyId = auditKeyId(event.metadata);
+          const assignmentHref = auditAssignmentHref(event);
           return (
             <div className="grid gap-0.5">
               <OverflowFade title={label}>
-                <Link href={auditSubjectHref(row.original)} className="underline">
+                <Link href={objectHref ?? auditSubjectHref(event)} className="underline">
                   <Text>{label}</Text>
                 </Link>
               </OverflowFade>
+              {objectId ? (
+                <Text color="secondary" type="supporting">
+                  <code>{objectId}</code>
+                </Text>
+              ) : null}
               {keyId ? (
                 <Text color="secondary" type="supporting">
                   Key <code>{keyId}</code>
                 </Text>
+              ) : null}
+              {objectHref ? (
+                <Link href={auditSubjectHref(event)} className="underline">
+                  <Text color="secondary" type="supporting">
+                    Events in the log
+                  </Text>
+                </Link>
               ) : null}
               {assignmentHref ? (
                 <Link href={assignmentHref} className="underline">
@@ -282,7 +315,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
 
   return (
     <>
-      <div className="admin-audit-filters" aria-label="Audit log filters">
+      <div aria-label="Audit log filters" className="admin-audit-filters" role="search">
         <DateRangeInput
           hasClear
           isLabelHidden
@@ -324,7 +357,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
             isLabelHidden
             label="User / actor"
             onChange={(value) => void setTableQuery({ actorEmail: value || null, page: 1 })}
-            placeholder="User / actor email contains…"
+            placeholder="User, actor or client id contains…"
             startIcon="search"
             value={actorEmail}
             width={280}
@@ -340,7 +373,13 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           value={subjectQuery}
           width={260}
         />
+        {/*
+          A native anchor, not the router's link: Next prefetches a link as soon as it is on screen,
+          so a router link here requested the export route on every page view. The route answers with
+          a file download, which a client-side navigation cannot render either.
+        */}
         <Link
+          as="a"
           href={exportHref}
           label={userId ? "Save this user's audit rows as CSV" : "Save these audit rows as CSV"}
           className="underline"
@@ -392,6 +431,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         >
           <Card>
             <ResizableTable
+              aria-rowcount={rowCount}
               className="admin-resizable-table table-fixed border-collapse text-left"
               name={userId ? "User audit events" : "Audit events"}
               status={
@@ -403,12 +443,13 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
             >
               <ResizableTableHeader table={table} />
               <TableBody>
-                {table.getRowModel().rows.map((row) => {
+                {table.getRowModel().rows.map((row, rowIndex) => {
                   const rowName = auditRowName(row.original);
                   return (
                     <TableRow
                       key={row.id}
                       aria-label={rowName}
+                      aria-rowindex={rowIndex + 2}
                       data-clickable="true"
                       onClick={(event) => {
                         if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
@@ -420,7 +461,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
                           {index === 0 ? (
                             <TableRowAction
                               expanded={selectedEvent?.id === row.original.id}
-                              label={`Show details for ${auditEventCopy(row.original.eventType).label}`}
+                              label={`Show details for ${rowName}`}
                               onActivate={() => setSelectedEvent(row.original)}
                             >
                               {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -456,14 +497,16 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           </Card>
         </TableContext.Provider>
         <div className="admin-table-footer">
-          <Pagination
-            label={userId ? "User audit event pages" : "Audit event pages"}
-            onChange={(nextPage) => table.setPageIndex(nextPage - 1)}
-            page={pagination.pageIndex + 1}
-            pageSize={pagination.pageSize}
-            totalItems={auditQuery.data?.total ?? 0}
-            variant="count"
-          />
+          {totalPages > 1 ? (
+            <Pagination
+              label={userId ? "User audit event pages" : "Audit event pages"}
+              onChange={(nextPage) => table.setPageIndex(nextPage - 1)}
+              page={pagination.pageIndex + 1}
+              pageSize={pagination.pageSize}
+              totalItems={total}
+              variant="count"
+            />
+          ) : null}
         </div>
       </div>
       {selectedEvent ? (
@@ -549,6 +592,26 @@ function auditSubjectHref(event: AuditRow): string {
   if (event.subjectLabel) params.set("subject", event.subjectLabel);
   else if (event.actorEmail) params.set("email", event.actorEmail);
   return `/admin/audit?${params.toString()}`;
+}
+
+/** The stored object's own page, when its subject type has one and the row carries its id. */
+function auditObjectHref(event: AuditRow): string | null {
+  const route = OBJECT_ROUTES[event.subjectType ?? ""];
+  if (!route) return null;
+  if (!route.takesId) return route.path;
+  const subjectId = event.subjectId?.trim();
+  return subjectId ? `${route.path}/${encodeURIComponent(subjectId)}` : null;
+}
+
+/**
+ * The object's own id, printed under its label: a CLI or login-provider row is labelled with its
+ * kind, so the id is what tells two of them apart. A row whose label already is the id prints it
+ * once, and an opaque id is never printed.
+ */
+function auditObjectId(event: AuditRow, label: string): string | null {
+  const subjectId = event.subjectId?.trim();
+  if (!subjectId || subjectId === label || opaqueSubjectId.test(subjectId)) return null;
+  return subjectId;
 }
 
 /** A key row names its client, so the key id is the only thing that tells two keys apart. */
