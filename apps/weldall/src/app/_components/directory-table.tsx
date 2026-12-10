@@ -25,6 +25,26 @@ import type { DirectoryScope } from "@/server/directory/search";
 import { tableResultCountText } from "../admin/table-count";
 import { DIRECTORY_TITLE_ID } from "./directory-header";
 
+/**
+ * A body row's first cell names the row, so it is a row header. The header look is
+ * taken off it so it reads like the cells beside it, and a long key still wraps as
+ * the body cells do. The size is the one `.directory-table td code` gave the key.
+ */
+const rowHeaderStyle = {
+  color: "inherit",
+  fontSize: "0.8125rem",
+  fontWeight: "inherit",
+  overflowWrap: "anywhere",
+  whiteSpace: "normal",
+} as const;
+
+/**
+ * The tint styles.css puts on a selected row's cells. The row carries it so the row
+ * header, which no longer matches `> td`, is tinted too.
+ */
+const selectedRowBackground =
+  "color-mix(in srgb, var(--color-background-surface) 88%, var(--color-text-primary))";
+
 const scopeColumns: ColumnDef<DirectoryScope>[] = [
   {
     accessorKey: "key",
@@ -186,20 +206,30 @@ function DirectoryTable<T extends { key: string }>({
                 ))}
               </TableHeader>
               <TableBody>
-                {rows.map((row) => (
-                  <TableRow
-                    aria-current={row.original.key === selectedKey ? "true" : undefined}
-                    data-selected={row.original.key === selectedKey || undefined}
-                    id={`directory-row-${encodeURIComponent(row.original.key)}`}
-                    key={row.id}
-                  >
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id}>
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
+                {rows.map((row) => {
+                  const isSelected = row.original.key === selectedKey;
+                  return (
+                    <TableRow
+                      aria-current={isSelected ? "true" : undefined}
+                      data-selected={isSelected || undefined}
+                      id={`directory-row-${encodeURIComponent(row.original.key)}`}
+                      key={row.id}
+                      style={isSelected ? { background: selectedRowBackground } : undefined}
+                    >
+                      {row.getVisibleCells().map((cell, index) =>
+                        index === 0 ? (
+                          <TableHeaderCell key={cell.id} scope="row" style={rowHeaderStyle}>
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableHeaderCell>
+                        ) : (
+                          <TableCell key={cell.id}>
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableCell>
+                        ),
+                      )}
+                    </TableRow>
+                  );
+                })}
                 {rows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={columns.length}>

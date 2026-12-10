@@ -15,7 +15,13 @@ import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { EnvelopeProviderField } from "./envelope-provider-field";
 import { ConnectorDialog } from "./provider-dialog";
 import { Switch } from "@astryxdesign/core/Switch";
-import { TableBody, TableCell, TableContext, TableRow } from "@astryxdesign/core/Table";
+import {
+  TableBody,
+  TableCell,
+  TableContext,
+  TableHeaderCell,
+  TableRow,
+} from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useForm } from "@tanstack/react-form";
@@ -393,6 +399,17 @@ export function ManagedConfiguration() {
   );
 }
 
+/**
+ * A body row's first cell names the row, so it is a row header. The header's own
+ * look and its no-wrap are taken off it, so it reads and wraps like the cells beside it.
+ */
+const rowHeaderStyle = {
+  color: "inherit",
+  fontWeight: "inherit",
+  overflowWrap: "break-word",
+  whiteSpace: "normal",
+} as const;
+
 /** Renders managed connectors in the shared sortable admin-table layout. */
 function ManagedTable({
   label,
@@ -445,9 +462,9 @@ function ManagedTable({
                     onEdit(row.original);
                 }}
               >
-                {row.getVisibleCells().map((cell, index) => (
-                  <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                    {index === 0 ? (
+                {row.getVisibleCells().map((cell, index) => {
+                  const content =
+                    index === 0 ? (
                       <TableRowAction
                         label={`Edit ${row.original.config.name}`}
                         onActivate={() => onEdit(row.original)}
@@ -456,9 +473,22 @@ function ManagedTable({
                       </TableRowAction>
                     ) : (
                       flexRender(cell.column.columnDef.cell, cell.getContext())
-                    )}
-                  </TableCell>
-                ))}
+                    );
+                  const style = { width: cell.column.getSize() };
+                  return index === 0 ? (
+                    <TableHeaderCell
+                      key={cell.id}
+                      scope="row"
+                      style={{ ...style, ...rowHeaderStyle }}
+                    >
+                      {content}
+                    </TableHeaderCell>
+                  ) : (
+                    <TableCell key={cell.id} style={style}>
+                      {content}
+                    </TableCell>
+                  );
+                })}
               </TableRow>
             ))}
             {!isPending && table.getRowModel().rows.length === 0 ? (
