@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ManagementBadge } from "@/components/admin/management-badge";
 import { useRouter } from "next/navigation";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
@@ -26,6 +26,7 @@ import { tableResultCountText } from "../table-count";
 import {
   isInteractiveTableTarget,
   OverflowFade,
+  ResizableTable,
   ResizableTableHeader,
   TableRowAction,
 } from "../resizable-table";
@@ -33,12 +34,25 @@ import { api } from "./oidc-admin-api";
 
 const emptyLoginProviders: LoginProviderDto[] = [];
 
-/** The three provider settings the table shows, each defined once for every row that shows it. */
+/** Where removal is documented: this page has no delete action, so the sentence that says so links there. */
+const IAC_DOCS_URL =
+  "https://docs.weldall.ai/infrastructure-as-code/#public-configuration-ui-only-credentials";
+
+/** The provider settings the table shows, each defined once for every row that shows it. */
 const columnLegend: readonly { term: string; meaning: string }[] = [
   {
     term: "Issuer",
     meaning:
       "The provider's base URL. Weldall reads the endpoints from its discovery document, so this address is the whole configuration.",
+  },
+  {
+    term: "Order",
+    meaning:
+      "Lower numbers come first on the login page; when two providers list the same domain both accept that address into one account, so neither takes precedence.",
+  },
+  {
+    term: "Credential",
+    meaning: "Whether a client secret is stored; a provider without one cannot be enabled.",
   },
   {
     term: "Bindings",
@@ -51,6 +65,40 @@ const columnLegend: readonly { term: string; meaning: string }[] = [
       "How Weldall authenticates to the provider's token endpoint: client_secret_basic sends the secret in a header, client_secret_post in the body.",
   },
 ];
+
+/**
+ * A value a row shows with a copy control: a client ID and an issuer are pasted into the identity
+ * provider's console, and a table cell is the wrong place to select one by hand.
+ */
+function CopyableValue({
+  children,
+  label,
+  value,
+}: {
+  children: ReactNode;
+  label: string;
+  value: string;
+}) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+  };
+  return (
+    <div className="flex items-start gap-2">
+      <div className="min-w-0 flex-1">{children}</div>
+      <Button label={`Copy ${label}`} onClick={() => void copy()} size="sm" variant="secondary">
+        <span aria-live="polite">
+          {state === "copied" ? "Copied" : state === "failed" ? "Copy failed" : "Copy"}
+        </span>
+      </Button>
+    </div>
+  );
+}
 
 export function LoginProvidersPage() {
   const router = useRouter();
@@ -99,12 +147,14 @@ export function LoginProvidersPage() {
         size: 400,
         minSize: 220,
         maxSize: 640,
-        cell: ({ getValue }) => {
+        cell: ({ row, getValue }) => {
           const issuer = getValue<string>();
           return (
-            <OverflowFade title={issuer}>
-              <code className="whitespace-nowrap text-sm">{issuer}</code>
-            </OverflowFade>
+            <CopyableValue label={`${row.original.name} issuer`} value={issuer}>
+              {/* A real Entra or Okta issuer is longer than this column, so it wraps rather than
+                  hiding its tail behind a hover title. */}
+              <code className="break-all text-sm">{issuer}</code>
+            </CopyableValue>
           );
         },
       },
@@ -123,6 +173,23 @@ export function LoginProvidersPage() {
               />
             );
           return <StatusBadge state="enabled" />;
+        },
+      },
+      {
+        accessorKey: "clientId",
+        header: "Client ID",
+        size: 260,
+        minSize: 160,
+        maxSize: 420,
+        cell: ({ row, getValue }) => {
+          const clientId = getValue<string>();
+          return (
+            <CopyableValue label={`${row.original.name} client ID`} value={clientId}>
+              <OverflowFade title={clientId}>
+                <code className="whitespace-nowrap text-sm">{clientId}</code>
+              </OverflowFade>
+            </CopyableValue>
+          );
         },
       },
       {
@@ -218,12 +285,6 @@ export function LoginProvidersPage() {
           title="Could not load login providers"
         />
       ) : null}
-      {/* The total comes before the rows, where every other admin list prints it. */}
-      <div aria-live="polite" className="min-h-[1.25rem]" role="status">
-        <Text color="secondary" type="supporting">
-          {count}
-        </Text>
-      </div>
       <TableContext.Provider
         value={{
           density: "balanced",
@@ -235,58 +296,62 @@ export function LoginProvidersPage() {
         }}
       >
         <Card>
-          <div className="w-full overflow-x-auto" role="group" aria-label="Login providers table">
-            <table
-              className="admin-resizable-table table-fixed border-collapse text-left"
-              style={{ minWidth: "100%", width: table.getTotalSize() }}
-            >
-              <ResizableTableHeader table={table} />
-              <TableBody>
-                {table.getRowModel().rows.map((row) => {
-                  const href = `/admin/login-providers/${row.original.id}`;
-                  return (
-                    <TableRow
-                      key={row.id}
-                      aria-label={`Edit ${row.original.name}`}
-                      data-clickable="true"
-                      onClick={(event) => {
-                        if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
-                        router.push(href);
-                      }}
-                    >
-                      {row.getVisibleCells().map((cell, index) => (
-                        <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                          {index === 0 ? (
-                            <TableRowAction href={href} label={`Edit ${row.original.name}`}>
-                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                            </TableRowAction>
-                          ) : (
-                            flexRender(cell.column.columnDef.cell, cell.getContext())
-                          )}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  );
-                })}
-                {!providersQuery.isPending &&
-                !providersQuery.error &&
-                table.getRowModel().rows.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={columns.length}>
-                      <Text color="secondary">No login providers have been configured.</Text>
-                    </TableCell>
+          <ResizableTable
+            className="admin-resizable-table table-fixed border-collapse text-left"
+            name="Login providers table"
+            status={
+              <Text color="secondary" type="supporting">
+                {count}
+              </Text>
+            }
+            style={{ minWidth: "100%", width: table.getTotalSize() }}
+          >
+            <ResizableTableHeader table={table} />
+            <TableBody>
+              {table.getRowModel().rows.map((row) => {
+                const href = `/admin/login-providers/${row.original.id}`;
+                return (
+                  <TableRow
+                    key={row.id}
+                    aria-label={`Edit ${row.original.name}`}
+                    data-clickable="true"
+                    onClick={(event) => {
+                      if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
+                      router.push(href);
+                    }}
+                  >
+                    {row.getVisibleCells().map((cell, index) => (
+                      <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
+                        {index === 0 ? (
+                          <TableRowAction href={href} label={`Edit ${row.original.name}`}>
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableRowAction>
+                        ) : (
+                          flexRender(cell.column.columnDef.cell, cell.getContext())
+                        )}
+                      </TableCell>
+                    ))}
                   </TableRow>
-                ) : null}
-                {providersQuery.isPending ? (
-                  <TableRow>
-                    <TableCell colSpan={columns.length}>
-                      <Text color="secondary">Loading login providers…</Text>
-                    </TableCell>
-                  </TableRow>
-                ) : null}
-              </TableBody>
-            </table>
-          </div>
+                );
+              })}
+              {!providersQuery.isPending &&
+              !providersQuery.error &&
+              table.getRowModel().rows.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={columns.length}>
+                    <Text color="secondary">No login providers have been configured.</Text>
+                  </TableCell>
+                </TableRow>
+              ) : null}
+              {providersQuery.isPending ? (
+                <TableRow>
+                  <TableCell colSpan={columns.length}>
+                    <Text color="secondary">Loading login providers…</Text>
+                  </TableCell>
+                </TableRow>
+              ) : null}
+            </TableBody>
+          </ResizableTable>
         </Card>
       </TableContext.Provider>
       <Text color="secondary">
@@ -306,7 +371,12 @@ export function LoginProvidersPage() {
         ))}
       </dl>
       <Text color="secondary" type="supporting">
-        {FIXTURE_DEFINITION}
+        {FIXTURE_DEFINITION} Removing a provider is an infrastructure-as-code change: import it,
+        drop its declaration, and the next apply deletes it. This page has no delete action. The{" "}
+        <a className="underline" href={IAC_DOCS_URL} rel="noreferrer" target="_blank">
+          infrastructure-as-code documentation
+        </a>{" "}
+        covers the import.
       </Text>
     </>
   );
