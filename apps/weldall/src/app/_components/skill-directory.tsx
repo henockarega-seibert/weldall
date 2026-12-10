@@ -8,7 +8,7 @@ import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { parseAsString, parseAsStringEnum, useQueryStates } from "nuqs";
 import { useEffect, useMemo, useState, type CSSProperties, type SVGProps } from "react";
 import { authClient } from "@/lib/auth-client";
-import type { VisibleSkill } from "@/server/skills/service";
+import type { SkillCounts, VisibleSkill } from "@/server/skills/service";
 import {
   GrantScopeLink,
   grantScopeHref,
@@ -37,6 +37,27 @@ type DirectorySkill = VisibleSkill & {
 };
 
 const skillSortOptions = [...SKILL_DIRECTORY_SORT_OPTIONS];
+
+/**
+ * The availability filter's choices. "all" is the default, so the control always has a value
+ * and the reader can come back from a filtered view without clearing anything.
+ */
+export const SKILL_AVAILABILITY_OPTIONS = [
+  { value: "all", label: "All" },
+  { value: "available", label: "Available" },
+  { value: "locked", label: "Locked" },
+] as const satisfies ReadonlyArray<{ value: string; label: string }>;
+
+export type SkillAvailability = (typeof SKILL_AVAILABILITY_OPTIONS)[number]["value"];
+
+const skillAvailabilityOptions = [...SKILL_AVAILABILITY_OPTIONS];
+
+export function isSkillAvailability(value: unknown): value is SkillAvailability {
+  return (
+    typeof value === "string" &&
+    SKILL_AVAILABILITY_OPTIONS.some((option) => option.value === value)
+  );
+}
 
 /** The route a skill card opens. The request is remembered against the same key. */
 export function skillRoute(slug: string): string {
@@ -70,11 +91,14 @@ export function SkillDirectorySearch() {
 
 export function SkillDirectory({
   canGrant = false,
+  counts,
   retrievalCounts,
   skills,
 }: {
   /** The reader holds `weldall:administer`, so a locked card links the grant instead. */
   canGrant?: boolean;
+  /** The deployment inventory, so the count's denominator matches /admin/skills. */
+  counts?: SkillCounts;
   retrievalCounts: Record<string, number>;
   skills: DirectorySkill[];
 }) {
@@ -85,18 +109,25 @@ export function SkillDirectory({
   const requestedRoutes = useRequestedRoutes();
   // One card's request block is open at a time: 73 locked cards never render 73 copy blocks.
   const [openRequestSlug, setOpenRequestSlug] = useState<string | null>(null);
-  const [{ q: query, resource: resourceFilter, sort, tag: tagFilter }, setDirectoryQuery] =
-    useQueryStates(
-      {
-        q: parseAsString.withDefault(""),
-        resource: parseAsString.withDefault(""),
-        sort: parseAsStringEnum<SkillDirectorySort>([...SKILL_DIRECTORY_SORTS]).withDefault(
-          DEFAULT_SKILL_DIRECTORY_SORT,
-        ),
-        tag: parseAsString.withDefault(""),
-      },
-      { history: "replace", shallow: true },
-    );
+  const [
+    { availability, q: query, resource: resourceFilter, sort, tag: tagFilter },
+    setDirectoryQuery,
+  ] = useQueryStates(
+    {
+      availability: parseAsStringEnum<SkillAvailability>([
+        "all",
+        "available",
+        "locked",
+      ]).withDefault("all"),
+      q: parseAsString.withDefault(""),
+      resource: parseAsString.withDefault(""),
+      sort: parseAsStringEnum<SkillDirectorySort>([...SKILL_DIRECTORY_SORTS]).withDefault(
+        DEFAULT_SKILL_DIRECTORY_SORT,
+      ),
+      tag: parseAsString.withDefault(""),
+    },
+    { history: "replace", shallow: true },
+  );
   const searchTerms = useMemo(
     () => query.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean),
     [query],
@@ -150,13 +181,25 @@ export function SkillDirectory({
         : searchMatchedSkills,
     [activeTagFilter, searchMatchedSkills],
   );
-  const sortedSkills = useMemo(
-    () => sortSkillsForDirectory(filteredSkills, sort, retrievalCounts),
-    [filteredSkills, retrievalCounts, sort],
+  const availabilityFilteredSkills = useMemo(
+    () =>
+      availability === "all"
+        ? filteredSkills
+        : filteredSkills.filter((skill) => skill.available === (availability === "available")),
+    [availability, filteredSkills],
   );
-  // The count comes from the same array the list renders, so the two cannot disagree.
+  const sortedSkills = useMemo(
+    () => sortSkillsForDirectory(availabilityFilteredSkills, sort, retrievalCounts),
+    [availabilityFilteredSkills, retrievalCounts, sort],
+  );
+  // One count object for the whole page: the sentence and the toggle both read these numbers,
+  // so the two strings cannot print totals that disagree.
+  const shownCount = sortedSkills.length;
   const availableCount = sortedSkills.filter((skill) => skill.available).length;
-  const lockedCount = sortedSkills.length - availableCount;
+  const lockedCount = shownCount - availableCount;
+  // The inventory total, so the denominator matches /admin/skills instead of the visible list.
+  const totalCount = counts?.total ?? skills.length;
+  const countSentence = `${shownCount} of ${totalCount} skills shown, ${availableCount} available, ${lockedCount} locked`;
   const tagOptions = useMemo(() => {
     const tagSourceSkills = searchTerms.length > 0 ? filteredSkills : resourceMatchedSkills;
     return uniqueTags(tagSourceSkills.flatMap((skill) => skill.meta?.tags ?? []))
@@ -207,13 +250,42 @@ export function SkillDirectory({
             <h2 className="astryx-heading level-2 m-0">
               {activeTagFilter ? formatTagLabel(activeTagFilter) : "All skills"}
             </h2>
-            {/* The status carries the count, so narrowing the list is announced and the region
-                keeps one name of its own. */}
+            {/* The page's only count: one sentence from one object, so no second region can
+                print a total that disagrees with it, and it changes with every filter. */}
             <p className="m-0 text-sm text-[var(--color-text-secondary)]" role="status">
-              {availableCount} available{lockedCount ? `, ${lockedCount} locked` : ""}
+              {countSentence}
             </p>
           </div>
           <div className="directory-heading-actions">
+            {/* The count is the shortcut into the view it counts; the picker beside it does the
+                same job for a reader who wants the whole list of choices. */}
+            {lockedCount ? (
+              <Button
+                aria-pressed={availability === "locked"}
+                label={`${lockedCount} locked`}
+                onClick={() =>
+                  void setDirectoryQuery({
+                    availability: availability === "locked" ? null : "locked",
+                  })
+                }
+                size="sm"
+                type="button"
+                variant="ghost"
+              />
+            ) : null}
+            <Selector
+              changeAction={async (value) => {
+                await setDirectoryQuery({
+                  availability: isSkillAvailability(value) ? value : null,
+                });
+              }}
+              isLabelHidden
+              label="Filter by availability"
+              options={skillAvailabilityOptions}
+              size="lg"
+              value={availability}
+              width={150}
+            />
             <Selector
               changeAction={async (value) => {
                 await setDirectoryQuery({ sort: isSkillDirectorySort(value) ? value : sort });
@@ -284,7 +356,7 @@ export function SkillDirectory({
         ) : (
           <div className="skill-directory-empty">
             <p className="text-lg font-semibold">No matching skills</p>
-            <p>Try another search or choose a different tag.</p>
+            <p>Try another search, tag or availability filter.</p>
           </div>
         )}
       </div>

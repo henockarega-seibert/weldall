@@ -86,9 +86,10 @@ export default async function SkillsPage() {
           the skills those agents can use and decides which scopes each person, group and machine
           holds.
         </p>
-        <SkillDirectoryOrientation counts={counts} skills={directorySkills} />
+        <SkillDirectoryOrientation skills={directorySkills} />
         <SkillDirectory
           canGrant={canGrant}
+          counts={counts}
           retrievalCounts={retrievalCounts}
           skills={directorySkills}
         />

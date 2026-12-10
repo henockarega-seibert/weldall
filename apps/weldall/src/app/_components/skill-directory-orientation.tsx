@@ -1,4 +1,4 @@
-import type { SkillCounts, VisibleSkill } from "@/server/skills/service";
+import type { VisibleSkill } from "@/server/skills/service";
 import { SkillDirectorySearch } from "./skill-directory";
 
 const RECENT_SKILL_LIMIT = 3;
@@ -7,28 +7,12 @@ const RECENT_SKILL_LIMIT = 3;
 export const SKILLS_TITLE_ID = "skills-title";
 
 /**
- * Orientation band above the skill directory: the page title, what the directory holds, how much
- * of it the signed-in person can open, the search box, and the three most recently updated
- * skills with the lock state of the ones their scopes do not unlock.
+ * Orientation band above the skill directory: the page title, what the directory holds, the search
+ * box, and the three most recently updated skills with the lock state of the ones their scopes do
+ * not unlock.
  */
-export function SkillDirectoryOrientation({
-  counts,
-  skills,
-}: {
-  /** The deployment inventory, so the denominator matches /admin/skills instead of the visible list. */
-  counts?: SkillCounts;
-  skills: readonly VisibleSkill[];
-}) {
+export function SkillDirectoryOrientation({ skills }: { skills: readonly VisibleSkill[] }) {
   const available = skills.filter((skill) => skill.available);
-  // Without the inventory count the band can only report what it was handed.
-  const band = counts ?? {
-    total: skills.length,
-    available: available.length,
-    locked: skills.length - available.length,
-  };
-  // One expression for the sentence and for its live region, so a screen reader and a sighted
-  // reader cannot be told two counts.
-  const availability = `${band.available} of ${band.total} skills available to you, ${band.locked} locked`;
   // Available first, so the band leads with skills the reader can open and a locked skill only
   // appears when fewer than three available ones exist.
   const recent = [...skills]
@@ -49,9 +33,6 @@ export function SkillDirectoryOrientation({
             This directory lists the agent skills this deployment publishes, with a lock on the ones
             your scopes do not unlock yet.
           </p>
-          {/* The count is a status, not the region's name: filtering or a new grant changes it,
-              and a landmark whose name moves is a landmark a screen reader cannot return to. */}
-          <p role="status">{availability}</p>
         </div>
         <SkillDirectorySearch />
         {available.length === 0 ? (
