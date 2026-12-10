@@ -14,6 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import type { UserDto } from "@/server/admin/service";
+import { formatDateTime } from "@/lib/format-date";
 import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
@@ -30,10 +31,6 @@ const PAGE_SIZE = 200;
 const sortingParser = createSortingParser(new Set(["name", "email", "createdAt"]), [
   { id: "createdAt", desc: true },
 ]);
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 /** Reserved documentation domain: the login fixture seeds its accounts under it, so a row under it is test data. */
 const TEST_EMAIL_DOMAIN = "example.com";
 const emptyUsers: UserDto[] = [];
@@ -148,9 +145,7 @@ export function UsersTable() {
         minSize: 220,
         maxSize: 460,
         cell: ({ getValue }) => (
-          <time className="whitespace-nowrap">
-            {dateFormatter.format(new Date(getValue<string>()))}
-          </time>
+          <time className="whitespace-nowrap">{formatDateTime(getValue<string>())}</time>
         ),
       },
     ],

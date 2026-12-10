@@ -23,6 +23,7 @@ import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions, HerocrumbsTitle } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
 import { listing } from "@/lib/listing";
+import { formatDateTime } from "@/lib/format-date";
 import { failedSides, reloadedKinds, sideReloadFailureDetail } from "./catalog-reload";
 
 const catalogStatuses = {
@@ -35,7 +36,7 @@ const catalogStatuses = {
 } as const;
 
 const formatTime = (value: string | null, missing = "never") =>
-  value ? new Date(value).toLocaleString() : missing;
+  value ? formatDateTime(value) : missing;
 
 type ResourceFormValues = {
   key: string;
@@ -324,9 +325,7 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
           {current ? <ManagementBadge management={current.management} /> : null}
           <Text color="secondary">
             {current
-              ? `Version ${current.version} · Updated ${new Date(
-                  current.updatedAt,
-                ).toLocaleString()}`
+              ? `Version ${current.version} · Updated ${formatDateTime(current.updatedAt)}`
               : "Register an OAuth resource and the HTTPS request areas it accepts."}
           </Text>
         </div>

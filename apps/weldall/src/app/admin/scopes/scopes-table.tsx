@@ -22,6 +22,7 @@ import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-tabl
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { ManagementBadge } from "@/components/admin/management-badge";
 import type { ScopeDto } from "@/server/admin/service";
+import { formatDateTime } from "@/lib/format-date";
 import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
@@ -40,10 +41,6 @@ const PAGE_SIZE = 200;
 const sortingParser = createSortingParser(new Set(["key", "updatedAt"]), [
   { id: "key", desc: false },
 ]);
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 const emptyScopes: ScopeDto[] = [];
 
 /**
@@ -157,9 +154,7 @@ export function ScopesTable() {
         minSize: 200,
         maxSize: 360,
         cell: ({ getValue }) => (
-          <time className="whitespace-nowrap">
-            {dateFormatter.format(new Date(getValue<string>()))}
-          </time>
+          <time className="whitespace-nowrap">{formatDateTime(getValue<string>())}</time>
         ),
       },
       {
