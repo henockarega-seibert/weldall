@@ -449,7 +449,8 @@ describe("requested state", () => {
     expect(html).toContain(REQUESTED_LABEL);
     expect(html).toContain(REQUESTED_NOTE);
     expect(html).not.toContain("Copy request");
-    expect(html).not.toContain("Please grant the");
+    // The requested state carries the same sentence the block copied.
+    expect(html).toContain("Please grant the expenses:read, expenses:approve scopes");
   });
 
   it("keeps a requested card's state visible in text, not by colour alone", () => {
