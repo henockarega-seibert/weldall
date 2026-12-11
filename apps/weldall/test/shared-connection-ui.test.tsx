@@ -162,7 +162,8 @@ describe("shared connection form", () => {
       );
       expect(cells[0]).not.toContain(type);
       expect(cells[0]).not.toMatch(/text-xs|font-medium|<code/);
-      expect(cells[1]).toBe(type);
+      expect(cells[1]).toContain(type);
+      expect(cells[1].includes(type)).toBe(true);
     },
   );
 
@@ -253,14 +254,15 @@ describe("shared connection definition and rows", () => {
       },
     ];
     const html = renderToStaticMarkup(<ConnectionsTable />);
-    const column = headersOf(html).findIndex((header) => header.includes("Use scopes"));
+    const column = headersOf(html).findIndex((header) => header.includes("Type"));
     const rows = rowsOf(html);
     const shared = rows.find((row) => row[0]!.includes("Production bot"))!;
     const personal = rows.find((row) => row[0]!.includes("Personal calendar"))!;
 
     expect(column).toBeGreaterThan(-1);
-    expect(readableText(shared[column]!)).toBe("weldall:mcp, jira:shared");
-    expect(readableText(personal[column]!)).toBe("Owner only");
+    expect(readableText(shared[column]!)).toContain("weldall:mcp, jira:shared");
+    expect(readableText(personal[column]!)).toContain("Only Alice can use it.");
+    expect(readableText(personal[column]!)).not.toContain("weldall:mcp");
   });
 
   it("names the scope set on /connectors without listing who holds it", () => {

@@ -47,6 +47,16 @@ import {
   TableRowAction,
 } from "../resizable-table";
 import { createSortingParser, resolveUpdater } from "../table-state";
+import { ColumnLegend, type ColumnLegendEntry } from "../connections/connections-table";
+
+/** One sentence per column, in the order the columns print. */
+const auditColumnLegend: readonly ColumnLegendEntry[] = [
+  ["Occurred", "names when the event was recorded, in UTC."],
+  ["Type", "names the event in plain language, with its raw code underneath."],
+  ["User / actor", "names who caused it and what kind of actor they are."],
+  ["Outcome", "names whether the action succeeded, was refused, or failed."],
+  ["Subject", "names the object the event is about."],
+];
 
 const PAGE_SIZE = 200;
 const sortingParser = createSortingParser(new Set(["occurredAt"]), [
@@ -452,6 +462,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           </Text>
         </div>
       ) : null}
+      <ColumnLegend entries={auditColumnLegend} />
       <div>
         {totalPages > 1 ? (
           <div className="admin-table-footer">{pager(`${pagerLabel} above the rows`)}</div>

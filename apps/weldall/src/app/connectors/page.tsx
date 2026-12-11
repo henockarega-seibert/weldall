@@ -18,6 +18,7 @@ import { startConnection } from "@/server/connectors/core/connections";
 import { authenticateConnectorBrowserActor } from "@/server/connectors/http";
 import { WELDALL_ISSUER } from "@/server/oauth/constants";
 import { ConnectButton, type ConnectResult } from "./connect-button";
+import { connectorDefinitions as definitions } from "@/lib/connector-vocabulary";
 import { scopeCatalog } from "@/server/connectors/providers/google/setup";
 import { scopeCatalog as atlassianScopeCatalog } from "@/server/connectors/providers/atlassian/config";
 import { scopeCatalog as microsoftScopeCatalog } from "@/server/connectors/providers/microsoft/setup";
@@ -102,19 +103,7 @@ function allowedPermissionLabels(config: ConnectorConfig): string[] {
   return config.provider.allowedScopes.map((id) => labels.get(id) ?? id);
 }
 
-/** One sentence each: the two words differ by one letter, so the page defines both. */
-const definitions = [
-  {
-    term: "Connector",
-    definition:
-      "A connector is one service an administrator has added to this installation, together with the permissions Weldall may use there.",
-  },
-  {
-    term: "Connection",
-    definition:
-      "A connection is your own account at that service, linked to a connector so Weldall makes the calls as you.",
-  },
-];
+// One sentence each, defined in the shared vocabulary so both admin tables print the same pair.
 
 /**
  * Starts the same authorization attempt `weldall connections connect` starts, for the signed-in

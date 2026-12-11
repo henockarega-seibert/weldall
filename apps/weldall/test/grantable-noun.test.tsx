@@ -89,11 +89,10 @@ function source(path: string) {
 }
 
 describe("the grantable unit is a scope", () => {
-  it("names the connection columns Requested scopes, Granted scopes and Use scopes", () => {
+  it("names the connection columns Requested scopes and Granted scopes", () => {
     const columns = headers(renderToStaticMarkup(<ConnectionsTable />));
-    expect(columns).toEqual(
-      expect.arrayContaining(["Requested scopes", "Granted scopes", "Use scopes"]),
-    );
+    expect(columns).toEqual(expect.arrayContaining(["Requested scopes", "Granted scopes"]));
+    expect(columns).not.toContain("Use scopes");
     expect(columns.filter((header) => /permission/iu.test(header))).toEqual([]);
     expect(columns.filter((header) => /reaches/iu.test(header))).toEqual([]);
   });

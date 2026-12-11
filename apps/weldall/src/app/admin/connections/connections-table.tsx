@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ManagementBadge } from "@/components/admin/management-badge";
 import { useRouter } from "next/navigation";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
@@ -77,6 +77,38 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 type LegendEntry = readonly [{ label: string; variant: BadgeVariant }, string];
+
+export type ColumnLegendEntry = readonly [column: string, meaning: string];
+
+/**
+ * The column legend every admin table carries: one heading, one place above the table, and one
+ * sentence per column that starts with the column's own name. Exported so the connectors table
+ * prints the same shape instead of a paragraph of its own.
+ */
+export function ColumnLegend({
+  entries,
+  summary,
+  children,
+}: {
+  entries: readonly ColumnLegendEntry[];
+  /** The clause after the shared heading; a page adds only what its own table adds. */
+  summary?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <details className="admin-explainer-disclosure">
+      <summary className="cursor-pointer text-sm">What the columns mean{summary}</summary>
+      <div className="flex flex-col gap-1 pt-2">
+        {entries.map(([column, meaning]) => (
+          <Text color="secondary" key={column}>
+            <strong>{column}</strong> {meaning}
+          </Text>
+        ))}
+        {children}
+      </div>
+    </details>
+  );
+}
 /** Explains every badge the status column can show; labels come from the same function as the cells. */
 const statusLegend: readonly LegendEntry[] = [
   [
@@ -123,6 +155,37 @@ const accessLegend: readonly LegendEntry[] = [
 /** Stated once here and once on /admin/connectors; keep both pages in step. */
 const storageModel =
   "Weldall encrypts every connection credential at rest and keeps the wrapping key outside the database: Local environment key wraps it with the deployment's WELDALL_CONNECTOR_KEK variable, OpenBao wraps it with one Transit key per connector, and Weldall rotates neither.";
+
+/**
+ * The two words this page and /admin/connectors both use, defined in one place. The connectors page
+ * is where the navigation puts a reader first, so it prints this pair in its legend heading; this
+ * page prints the same string in its legend body.
+ */
+export const connectorAndConnection =
+  "A connector is one provider integration; a connection is one stored credential for one account at the provider that connector reaches.";
+
+/** One sentence per column, in the order the columns print. */
+const connectionColumnLegend: readonly ColumnLegendEntry[] = [
+  [
+    "Connection",
+    "names the connection, and beside it the provider account a personal connection reaches or the identifier a shared one was created with.",
+  ],
+  [
+    "Type",
+    "names who may use the connection and who is responsible for it: Personal is a connection only its owner can use from Weldall, Shared is one anyone holding its Weldall use scopes can use, and a shared row also prints that scope set and the person responsible for it, not where its credential is stored.",
+  ],
+  ["Requested scopes", "names what Weldall asked the provider for."],
+  [
+    "Granted scopes",
+    "names what the provider returned; a scope only one of the two scope columns carries is marked in the column that carries it.",
+  ],
+  ["Connector", "names the provider integration the connection belongs to."],
+  [
+    "Status",
+    "names whether the connection works, is switched off, or needs reconnecting; a switched-off connector is marked beside it.",
+  ],
+  ["Last used", "names when Weldall last used the connection to reach the provider."],
+];
 
 /** R50: a filter is named after its field and the value it holds now, so the name alone says both. */
 function filterName(field: string, value: string | null | undefined) {
@@ -196,9 +259,10 @@ export function ConnectionsTable() {
         id: "accessMode",
         accessorFn: (row) => (row.accessMode === "SCOPED" ? "Shared" : "Personal"),
         header: "Type",
-        size: 120,
-        minSize: 100,
-        maxSize: 180,
+        size: 340,
+        minSize: 240,
+        maxSize: 520,
+        cell: ({ row }) => <TypeCell row={row.original} />,
       },
       {
         id: "requested",
@@ -217,48 +281,6 @@ export function ConnectionsTable() {
         minSize: 180,
         maxSize: 460,
         cell: ({ row }) => <ScopeCell row={row.original} side="granted" />,
-      },
-      {
-        id: "audience",
-        accessorFn: (row) => connectionAudience(row),
-        header: "Audience",
-        size: 260,
-        minSize: 180,
-        maxSize: 380,
-        cell: ({ row }) => (
-          <OverflowFade title={connectionAudience(row.original)}>
-            {connectionAudience(row.original)}
-          </OverflowFade>
-        ),
-      },
-      {
-        id: "useScopes",
-        accessorFn: (row) => connectionUseScopes(row).join(", "),
-        header: "Use scopes",
-        size: 260,
-        minSize: 180,
-        maxSize: 420,
-        cell: ({ row }) => {
-          const scopes = connectionUseScopes(row.original);
-          return scopes.length ? (
-            <OverflowFade title={scopes.join(", ")}>{scopes.join(", ")}</OverflowFade>
-          ) : (
-            <Text color="secondary">Owner only</Text>
-          );
-        },
-      },
-      {
-        id: "owner",
-        accessorFn: (row) => row.owner.name ?? row.owner.email,
-        header: "Owner",
-        size: 250,
-        minSize: 170,
-        maxSize: 360,
-        cell: ({ row }) => (
-          <OverflowFade title={row.original.owner.email}>
-            {row.original.owner.name ?? row.original.owner.email}
-          </OverflowFade>
-        ),
       },
       {
         accessorKey: "connectorKey",
@@ -356,32 +378,20 @@ export function ConnectionsTable() {
           />
         </div>
       </HerocrumbsActions>
-      <details className="admin-explainer-disclosure">
-        {/* The three words the columns print are defined in the line a reader sees without opening
-            the disclosure; the longer explanations stay below it. */}
-        <summary className="cursor-pointer text-sm">
-          What the columns mean: Personal is a connection only its owner can use from Weldall, Owner
-          only is the Use scopes cell of such a connection, and the Audience cell names the owner as
-          the only person who can use it.
-        </summary>
-        <div className="flex flex-col gap-1 pt-2">
-          <Text color="secondary">
-            Each row is one connection: a stored credential for one provider account. The Connector
-            column names the provider integration it belongs to. The Requested scopes column names
-            what Weldall asked the provider for, the Granted scopes column names what the provider
-            actually returned, and a scope only one of the two carries is marked in the column that
-            carries it. The Audience column names who can use the connection from Weldall, and the
-            Use scopes column names the Weldall scopes that grant that use. A personal connection
-            grants no shared use, so its Use scopes cell reads Owner only.
-          </Text>
-          <Legend entries={statusLegend} label="Connection status legend" />
-          <Legend entries={accessLegend} label="Connection type legend" />
-          <Text color="secondary">
-            {storageModel} The Owner column names the person responsible for a connection, not where
-            its credential is stored.
-          </Text>
-        </div>
-      </details>
+      <ColumnLegend
+        entries={connectionColumnLegend}
+        /* The two words the Type column prints are defined in the line a reader sees without opening
+           the disclosure; the longer explanations stay below it. */
+        summary=": Personal is a connection only its owner can use from Weldall, and Shared is one anyone holding its Weldall use scopes can use."
+      >
+        <Text color="secondary">
+          {connectorAndConnection} Each row is one connection, so a connector that several people
+          connected appears on several rows.
+        </Text>
+        <Legend entries={statusLegend} label="Connection status legend" />
+        <Legend entries={accessLegend} label="Connection type legend" />
+        <Text color="secondary">{storageModel}</Text>
+      </ColumnLegend>
       <div
         className="flex flex-wrap items-center gap-3"
         role="group"
@@ -637,6 +647,36 @@ function ScopeCell({ row, side }: { row: ConnectionRow; side: "requested" | "gra
 function connectionUseScopes(row: ConnectionRow) {
   if (row.accessMode === "OWNER_ONLY") return [];
   return [MCP_USE_SCOPE, ...(row.useScopes ?? [])];
+}
+
+/**
+ * Type, audience, owner and use scopes answer one question, so they share one cell instead of three
+ * columns that repeated each other: a personal row names its owner as the only person who can use
+ * it, and a shared row names who may use it, the person responsible for it, and the scope set that
+ * grants that use.
+ */
+function TypeCell({ row }: { row: ConnectionRow }) {
+  const useScopes = connectionUseScopes(row);
+  return (
+    <div className="flex flex-col gap-1">
+      <span>{row.accessMode === "SCOPED" ? "Shared" : "Personal"}</span>
+      <Text color="secondary" type="supporting">
+        {connectionAudience(row)}
+      </Text>
+      {row.accessMode === "SCOPED" ? (
+        <>
+          <Text color="secondary" type="supporting">
+            Owner: {row.owner.name ?? row.owner.email}
+          </Text>
+          <OverflowFade title={useScopes.join(", ")}>
+            <Text color="secondary" type="supporting">
+              From MCP: <code className="text-sm">{useScopes.join(", ")}</code>
+            </Text>
+          </OverflowFade>
+        </>
+      ) : null}
+    </div>
+  );
 }
 
 /** Who the access policy lets use the connection, stated as a sentence rather than a label. */

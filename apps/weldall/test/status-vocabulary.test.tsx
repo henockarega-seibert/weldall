@@ -281,15 +281,18 @@ describe("Disabled means switched off on every page", () => {
   });
 });
 
-describe("Owner only is defined where it is printed", () => {
-  it("prints the word in the Use scopes cell and defines it above the table", () => {
+describe("the personal audience is defined where it is printed", () => {
+  it("prints the audience sentence in the Type cell and defines Personal in the legend", () => {
     mocks.connections = [
       connection({ accessMode: "OWNER_ONLY", key: null, name: "Personal calendar", useScopes: [] }),
     ];
     const html = renderToStaticMarkup(<ConnectionsTable />);
 
-    expect(textOf(cellOf(html, "Personal calendar", "Use scopes"))).toBe("Owner only");
-    expect(textOf(html)).toContain("so its Use scopes cell reads Owner only.");
+    expect(textOf(cellOf(html, "Personal calendar", "Type"))).toContain(
+      "Only Alice can use it.",
+    );
+    expect(textOf(html)).toContain("Personal is a connection only its owner can use from Weldall");
+    expect(html.includes("Use scopes cell")).toBe(false);
   });
 });
 
