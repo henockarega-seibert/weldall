@@ -124,6 +124,12 @@ const accessLegend: readonly LegendEntry[] = [
 const storageModel =
   "Weldall encrypts every connection credential at rest and keeps the wrapping key outside the database: Local environment key wraps it with the deployment's WELDALL_CONNECTOR_KEK variable, OpenBao wraps it with one Transit key per connector, and Weldall rotates neither.";
 
+/** R50: a filter is named after its field and the value it holds now, so the name alone says both. */
+function filterName(field: string, value: string | null | undefined) {
+  const current = value?.trim();
+  return current ? `${field}: ${current}` : field;
+}
+
 /** Compact connection overview; inspection and destructive actions live on the detail page. */
 export function ConnectionsTable() {
   const router = useRouter();
@@ -152,6 +158,10 @@ export function ConnectionsTable() {
   const hasFilters = Boolean(
     filters.search || filters.status || filters.connector || filters.access,
   );
+  const accessFilterLabel =
+    filters.access === "OWNER_ONLY" ? "Personal" : filters.access === "SCOPED" ? "Shared" : null;
+  const statusFilterLabel =
+    statusOptions.find((option) => option.value === filters.status)?.label ?? null;
   // The count keeps the two figures a reader needs: how many rows survived the filters and how many
   // the page was read with, because the filters only ever see the most recent page.
   const status = connectionsQuery.isPending
@@ -192,21 +202,21 @@ export function ConnectionsTable() {
       },
       {
         id: "requested",
-        accessorFn: (row) => connectionPermissionLabels(row, "requested").join(", "),
-        header: "Requested permissions",
+        accessorFn: (row) => connectionScopeLabels(row, "requested").join(", "),
+        header: "Requested scopes",
         size: 260,
         minSize: 180,
         maxSize: 420,
-        cell: ({ row }) => <PermissionCell row={row.original} side="requested" />,
+        cell: ({ row }) => <ScopeCell row={row.original} side="requested" />,
       },
       {
-        id: "reaches",
-        accessorFn: (row) => connectionPermissionLabels(row, "granted").join(", "),
-        header: "Granted permissions (Reaches)",
+        id: "granted",
+        accessorFn: (row) => connectionScopeLabels(row, "granted").join(", "),
+        header: "Granted scopes",
         size: 280,
         minSize: 180,
         maxSize: 460,
-        cell: ({ row }) => <PermissionCell row={row.original} side="granted" />,
+        cell: ({ row }) => <ScopeCell row={row.original} side="granted" />,
       },
       {
         id: "audience",
@@ -336,7 +346,7 @@ export function ConnectionsTable() {
           <TextInput
             hasClear
             isLabelHidden
-            label="Find connections"
+            label={filterName("Find connections", filters.search)}
             placeholder="Find connections…"
             startIcon="search"
             size="lg"
@@ -357,12 +367,12 @@ export function ConnectionsTable() {
         <div className="flex flex-col gap-1 pt-2">
           <Text color="secondary">
             Each row is one connection: a stored credential for one provider account. The Connector
-            column names the provider integration it belongs to. The Requested permissions column
-            names what Weldall asked the provider for, the Granted permissions column names what the
-            provider actually returned, and a permission only one of the two carries is marked in
-            the column that carries it. The Audience column names who can use the connection from
-            Weldall, and the Use scopes column names the Weldall scopes that grant that use. A
-            personal connection grants no shared use, so its Use scopes cell reads Owner only.
+            column names the provider integration it belongs to. The Requested scopes column names
+            what Weldall asked the provider for, the Granted scopes column names what the provider
+            actually returned, and a scope only one of the two carries is marked in the column that
+            carries it. The Audience column names who can use the connection from Weldall, and the
+            Use scopes column names the Weldall scopes that grant that use. A personal connection
+            grants no shared use, so its Use scopes cell reads Owner only.
           </Text>
           <Legend entries={statusLegend} label="Connection status legend" />
           <Legend entries={accessLegend} label="Connection type legend" />
@@ -380,7 +390,7 @@ export function ConnectionsTable() {
         <Selector
           hasClear
           isLabelHidden
-          label="Access"
+          label={filterName("Access", accessFilterLabel)}
           placeholder="All access types"
           width={220}
           value={filters.access || null}
@@ -393,7 +403,7 @@ export function ConnectionsTable() {
         <Selector
           hasClear
           isLabelHidden
-          label="Status"
+          label={filterName("Status", statusFilterLabel)}
           placeholder="All statuses"
           width={220}
           value={filters.status || null}
@@ -403,7 +413,7 @@ export function ConnectionsTable() {
         <Selector
           hasClear
           isLabelHidden
-          label="Connector"
+          label={filterName("Connector", filters.connector)}
           placeholder="All connectors"
           width={240}
           value={filters.connector || null}
@@ -412,7 +422,7 @@ export function ConnectionsTable() {
         />
         {hasFilters ? (
           <Button
-            label="Clear filters"
+            label="Clear connection filters"
             variant="secondary"
             onClick={() =>
               void setFilters({ search: null, status: null, connector: null, access: null })
@@ -579,8 +589,8 @@ function Legend({ label, entries }: { label: string; entries: readonly LegendEnt
   );
 }
 
-/** The provider's words for one side of the permission pair, so both columns are read the same way. */
-function connectionPermissionLabels(row: ConnectionRow, side: "requested" | "granted") {
+/** The provider's words for one side of the scope pair, so both columns are read the same way. */
+function connectionScopeLabels(row: ConnectionRow, side: "requested" | "granted") {
   const labels = row.scopeLabels ?? {};
   return (side === "requested" ? (row.selectedScopes ?? []) : (row.grantedScopes ?? [])).map(
     (scope) => labels[scope] ?? scope,
@@ -588,7 +598,7 @@ function connectionPermissionLabels(row: ConnectionRow, side: "requested" | "gra
 }
 
 /** The two sets differ in both directions: what was asked for but not granted, and the reverse. */
-function permissionDifference(row: ConnectionRow) {
+function scopeDifference(row: ConnectionRow) {
   const requested = row.selectedScopes ?? [];
   const granted = row.grantedScopes ?? [];
   return {
@@ -597,16 +607,16 @@ function permissionDifference(row: ConnectionRow) {
   };
 }
 
-/** One permission column; a permission the other side does not carry is named, not left to be inferred. */
-function PermissionCell({ row, side }: { row: ConnectionRow; side: "requested" | "granted" }) {
-  const own = connectionPermissionLabels(row, side);
+/** One scope column; a scope the other side does not carry is named, not left to be inferred. */
+function ScopeCell({ row, side }: { row: ConnectionRow; side: "requested" | "granted" }) {
+  const own = connectionScopeLabels(row, side);
   if (!own.length)
     return (
       <Text color="secondary">
-        {side === "requested" ? "None requested" : "No permissions recorded"}
+        {side === "requested" ? "None requested" : "No scopes recorded"}
       </Text>
     );
-  const difference = permissionDifference(row);
+  const difference = scopeDifference(row);
   const marked = (side === "requested" ? difference.notGranted : difference.notRequested).map(
     (scope) => (row.scopeLabels ?? {})[scope] ?? scope,
   );
