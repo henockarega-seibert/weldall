@@ -315,6 +315,12 @@ test("audit-key-id: the audit row names the key the machine page prints", async 
   // The Subject cell prints the key id under the token request, so the filtered rows
   // carry it without opening a row.
   await page.goto(`${origin}/admin/audit?eventType=machine_token.issued`);
+  // The log hides routine token rows by default; the key id sits on exactly those rows.
+  const showRoutineRows = page.getByRole("button", { name: /^Show \d+ routine token rows?$/ });
+  await showRoutineRows.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
+  if (await showRoutineRows.isVisible().catch(() => false)) {
+    await showRoutineRows.click();
+  }
   await expect(
     page.getByText(keyId).first(),
     `audit-key-id: no audit row names the key "${keyId}" that the machine page prints`,
