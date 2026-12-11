@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 
 /** The two seeded expense skills' sources, read so the check runs without a database. */
 const reviewSkill = readFileSync(
-  new URL("../../../expenses/src/review-skill.ts", import.meta.url),
+  new URL("../../../apps/expenses/src/review-skill.ts", import.meta.url),
   "utf8",
 );
 const seededSkills = readFileSync(
-  new URL("../../../db/prisma/seed.dev-skills.ts", import.meta.url),
+  new URL("../../../packages/db/prisma/seed.dev-skills.ts", import.meta.url),
   "utf8",
 );
 
