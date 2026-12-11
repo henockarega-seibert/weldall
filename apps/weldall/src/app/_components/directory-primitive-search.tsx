@@ -1,9 +1,15 @@
 "use client";
 
-import { CommandPalette, CommandPaletteInput } from "@astryxdesign/core/CommandPalette";
+import {
+  CommandPalette,
+  CommandPaletteInput,
+  useCommandPaletteContext,
+} from "@astryxdesign/core/CommandPalette";
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type SVGProps } from "react";
+import { useEffect, useMemo, useRef, useState, type SVGProps } from "react";
 import type { SearchablePrimitiveDto, SearchablePrimitiveType } from "@/lib/searchable-primitives";
 
 interface PrimitiveSearchAuxiliaryData {
@@ -91,7 +97,7 @@ export function DirectoryPrimitiveSearch() {
           if (item) router.push(item.auxiliaryData.href);
         }}
         searchSource={searchSource}
-        input={<CommandPaletteInput placeholder="Search skills, resources, and scopes" />}
+        input={<PaletteSearchField />}
         emptyBootstrapText={loadError ?? SEARCH_EMPTY_TEXT}
         emptySearchText="No matching skills, resources, or scopes"
         label="Search skills, resources, and scopes"
@@ -113,6 +119,58 @@ export function DirectoryPrimitiveSearch() {
         )}
       />
     </>
+  );
+}
+
+/**
+ * The search field and its clear control. The field sits in a `search` landmark, so a reader
+ * moving by landmark reaches the palette; the clear control names the field it empties.
+ */
+export function PrimitiveSearchField({
+  value,
+  onValueChange,
+}: {
+  value: string;
+  onValueChange: (value: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  return (
+    <search>
+      <CommandPaletteInput
+        ref={inputRef}
+        placeholder="Search skills, resources, and scopes"
+        value={value}
+        onValueChange={onValueChange}
+        endContent={
+          value ? (
+            <IconButton
+              icon={<Icon icon="close" size="sm" />}
+              label="Clear search"
+              onClick={() => {
+                onValueChange("");
+                // Clearing removes the button that had focus, so keep the reader in the field.
+                inputRef.current?.focus();
+              }}
+              size="sm"
+              variant="ghost"
+            />
+          ) : null
+        }
+      />
+    </search>
+  );
+}
+
+/** The palette's own field, reading and clearing the query the palette holds. */
+function PaletteSearchField() {
+  const palette = useCommandPaletteContext();
+
+  return (
+    <PrimitiveSearchField
+      value={palette?.search ?? ""}
+      onValueChange={(value) => palette?.setSearch(value)}
+    />
   );
 }
 
