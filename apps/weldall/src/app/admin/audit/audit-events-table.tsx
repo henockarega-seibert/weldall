@@ -296,26 +296,24 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           const label = event.subjectLabel ?? event.subjectId;
           if (!label) return <Text color="secondary">None</Text>;
           const objectHref = auditObjectHref(event);
-          const objectId = auditObjectId(event, label);
-          const keyId = auditKeyId(event.metadata);
           const assignmentHref = auditAssignmentHref(event);
           return (
             <div className="grid gap-0.5">
-              <OverflowFade title={label}>
-                <Link href={objectHref ?? auditSubjectHref(event)} className="underline">
-                  <Text>{label}</Text>
-                </Link>
-              </OverflowFade>
-              {objectId ? (
+              <span className="inline-flex flex-wrap items-baseline gap-2">
                 <Text color="secondary" type="supporting">
-                  <code>{objectId}</code>
+                  Object
                 </Text>
-              ) : null}
-              {keyId ? (
-                <Text color="secondary" type="supporting">
-                  Key <code>{keyId}</code>
+                <OverflowFade title={label}>
+                  <Link href={objectHref ?? auditSubjectHref(event)} className="underline">
+                    <Text>{label}</Text>
+                  </Link>
+                </OverflowFade>
+              </span>
+              {auditSubjectDetails(event, label).map(([name, value]) => (
+                <Text key={name} color="secondary" type="supporting">
+                  {name} <code>{value}</code>
                 </Text>
-              ) : null}
+              ))}
               {objectHref ? (
                 <Link href={auditSubjectHref(event)} className="underline">
                   <Text color="secondary" type="supporting">
@@ -652,21 +650,48 @@ function auditObjectHref(event: AuditRow): string | null {
 }
 
 /**
- * The object's own id, printed under its label: a CLI or login-provider row is labelled with its
- * kind, so the id is what tells two of them apart. A row whose label already is the id prints it
- * once, and an opaque id is never printed.
+ * The values under the object's name, each labelled, so a reader can tell the object from the token
+ * and from the key. The stored object's own id is printed when the label only names its kind: a
+ * CLI or login-provider row is labelled with its kind, so the id is what tells two of them apart.
+ * A row whose label already is the id prints it once, and an opaque id is never printed.
+ *
+ * A key id prints only on a key row. A token row's metadata carries the key that signed it, which
+ * is not the credential the row is about and need not have existed when the event happened.
  */
-function auditObjectId(event: AuditRow, label: string): string | null {
-  const subjectId = event.subjectId?.trim();
-  if (!subjectId || subjectId === label || opaqueSubjectId.test(subjectId)) return null;
-  return subjectId;
+function auditSubjectDetails(
+  event: AuditRow,
+  label: string,
+): ReadonlyArray<readonly [name: string, value: string]> {
+  const metadata = asRecord(event.metadata) ?? {};
+  const details: Array<readonly [string, string]> = [];
+  const tokenId = textId(metadata.jti);
+  if (tokenId) details.push(["Token", tokenId]);
+  const subjectId = textId(event.subjectId);
+  if (
+    subjectId &&
+    subjectId !== label &&
+    subjectId !== tokenId &&
+    !opaqueSubjectId.test(subjectId)
+  ) {
+    details.push([subjectIdLabel(metadata, subjectId), subjectId]);
+  }
+  const keyId = event.subjectType === "machine_key" ? textId(metadata.kid) : null;
+  if (keyId) details.push(["Key", keyId]);
+  return details;
 }
 
-/** A key row names its client, so the key id is the only thing that tells two keys apart. */
-function auditKeyId(metadata: unknown): string | null {
-  const record = typeof metadata === "object" && metadata !== null ? metadata : {};
-  const kid = (record as Record<string, unknown>).kid;
-  return typeof kid === "string" && kid.trim() ? kid.trim() : null;
+/**
+ * What the row's own id names: the resource the event was about, or the stored object itself. The
+ * metadata decides, so a resource url is never called a token.
+ */
+function subjectIdLabel(metadata: Record<string, unknown>, subjectId: string): string {
+  return subjectId === textId(metadata.resource) || subjectId === textId(metadata.audience)
+    ? "Resource"
+    : "Object ID";
+}
+
+function textId(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
 /** A person's row answers "what does this person hold" on the assignment view, filtered to them. */
