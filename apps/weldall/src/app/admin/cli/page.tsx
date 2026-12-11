@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -6,10 +7,37 @@ import { WELDALL_CLIENT_ID, WELDALL_ISSUER } from "@/server/oauth/constants";
 import { HerocrumbsTitle } from "../../_components/herocrumbs";
 import { CliSettings } from "./cli-settings";
 
-// This page states the identity the CLI presents and edits the appearance the CLI reads. The CLI
-// itself is installed from /install.md, the one address the public pages also link.
+// This page states the identity the CLI presents, prints the two commands that point the CLI at
+// it, and edits the appearance the CLI reads. The CLI itself is installed from /install.md, the
+// one address the public pages also link.
 const title = "CLI";
 const discoveryUrl = `${WELDALL_ISSUER}/.well-known/oauth-authorization-server`;
+
+/** The three values a reader pastes into another tool, each with its own copy control. */
+export const cliValues = [
+  { label: "Issuer", value: WELDALL_ISSUER },
+  { label: "Discovery document", value: discoveryUrl },
+  { label: "CLI client ID", value: WELDALL_CLIENT_ID },
+] as const;
+
+/** The two commands that point the CLI here and sign it in; the page prints both. */
+export const cliCommands = [
+  { label: "Point the CLI at this issuer", value: `weldall config set-issuer ${WELDALL_ISSUER}` },
+  { label: "Sign in", value: "weldall login" },
+] as const;
+
+/**
+ * One value or command with the copy control the design system renders for it. The group carries
+ * the label, so the copy button is announced as the control for that value rather than as one of
+ * several unlabelled copies.
+ */
+function CliBlock({ label, value }: { label: string; value: string }) {
+  return (
+    <div role="group" aria-label={label}>
+      <CodeBlock code={value} title={label} width="100%" />
+    </div>
+  );
+}
 
 export const metadata: Metadata = { title };
 
@@ -25,26 +53,16 @@ export default function CliPage() {
           The CLI is an OAuth client. It reads its endpoints from the discovery document at the
           issuer below and presents the client ID below, so no endpoint is configured by hand.
         </Text>
-        <dl className="m-0 grid gap-2">
-          <div>
-            <dt className="font-semibold">Issuer</dt>
-            <dd className="m-0">
-              <code className="select-all font-mono">{WELDALL_ISSUER}</code>
-            </dd>
-          </div>
-          <div>
-            <dt className="font-semibold">Discovery document</dt>
-            <dd className="m-0">
-              <code className="select-all font-mono">{discoveryUrl}</code>
-            </dd>
-          </div>
-          <div>
-            <dt className="font-semibold">CLI client ID</dt>
-            <dd className="m-0">
-              <code className="select-all font-mono">{WELDALL_CLIENT_ID}</code>
-            </dd>
-          </div>
-        </dl>
+        {cliValues.map((entry) => (
+          <CliBlock key={entry.label} label={entry.label} value={entry.value} />
+        ))}
+        <Text color="secondary">
+          Point the CLI at the issuer above and sign in. Both commands read the values above, so you
+          do not type an address by hand.
+        </Text>
+        {cliCommands.map((entry) => (
+          <CliBlock key={entry.label} label={entry.label} value={entry.value} />
+        ))}
         <Text color="secondary">
           The CLI asks for the <code className="select-all font-mono">weldall:login</code> scope,
           which every signed-in account holds, and acts as the person who signed in: it can reach
