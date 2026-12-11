@@ -21,7 +21,12 @@ export default function AssignmentsPage() {
           <Link href="/admin/group-assignments" className="underline">
             Group assignments
           </Link>{" "}
-          grants the same scopes to a directory group.
+          grants the same scopes to a directory group. A group assignment needs a group provider
+          first: connect one on the{" "}
+          <Link href="/admin/group-providers" className="underline">
+            group providers page
+          </Link>
+          . Until then this page lists email assignments only.
         </>
       }
     >
