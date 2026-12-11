@@ -358,18 +358,24 @@ export function LoginProvidersPage() {
         OIDC is OpenID Connect, the protocol a login provider uses to assert who a person is. Each
         row is one provider; these are the settings its columns show.
       </Text>
-      <dl aria-label="Login provider column legend" className="m-0 grid gap-2 sm:grid-cols-3">
-        {columnLegend.map(({ term, meaning }) => (
-          <div key={term}>
-            <dt className="font-semibold">{term}</dt>
-            <dd className="m-0">
-              <Text color="secondary" type="supporting">
-                {meaning}
-              </Text>
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <details className="admin-explainer-disclosure">
+        <summary className="cursor-pointer text-sm">What the columns mean</summary>
+        <dl
+          aria-label="Login provider column legend"
+          className="m-0 grid gap-2 pt-2 sm:grid-cols-3"
+        >
+          {columnLegend.map(({ term, meaning }) => (
+            <div key={term}>
+              <dt className="font-semibold">{term}</dt>
+              <dd className="m-0">
+                <Text color="secondary" type="supporting">
+                  {meaning}
+                </Text>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </details>
       <Text color="secondary" type="supporting">
         {FIXTURE_DEFINITION} Removing a provider is an infrastructure-as-code change: import it,
         drop its declaration, and the next apply deletes it. This page has no delete action. The{" "}

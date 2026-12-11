@@ -20,6 +20,18 @@ const statusLegend: readonly { status: StatusInput; meaning: string }[] = [
   },
 ];
 
+/**
+ * The entries this table earns. A state no row is in teaches the reader nothing, so it stays out;
+ * with no row at all there is no state to read from, and the legend explains both.
+ */
+export function statusLegendFor(providers: readonly { enabled: boolean }[]) {
+  if (!providers.length) return statusLegend;
+  const states = new Set<string>(
+    providers.map((provider) => (provider.enabled ? "enabled" : "disabled")),
+  );
+  return statusLegend.filter(({ status }) => states.has(status.state));
+}
+
 export default async function Page() {
   const session = await auth.api.getSession({ headers: await headers() });
   // The admin layout already refused a visitor without the administrator scope, and the table
@@ -28,6 +40,7 @@ export default async function Page() {
     ? await listLoginProviders(session.user.id).catch(() => [])
     : [];
   const fixtures = providers.filter(isDevelopmentFixture);
+  const legend = statusLegendFor(providers);
 
   return (
     <>
@@ -44,20 +57,25 @@ export default async function Page() {
         />
       ) : null}
       <LoginProvidersPage />
-      <div
-        aria-label="Login provider status legend"
-        className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
-        role="group"
-      >
-        {statusLegend.map(({ status, meaning }) => (
-          <div className="flex flex-wrap items-center gap-2" key={status.state}>
-            <StatusBadge {...status} />
-            <Text color="secondary" type="supporting">
-              {meaning}
-            </Text>
+      {legend.length ? (
+        <details className="admin-explainer-disclosure">
+          <summary className="cursor-pointer text-sm">What the Status column can say</summary>
+          <div
+            aria-label="Login provider status legend"
+            className="grid gap-2 pt-2 sm:grid-cols-2 lg:grid-cols-3"
+            role="group"
+          >
+            {legend.map(({ status, meaning }) => (
+              <div className="flex flex-wrap items-center gap-2" key={status.state}>
+                <StatusBadge {...status} />
+                <Text color="secondary" type="supporting">
+                  {meaning}
+                </Text>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </details>
+      ) : null}
       <Text color="secondary">
         A provider asserts identity and grants no Weldall permissions. Scopes come from{" "}
         <Link href="/admin/assignments" className="underline">
