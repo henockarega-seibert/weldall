@@ -44,6 +44,24 @@ export function ListEmptyState({
   );
 }
 
+/**
+ * The group path, defined here and nowhere else. /admin names the term in its access chain and
+ * /admin/group-assignments prints this sentence, so both pages say the same thing about it and the
+ * reader meets the definition exactly once.
+ */
+export const GROUP_PATH_DEFINITION = (
+  <>
+    The group path is optional. It grants scopes by directory group: a group provider has to exist
+    first, because it reads the groups, and a group assignment then gives one of those groups its
+    scopes. An email assignment grants the same scopes to one person by address, so you can grant
+    access without a directory group:{" "}
+    <a className="underline" href="/admin/assignments">
+      Grant scopes by email instead
+    </a>
+    .
+  </>
+);
+
 /** No directory connection exists, so there is nothing to read groups with. */
 export function GroupProvidersEmptyState({ count }: { count: number }) {
   return (
@@ -87,6 +105,24 @@ export function AppsEmptyState({ count }: { count: number }) {
       heading="No apps yet."
       noun={{ one: "app", many: "apps" }}
       sentence="A resource publishes its apps once “Discover apps from this resource” is on."
+    />
+  );
+}
+
+/**
+ * No group exists yet, so there is no group to give a policy to. The provider comes first because it
+ * is what reads the groups, so the one action opens the page that adds it.
+ */
+export function ClientPoliciesEmptyState({ count }: { count: number }) {
+  return (
+    <ListEmptyState
+      action={
+        <Button href="/admin/group-providers" label="Add a group provider" variant="primary" />
+      }
+      count={count}
+      heading="No group is waiting for a policy."
+      noun={{ one: "group", many: "groups" }}
+      sentence="A group provider reads the directory and syncs its groups, so add one before a group can hold a policy."
     />
   );
 }
