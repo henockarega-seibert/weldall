@@ -228,3 +228,4 @@ function statusLine(html: string) {
   if (start === -1 || end === -1 || end < start) throw new Error("no status line before the table");
   return html.slice(start, end);
 }
+
