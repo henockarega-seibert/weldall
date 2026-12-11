@@ -76,7 +76,7 @@ export function DirectoryPrimitiveSearch() {
         className="directory-search-trigger"
         aria-haspopup="dialog"
         aria-expanded={isOpen}
-        aria-label="Search skills, resources, and scopes"
+        aria-label="Search skills, resources, scopes"
         onClick={() => setOpen(true)}
       >
         <SearchIcon />

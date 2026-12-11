@@ -290,7 +290,7 @@ describe("connectors table name", () => {
     const region = regionAttributes(html);
 
     expect(region("role")).toBe("region");
-    expect(region("aria-label")).toBe("Connectors table");
+    expect(region("aria-label")).toBe("Connectors table, scrollable");
     expect(region("tabindex")).toBe("0");
     expect(html).toMatch(/<table[^>]*aria-label="Connectors table"/);
     expect(html).not.toContain('role="group" aria-label="Connectors table"');

@@ -40,7 +40,12 @@ export async function PublicPage({
 
   return (
     <div className="public-page">
-      <DirectoryHeader logoUrls={logoUrls}>
+      <DirectoryHeader
+        logoUrls={logoUrls}
+        browse={
+          email ? { canViewStatistics: canSeeStatistics, isAdmin, showAgents, showApps } : undefined
+        }
+      >
         {email ? (
           <DirectoryUserMenu
             email={email}
@@ -55,7 +60,10 @@ export async function PublicPage({
           </Link>
         )}
       </DirectoryHeader>
-      <main className="public-page-main">{children}</main>
+      {/* The header's skip link targets this id. */}
+      <main className="public-page-main" id="main-content" tabIndex={-1}>
+        {children}
+      </main>
     </div>
   );
 }
