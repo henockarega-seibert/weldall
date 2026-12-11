@@ -553,6 +553,9 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   // The log hides routine token rows by default; the CLI's sign-in is one of them, so reveal
   // them before asserting the row is there.
   const showRoutineRows = page.getByRole("button", { name: /^Show \d+ routine token rows?$/ });
+  // The audit table loads behind the user card, so wait for the switch to render before
+  // deciding whether there is anything to reveal.
+  await showRoutineRows.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
   if (await showRoutineRows.isVisible().catch(() => false)) {
     await showRoutineRows.click();
   }
