@@ -21,13 +21,16 @@ type NavEntry = { label: string; href: string; icon: (props: IconProps) => React
 
 const navGroups: { title: string; items: NavEntry[] }[] = [
   {
+    // The order of the access chain on /admin: the scopes and resources an assignment grants, then
+    // the provider that reads groups, then the group assignment that needs it, then the person-level
+    // assignment, then the policies a group can carry.
     title: "Access",
     items: [
       { label: "Resources", href: "/admin/resources", icon: ResourceIcon },
       { label: "Scopes", href: "/admin/scopes", icon: ScopeIcon },
-      { label: "Scope assignments", href: "/admin/assignments", icon: AssignmentIcon },
       { label: "Group providers", href: "/admin/group-providers", icon: GroupIcon },
       { label: "Group assignments", href: "/admin/group-assignments", icon: AssignmentIcon },
+      { label: "Scope assignments", href: "/admin/assignments", icon: AssignmentIcon },
       { label: "Client policies", href: "/admin/client-policies", icon: PolicyIcon },
     ],
   },
@@ -73,7 +76,14 @@ export function focusSkipTarget(root: ParentNode) {
   if (main) main.tabIndex = -1;
 }
 
-export function AdminFrame({ children }: { children: ReactNode }) {
+export function AdminFrame({
+  children,
+  canViewStatistics = true,
+}: {
+  children: ReactNode;
+  /** Whether the reader holds weldall:statistics, which the admin layout reads on the server. */
+  canViewStatistics?: boolean;
+}) {
   const pathname = usePathname();
   const { mode, toggleMode } = useThemeMode();
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -155,14 +165,16 @@ export function AdminFrame({ children }: { children: ReactNode }) {
                 icon={OverviewIcon}
                 isSelected={pathname === "/admin"}
               />
-              {/* The page itself decides who reads it; an administrator without the scope
-                  lands on the notice that names the scope. */}
-              <SectionNavItem
-                label="Statistics"
-                href="/statistics"
-                icon={StatisticsIcon}
-                isSelected={selected("/statistics")}
-              />
+              {/* The layout knows the scope, so the nav offers Statistics only to a reader who can
+                  open it. The page still gates itself. */}
+              {canViewStatistics ? (
+                <SectionNavItem
+                  label="Statistics"
+                  href="/statistics"
+                  icon={StatisticsIcon}
+                  isSelected={selected("/statistics")}
+                />
+              ) : null}
             </SideNavSection>
             {navGroups.map((group) => (
               <SideNavSection

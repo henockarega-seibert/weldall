@@ -254,6 +254,12 @@ export default async function AdminIndex() {
             A scope is a named permission, such as weldall:administer, that a person or a machine
             client must hold before Weldall allows the action it names.
           </Text>
+          <Text color="secondary">
+            weldall:administer opens this whole administration area: resources, scopes, both
+            assignment lists, group providers and client policies, users and machine clients, login
+            providers, the skill registry, shared agents, apps, connectors, connections, the CLI
+            settings and the audit log. It does not open Statistics, which needs weldall:statistics.
+          </Text>
           <ul className="flex flex-col gap-2">
             {accessChain.map(({ label, href, supplies }, index) => {
               const settled = chainStates[index];
@@ -280,8 +286,12 @@ export default async function AdminIndex() {
             })}
           </ul>
           <Text color="secondary">
-            The group path is optional. An email assignment grants the same scopes to a person by
-            address, so group providers and group assignments can wait.
+            The group path is optional. It is the one to take when the team already has directory
+            groups: a group provider has to exist first, because it reads them, and a group
+            assignment then gives one of those groups its scopes. Weldall reads groups from
+            Microsoft Entra ID through an app registration with the directory (tenant) ID, the
+            application (client) ID and its client secret. An email assignment grants the same
+            scopes to a person by address, so you can grant access without a directory group.
           </Text>
         </VStack>
       </Card>
