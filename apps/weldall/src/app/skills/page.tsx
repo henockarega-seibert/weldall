@@ -23,7 +23,10 @@ import {
   type RecentSkill,
   type SkillScopeMeanings,
 } from "../_components/skill-directory";
-import { SKILLS_TITLE_ID } from "../_components/skill-directory-orientation";
+import {
+  SKILLS_TITLE_ID,
+  SkillDirectoryOrientation,
+} from "../_components/skill-directory-orientation";
 
 export const dynamic = "force-dynamic";
 
@@ -170,6 +173,15 @@ export default async function SkillsPage() {
             <SkillDirectoryRecent skills={recentSkills} />
           </div>
         </section>
+        {/* The one next action a first-time visitor needs, stated before the list asks for a choice. */}
+        <p className="mb-6 mt-0 max-w-prose text-sm leading-relaxed">
+          Next, install the Weldall CLI: the{" "}
+          <a className="underline" href="/install">
+            install guide
+          </a>{" "}
+          has the install and login steps.
+        </p>
+        <SkillDirectoryOrientation skills={directorySkills} />
         <SkillDirectory
           canGrant={canGrant}
           counts={counts}

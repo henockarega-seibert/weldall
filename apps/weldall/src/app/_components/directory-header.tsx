@@ -204,38 +204,28 @@ export function DrawerNavLink({
 }
 
 /**
- * Connectors is the one browse destination with no capability gate, so the header carries it and
- * every page that renders the header reaches it. The gated entries stay in the account menu.
+ * The header's own destinations: the ones no capability gates, so every page that renders the
+ * header reaches them. Connectors lists the services this deployment added; the install guide is
+ * the one next action a first-time visitor needs before a skill means anything. The gated
+ * destinations stay in the account menu.
  */
-function ConnectorsNavLink({ variant = "desktop" }: { variant?: "desktop" | "drawer" }) {
+function HeaderNav({ variant = "desktop" }: { variant?: "desktop" | "drawer" }) {
   const pathname = usePathname();
-  const isActive = pathname === "/connectors" || pathname.startsWith("/connectors/");
-
-  if (variant === "drawer") {
-    return (
-      <DrawerNavLink
-        href="/connectors"
-        icon={<ConnectorsIcon />}
-        isActive={isActive}
-        label="Connectors"
-      />
+  const links = [
+    { href: "/connectors", icon: <ConnectorsIcon />, label: "Connectors" },
+    { href: "/install", icon: <InstallIcon />, label: "Install the CLI" },
+  ].map(({ href, icon, label }) => {
+    const isActive = pathname === href || pathname.startsWith(`${href}/`);
+    return variant === "drawer" ? (
+      <DrawerNavLink key={href} href={href} icon={icon} isActive={isActive} label={label} />
+    ) : (
+      <DirectoryNavLink key={href} href={href} icon={icon} isActive={isActive} label={label} />
     );
-  }
+  });
 
-  return (
-    <div className="directory-nav max-md:hidden">
-      <a
-        className="directory-nav-item"
-        href="/connectors"
-        aria-current={isActive ? "page" : undefined}
-        aria-label="Connectors"
-        title="Connectors"
-      >
-        <ConnectorsIcon />
-        <span>Connectors</span>
-      </a>
-    </div>
-  );
+  if (variant === "drawer") return <>{links}</>;
+
+  return <div className="directory-nav max-md:hidden">{links}</div>;
 }
 
 export type IconProps = SVGProps<SVGSVGElement>;
@@ -261,6 +251,16 @@ function ConnectorsIcon() {
       <path d="M9 3v4M15 3v4" />
       <path d="M6 7h12v4a6 6 0 0 1-12 0z" />
       <path d="M12 17v4" />
+    </IconBase>
+  );
+}
+
+function InstallIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M12 4v10" />
+      <path d="m8 11 4 4 4-4" />
+      <path d="M5 19h14" />
     </IconBase>
   );
 }
@@ -401,13 +401,13 @@ export function DirectoryHeader({
               variant="ghost"
             />
           </div>
-          <ConnectorsNavLink />
+          <HeaderNav />
           {children}
         </div>
       </header>
       <MobileNav label="Navigation" isOpen={isNavOpen} onOpenChange={setIsNavOpen}>
         <div className="flex flex-col gap-1">
-          <ConnectorsNavLink variant="drawer" />
+          <HeaderNav variant="drawer" />
           {browse ? <BrowseNav variant="drawer" {...browse} /> : null}
         </div>
       </MobileNav>
