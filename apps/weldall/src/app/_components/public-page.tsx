@@ -7,7 +7,7 @@ import { getEffectiveCliLogoUrls } from "@/server/branding";
 import { agentsOffered } from "@/server/agents/service";
 import { appsOffered } from "@/server/apps/service";
 import { canViewStatistics } from "@/server/statistics/access";
-import { DirectoryHeader } from "./directory-header";
+import { DirectoryHeader, mainContentProps } from "./directory-header";
 import { DirectoryUserMenu } from "./directory-user-menu";
 
 /**
@@ -60,8 +60,8 @@ export async function PublicPage({
           </Link>
         )}
       </DirectoryHeader>
-      {/* The header's skip link targets this id. */}
-      <main className="public-page-main" id="main-content" tabIndex={-1}>
+      {/* The header's skip link targets the landmark these attributes name. */}
+      <main className="public-page-main" {...mainContentProps}>
         {children}
       </main>
     </div>

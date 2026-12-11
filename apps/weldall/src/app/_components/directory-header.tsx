@@ -11,6 +11,12 @@ import { WeldallLogo, WeldallMark } from "./weldall-logo";
 
 export const MAIN_CONTENT_ID = "main-content";
 
+/**
+ * What a `<main>` needs to be the skip link's target: the id the link points at, and the focus
+ * stop the link needs because a landmark on its own takes no focus.
+ */
+export const mainContentProps = { id: MAIN_CONTENT_ID, tabIndex: -1 } as const;
+
 /** The id the list's heading and its table both point at, so one name covers the region and the table. */
 export const DIRECTORY_TITLE_ID = "directory-table-title";
 
@@ -40,14 +46,22 @@ export function DirectoryListHeader({
 }
 
 /**
- * Every public page renders its <main> directly after the header, so the header
- * gives that landmark the skip link's id and a focus stop the pages do not set.
+ * Every public page renders its <main> after the header, and the drawer's <dialog> renders between
+ * the two, so the walk steps over the siblings until it meets the landmark. The pages do not set
+ * the id or the focus stop themselves.
  */
 export function prepareMainContent(header: Element | null) {
-  const main = header?.nextElementSibling as HTMLElement | null;
-  if (!main || main.tagName !== "MAIN") return;
-  main.id = MAIN_CONTENT_ID;
-  main.tabIndex = -1;
+  for (
+    let sibling = header?.nextElementSibling ?? null;
+    sibling;
+    sibling = sibling.nextElementSibling
+  ) {
+    if (sibling.tagName !== "MAIN") continue;
+    const main = sibling as HTMLElement;
+    main.id = MAIN_CONTENT_ID;
+    main.tabIndex = -1;
+    return;
+  }
 }
 
 type SectionKey =
