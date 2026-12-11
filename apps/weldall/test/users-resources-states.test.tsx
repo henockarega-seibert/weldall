@@ -169,7 +169,9 @@ describe("S12: the users table explains what a person can open", () => {
     expect(text).toContain(
       "The person's page lists the two together in its Access section, on the Scopes tab.",
     );
-    expect(text).toContain("Direct scopes are what this person's own email scope assignment grants.");
+    expect(text).toContain(
+      "Direct scopes are what this person's own email scope assignment grants.",
+    );
   });
 });
 

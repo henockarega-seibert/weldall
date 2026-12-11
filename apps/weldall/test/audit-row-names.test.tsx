@@ -123,10 +123,7 @@ describe("audit row action name", () => {
     // The event type alone is what named 184 rows alike, so it cannot be the whole name.
     expect(names[0]).not.toBe("Skill added");
     // The expander names only its action, not the whole row.
-    expect(detailNames(renderTable([first, second]))).toEqual([
-      "this event",
-      "this event",
-    ]);
+    expect(detailNames(renderTable([first, second]))).toEqual(["this event", "this event"]);
   });
 
   it("keeps the name unique when two rows share a type and an instant", () => {

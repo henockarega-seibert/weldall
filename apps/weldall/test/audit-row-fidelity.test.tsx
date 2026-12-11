@@ -20,10 +20,7 @@ vi.mock("nuqs", () => ({
   useQueryStates: mocks.useQueryStates,
 }));
 
-import {
-  AuditEventsTable,
-  auditDetailJson,
-} from "../src/app/admin/audit/audit-events-table";
+import { AuditEventsTable, auditDetailJson } from "../src/app/admin/audit/audit-events-table";
 
 const noQueryState = {
   from: "",
@@ -210,10 +207,7 @@ describe("audit row timestamps", () => {
 
 describe("audit actor type", () => {
   it("marks the actor's type on the row", () => {
-    const html = renderTable([
-      auditEvent({ id: "audit-1" }),
-      seededMachineRow(),
-    ]);
+    const html = renderTable([auditEvent({ id: "audit-1" }), seededMachineRow()]);
     const person = visibleText(rowHtml(html, 0));
     const machine = visibleText(rowHtml(html, 1));
 
@@ -247,7 +241,11 @@ describe("audit fixture mark", () => {
 
   it("prints no legend when no machine row is seeded", () => {
     const html = renderTable([
-      seededMachineRow({ id: "audit-other-machine", actorId: "prod-reader", clientId: "prod-reader" }),
+      seededMachineRow({
+        id: "audit-other-machine",
+        actorId: "prod-reader",
+        clientId: "prod-reader",
+      }),
     ]);
 
     expect(html).not.toContain('aria-label="Audit row marker legend"');

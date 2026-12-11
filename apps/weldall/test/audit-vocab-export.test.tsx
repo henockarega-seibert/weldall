@@ -94,9 +94,7 @@ describe("export event vocabulary", () => {
     expect(parseAuditExportQuery(new URLSearchParams("eventType=audit.exported"))?.eventType).toBe(
       "audit.exported",
     );
-    expect(
-      parseAuditExportQuery(new URLSearchParams("eventType=audit.not_recorded")),
-    ).toBeNull();
+    expect(parseAuditExportQuery(new URLSearchParams("eventType=audit.not_recorded"))).toBeNull();
   });
 });
 

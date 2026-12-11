@@ -288,9 +288,7 @@ describe("the personal audience is defined where it is printed", () => {
     ];
     const html = renderToStaticMarkup(<ConnectionsTable />);
 
-    expect(textOf(cellOf(html, "Personal calendar", "Type"))).toContain(
-      "Only Alice can use it.",
-    );
+    expect(textOf(cellOf(html, "Personal calendar", "Type"))).toContain("Only Alice can use it.");
     expect(textOf(html)).toContain("Personal is a connection only its owner can use from Weldall");
     expect(html.includes("Use scopes cell")).toBe(false);
   });

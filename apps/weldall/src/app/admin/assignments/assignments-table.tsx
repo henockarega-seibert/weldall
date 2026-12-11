@@ -190,11 +190,7 @@ export function AssignmentsTable() {
               />
             </>
           ) : null}
-          <Button
-            href="/admin/assignments/new"
-            label="Create scope assignment"
-            variant="primary"
-          />
+          <Button href="/admin/assignments/new" label="Create scope assignment" variant="primary" />
         </div>
       </HerocrumbsActions>
 

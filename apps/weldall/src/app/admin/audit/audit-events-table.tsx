@@ -765,10 +765,7 @@ function changePair(key: string): readonly [string, string] | null {
 }
 
 /** Every field the two snapshots disagree on, printed with the value it replaced. */
-function fieldDeltas(
-  before: Record<string, unknown>,
-  after: Record<string, unknown>,
-): string[] {
+function fieldDeltas(before: Record<string, unknown>, after: Record<string, unknown>): string[] {
   return [...new Set([...Object.keys(before), ...Object.keys(after)])]
     .filter((field) => field !== "version")
     .map((field) => changeLine(field, before[field], after[field]))
