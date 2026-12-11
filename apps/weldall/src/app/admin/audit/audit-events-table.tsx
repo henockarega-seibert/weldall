@@ -37,6 +37,7 @@ import { auditEventCopy, auditResultCountText } from "@/lib/audit-event-labels";
 import { useTRPC } from "@/trpc/react";
 import { formatTimestamp, timestampDateTime } from "../../_components/format-timestamp";
 import { FixtureBadge, isFixtureEmail } from "../fixture-badge";
+import { developmentSeedMachineClientIds } from "../machines/machine-audit";
 import {
   isInteractiveTableTarget,
   OverflowFade,
@@ -53,6 +54,14 @@ const sortingParser = createSortingParser(new Set(["occurredAt"]), [
 ]);
 const outcomes = ["success", "denied", "failed"] as const;
 const outcomeOptions = outcomes.map((value) => ({ value, label: value }));
+/** Who acted, in the product's own words: the column is "User / actor", so the type under the
+ *  value is what separates a person from the machine client named beside them. */
+const ACTOR_TYPE_LABELS: Record<string, string> = {
+  user: "User",
+  machine: "Machine client",
+  oauth_client: "OAuth client",
+  anonymous: "Anonymous",
+};
 /** One sentence, printed once above the rows, that defines the acronym their labels lead with. */
 const ID_JAG_DEFINITION =
   "An ID-JAG is the short-lived signed grant Weldall gives a desktop client so it can obtain access to one downstream service, and one row means one client received one.";
@@ -69,6 +78,8 @@ type AuditListFilters = {
   userId?: string;
 };
 const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/;
+/** A stored instant, the shape every timestamp field in the metadata carries. */
+const isoInstantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
 // A cuid or a uuid names nothing a reader can recognise, so the cell prints neither. The server's
 // label rule skips the same shapes, and a client cannot import it.
 const opaqueSubjectId =
@@ -162,7 +173,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const visibleEvents = events;
   // The marker repeats on every fixture row, so its meaning is stated once here instead.
-  const hasFixtureRows = visibleEvents.some((event) => isFixtureEmail(event.actorEmail));
+  const hasFixtureRows = visibleEvents.some(isFixtureRow);
   const status = auditQuery.isPending
     ? "Loading audit events…"
     : auditQuery.error
@@ -209,7 +220,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         minSize: 220,
         maxSize: 460,
         enableSorting: false,
-        cell: ({ getValue }) => {
+        cell: ({ row, getValue }) => {
           const eventType = getValue<string>();
           return (
             <div className="grid gap-0.5">
@@ -217,6 +228,11 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
               <Text color="secondary" type="supporting">
                 <code>{eventType}</code>
               </Text>
+              {auditChangeLines(row.original.metadata).map((line) => (
+                <Text key={line} color="secondary" type="supporting">
+                  {line}
+                </Text>
+              ))}
             </div>
           );
         },
@@ -232,10 +248,15 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         cell: ({ row, getValue }) => {
           const actor = getValue<string>();
           return (
-            <span className="inline-flex flex-wrap items-baseline gap-2">
-              <OverflowFade title={actor}>{actor}</OverflowFade>
-              {isFixtureEmail(row.original.actorEmail) ? <FixtureBadge /> : null}
-            </span>
+            <div className="grid gap-0.5">
+              <span className="inline-flex flex-wrap items-baseline gap-2">
+                <OverflowFade title={actor}>{actor}</OverflowFade>
+                {isFixtureRow(row.original) ? <FixtureBadge /> : null}
+              </span>
+              <Text color="secondary" type="supporting">
+                {actorTypeLabel(row.original.actorType)}
+              </Text>
+            </div>
           );
         },
       },
@@ -426,7 +447,8 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           <FixtureBadge />
           <Text color="secondary" type="supporting">
             Rows carrying this marker are fixture accounts: the development stack seeds them under
-            example.com and signs them in through the development login provider.
+            example.com and signs them in through the development login provider, and it seeds the
+            machine clients its token rows name.
           </Text>
         </div>
       ) : null}
@@ -552,7 +574,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
                     <code>{selectedEvent.eventType}</code>
                   </Text>
                   <pre className="m-0 overflow-auto whitespace-pre-wrap text-xs">
-                    {JSON.stringify(selectedEvent, null, 2)}
+                    {auditDetailJson(selectedEvent)}
                   </pre>
                 </div>
               </LayoutContent>
@@ -647,7 +669,7 @@ function auditAssignmentHref(event: AuditRow): string | null {
  * The row's accessible name: one labelled field per column, so a reader hears where each value
  * starts, with the object it is about among them. The overview names its link with
  * auditEventRowName, which reads as a sentence. The row header cell, not this sentence, is what
- * names the object.
+ * names the object. The change and the actor's type are cell text, not part of this summary.
  */
 function auditRowName(event: AuditRow): string {
   return [
@@ -665,6 +687,123 @@ function auditRowName(event: AuditRow): string {
  */
 function auditObjectName(event: AuditRow): string {
   return event.subjectLabel ?? event.subjectId ?? auditEventCopy(event.eventType).label;
+}
+
+/** The actor's type in the page's words; an unknown type still reads as itself. */
+function actorTypeLabel(actorType: string): string {
+  return ACTOR_TYPE_LABELS[actorType] ?? actorType;
+}
+
+/**
+ * A row the development seed wrote: a person under the fixture domain, or one of the machine
+ * clients the seed issues tokens for. A machine row carries no email, so the address rule cannot
+ * see it, and the seeded client id is the only thing that names it.
+ */
+function isFixtureRow(event: AuditRow): boolean {
+  if (isFixtureEmail(event.actorEmail)) return true;
+  if (event.actorType !== "machine") return false;
+  return [event.clientId, event.actorId].some((clientId) =>
+    developmentSeedMachineClientIds.some((seeded) => seeded === clientId),
+  );
+}
+
+/**
+ * The change the row records, read from the before and after the metadata carries. A row whose
+ * metadata holds neither says nothing here, and the type label still names what happened.
+ */
+function auditChangeLines(metadata: unknown): string[] {
+  const record = asRecord(metadata);
+  if (!record) return [];
+  const lines: string[] = [];
+  const before = asRecord(record.before);
+  const after = asRecord(record.after);
+  // A create or a delete has only one side, and its type label already says which.
+  if (before && after) lines.push(...fieldDeltas(before, after));
+  for (const [key, value] of Object.entries(record)) {
+    const pair = changePair(key);
+    if (!pair) continue;
+    const [afterKey, field] = pair;
+    if (!(afterKey in record)) continue;
+    const line = changeLine(field, value, record[afterKey]);
+    if (line) lines.push(line);
+  }
+  const changedFields = record.changedFields;
+  if (Array.isArray(changedFields) && changedFields.length) {
+    lines.push(`Changed: ${changedFields.map(changeValue).join(", ")}`);
+  }
+  // A replaced client secret is a change no value can show.
+  if (record.secretChanged === true) lines.push("Client secret replaced");
+  return lines;
+}
+
+/**
+ * The two field-name conventions the writers use, read as one: `beforeX` beside `afterX`, or
+ * `xBefore` beside `xAfter`. The version counter is bookkeeping, not a change.
+ */
+function changePair(key: string): readonly [string, string] | null {
+  const prefix = "before";
+  if (key.startsWith(prefix) && key.length > prefix.length) {
+    return [`after${key.slice(prefix.length)}`, lowerFirst(key.slice(prefix.length))];
+  }
+  const suffix = "Before";
+  if (key.endsWith(suffix)) {
+    const field = key.slice(0, -suffix.length);
+    return field === "version" ? null : [`${field}After`, field];
+  }
+  return null;
+}
+
+/** Every field the two snapshots disagree on, printed with the value it replaced. */
+function fieldDeltas(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): string[] {
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter((field) => field !== "version")
+    .map((field) => changeLine(field, before[field], after[field]))
+    .filter((line): line is string => line !== null);
+}
+
+/** One field's old and new value, or nothing when the two print alike. */
+function changeLine(field: string, before: unknown, after: unknown): string | null {
+  const from = changeValue(before);
+  const to = changeValue(after);
+  return from === to ? null : `${field}: ${from} \u2192 ${to}`;
+}
+
+/**
+ * A value as a reader compares it: a word for a boolean, the page's timestamp for an instant, and
+ * a shortened digest, because 64 hex characters tell no one which value is which.
+ */
+function changeValue(value: unknown): string {
+  if (value === null || value === undefined) return "none";
+  if (typeof value === "boolean") return value ? "on" : "off";
+  if (Array.isArray(value)) return value.length ? value.map(changeValue).join(", ") : "none";
+  if (typeof value === "object") return JSON.stringify(value);
+  const text = String(value);
+  if (isoInstantPattern.test(text)) return formatTimestamp(text);
+  if (/^[a-f0-9]{16,}$/i.test(text)) return `${text.slice(0, 8)}\u2026`;
+  return text === "" ? "none" : text;
+}
+
+/** The detail panel is a data dump, but an instant in it still reads in the page's one format. */
+export function auditDetailJson(event: unknown): string {
+  return JSON.stringify(
+    event,
+    (_key, value: unknown) =>
+      typeof value === "string" && isoInstantPattern.test(value) ? formatTimestamp(value) : value,
+    2,
+  );
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function lowerFirst(value: string): string {
+  return value.charAt(0).toLowerCase() + value.slice(1);
 }
 
 function outcomeVariant(outcome: AuditEventDto["outcome"]): BadgeVariant {
