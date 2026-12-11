@@ -25,7 +25,8 @@ export default function ScopesPage() {
         <Link href="/admin/group-assignments" className="underline">
           group assignments
         </Link>
-        . Machine clients hold scopes too, and their grants are not counted.
+        . Machine clients hold scopes too, and their grants are not counted. The number itself opens
+        the email assignments that hold the scope.
       </Text>
       <ScopesTable />
     </>
