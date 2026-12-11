@@ -1,12 +1,24 @@
 /**
- * The one date-and-time format the admin pages render: the month by name, and a time that always
- * carries seconds, so two rows a few minutes apart never read as the same moment.
+ * The one date-and-time format the admin pages render. A reader compares rows across pages, so the
+ * shape and the zone are fixed here rather than by the reader's locale: the stored value is UTC,
+ * and a named zone is what stops one event from reading as two moments on two pages.
  */
-const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
+export const TIMESTAMP_TIME_ZONE = "UTC";
+
+const dateTimeFormat = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
-  timeStyle: "medium",
+  timeStyle: "long",
+  timeZone: TIMESTAMP_TIME_ZONE,
 });
 
+/** The text a reader sees, e.g. `Dec 10, 2026, 11:02:20 AM UTC`. */
 export function formatDateTime(value: string | Date): string {
-  return dateTimeFormat.format(new Date(value));
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : dateTimeFormat.format(date);
+}
+
+/** The `dateTime` attribute for the same instant, so the machine-readable value matches the text. */
+export function dateTimeAttribute(value: string | Date): string | undefined {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }

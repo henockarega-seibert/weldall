@@ -1,4 +1,5 @@
 import type { AuditEventDto, AuditEventType } from "./audit";
+import { formatDateTime } from "@/lib/format-date";
 
 export interface AuditEventCopy {
   label: string;
@@ -200,14 +201,8 @@ export function auditEventCopy(eventType: string): AuditEventCopy {
   );
 }
 
-const timestampFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "medium",
-});
-
 export function formatAuditTimestamp(occurredAt: string): string {
-  const date = new Date(occurredAt);
-  return Number.isNaN(date.getTime()) ? occurredAt : timestampFormatter.format(date);
+  return formatDateTime(occurredAt);
 }
 
 /** The row's accessible name: what happened, to whom, when and with which outcome. */
