@@ -23,10 +23,7 @@ import {
   type RecentSkill,
   type SkillScopeMeanings,
 } from "../_components/skill-directory";
-import {
-  SKILLS_TITLE_ID,
-  SkillDirectoryOrientation,
-} from "../_components/skill-directory-orientation";
+import { SKILLS_TITLE_ID } from "../_components/skill-directory-orientation";
 
 export const dynamic = "force-dynamic";
 
@@ -181,7 +178,6 @@ export default async function SkillsPage() {
           </a>{" "}
           has the install and login steps.
         </p>
-        <SkillDirectoryOrientation skills={directorySkills} />
         <SkillDirectory
           canGrant={canGrant}
           counts={counts}

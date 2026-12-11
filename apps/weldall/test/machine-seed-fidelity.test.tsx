@@ -91,7 +91,8 @@ import { MachineDetail, machineTokenEndpoint } from "../src/app/admin/machines/m
 import { auditSubjectLabel, type AuditEventRecord } from "../src/server/audit/service";
 import type { MachineClientDto } from "../src/server/machines/service";
 
-const machineKid = DEVELOPMENT_MACHINE_KID;
+// The seed honours the dev stack's kid override, so the expectation resolves it the same way.
+const machineKid = process.env.DEV_M2M_SIGNING_KID ?? DEVELOPMENT_MACHINE_KID;
 const resource = {
   key: "expenses",
   resourceIdentifier: "https://expenses.example/api",

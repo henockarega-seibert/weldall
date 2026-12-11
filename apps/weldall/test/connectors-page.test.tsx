@@ -137,8 +137,8 @@ describe("/connectors explanation page", () => {
     const connector = definitionOf(html, "Connector");
     const connection = definitionOf(html, "Connection");
 
-    expect(connector).toContain("A connector is one service");
-    expect(connection).toContain("A connection is your own account");
+    expect(connector).toContain("A connector is one provider integration: one service");
+    expect(connection).toContain("A connection is one stored credential");
     expect(connector.match(/\./g)).toHaveLength(1);
     expect(connection.match(/\./g)).toHaveLength(1);
   });

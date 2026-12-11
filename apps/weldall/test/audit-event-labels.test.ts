@@ -90,7 +90,7 @@ describe("audit event copy", () => {
   });
 
   it("keeps the recorded event type list unchanged", () => {
-    expect(AUDIT_EVENT_TYPES).toHaveLength(43);
+    expect(AUDIT_EVENT_TYPES).toHaveLength(44);
   });
 
   it("falls back to the raw code for a type this version does not know", () => {

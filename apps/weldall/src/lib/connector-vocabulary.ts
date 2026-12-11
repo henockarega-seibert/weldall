@@ -4,7 +4,7 @@
  * the admin tables' client module.
  */
 export const connectorAndConnection =
-  "A connector is one provider integration; a connection is one stored credential for one account at the provider that connector reaches.";
+  "A connector is one provider integration: one service an administrator has added to this installation, together with the permissions Weldall may use there; a connection is one stored credential for one account at the provider that connector reaches.";
 
 /** The public page's definition list: the same pair, split for its two terms. */
 export const connectorDefinitions = [
