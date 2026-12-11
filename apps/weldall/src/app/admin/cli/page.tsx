@@ -8,8 +8,8 @@ import { HerocrumbsTitle } from "../../_components/herocrumbs";
 import { CliSettings } from "./cli-settings";
 
 // This page states the identity the CLI presents, prints the two commands that point the CLI at
-// it, and edits the appearance the CLI reads. The CLI itself is installed from /install.md, the
-// one address the public pages also link.
+// it, and edits the appearance the CLI reads. The CLI itself is installed from /install, the page
+// the public header links.
 const title = "CLI";
 const discoveryUrl = `${WELDALL_ISSUER}/.well-known/oauth-authorization-server`;
 
@@ -57,16 +57,17 @@ export default function CliPage() {
           <CliBlock key={entry.label} label={entry.label} value={entry.value} />
         ))}
         <Text color="secondary">
-          Point the CLI at the issuer above and sign in. Both commands read the values above, so you
-          do not type an address by hand.
+          Point the CLI at the issuer above and sign in. The copy control on each command copies the
+          value with it, so you can paste the command as it stands.
         </Text>
         {cliCommands.map((entry) => (
           <CliBlock key={entry.label} label={entry.label} value={entry.value} />
         ))}
         <Text color="secondary">
-          The CLI asks for the <code className="select-all font-mono">weldall:login</code> scope,
-          which every signed-in account holds, and acts as the person who signed in: it can reach
-          only what that person&apos;s scopes already allow.
+          The CLI client requests five scopes: openid, profile, email, offline_access and
+          weldall:scopes. The last one opens /api/me/cli, which serves the configuration and the
+          instructions below. The CLI acts as the person who signed in, so it reaches only what that
+          person&apos;s scopes already allow.
         </Text>
       </section>
       <section className="grid gap-2" aria-labelledby="cli-clients-title">
@@ -96,7 +97,7 @@ export default function CliPage() {
           <div>
             <dt className="font-semibold">Machine client</dt>
             <dd className="m-0">
-              A non-human client owned by this deployment, with its own public keys on{" "}
+              A non-human client owned by this Weldall installation, with its own public keys on{" "}
               <Link href="/admin/machines" className="underline">
                 Machine clients
               </Link>
@@ -106,7 +107,7 @@ export default function CliPage() {
         </dl>
         <Text color="secondary">
           To install the CLI, point it at this issuer and sign in. Then follow the{" "}
-          <Link href="/install.md" className="underline">
+          <Link href="/install" className="underline">
             CLI install guide
           </Link>
           .
