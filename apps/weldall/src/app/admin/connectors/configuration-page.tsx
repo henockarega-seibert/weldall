@@ -64,8 +64,14 @@ const emptyConnectors: ConnectorRow[] = [];
 const storageModel =
   "Weldall encrypts every connection credential at rest and keeps the wrapping key outside the database: Local environment key wraps it with the deployment's WELDALL_CONNECTOR_KEK variable, OpenBao wraps it with one Transit key per connector, and Weldall rotates neither.";
 
-/** Names each allowed provider permission, keeping ids the provider catalog does not describe. */
-function allowedPermissionLabels(config: ConnectorRow["config"]): string[] {
+/** What a connector that stores no client secret is short of, and the step that fills it. */
+const missingSecretRemedy = "No client secret is stored. Add it in Edit connector.";
+
+/** The docs section that names the deployment keys a stored credential is wrapped with. */
+const credentialEncryptionDocsUrl = "https://docs.weldall.ai/connectors/#credential-encryption";
+
+/** Names each scope a provider allows, keeping ids the provider catalog does not describe. */
+function allowedScopeLabels(config: ConnectorRow["config"]): string[] {
   const labels = new Map<string, string>();
   if (config.type === "google") {
     for (const scope of scopeCatalog) labels.set(scope.id, scope.label);
@@ -246,9 +252,9 @@ export function ManagedConfiguration() {
         cell: ({ getValue }) => <Badge label={getValue<string>()} variant="neutral" />,
       },
       {
-        id: "permissions",
-        accessorFn: (row) => allowedPermissionLabels(row.config),
-        header: "Permissions it can request",
+        id: "scopes",
+        accessorFn: (row) => allowedScopeLabels(row.config),
+        header: "Scopes it can request",
         size: 320,
         minSize: 200,
         maxSize: 460,
@@ -322,18 +328,40 @@ export function ManagedConfiguration() {
         size: 240,
         minSize: 180,
         maxSize: 380,
-        cell: ({ row }) => (
-          <div className="flex flex-wrap items-center gap-1">
-            <StatusBadge
-              {...connectorStatus({
-                enabled: row.original.config.enabled,
-                secretConfigured: row.original.secretConfigured,
-                secretRequired: row.original.config.type !== "atlassian-mcp",
-              })}
-            />
-            {row.original.managed ? <Badge label="IaC" variant="purple" /> : null}
-          </div>
-        ),
+        cell: ({ row }) => {
+          const secretRequired = row.original.config.type !== "atlassian-mcp";
+          return (
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-1">
+                <StatusBadge
+                  {...connectorStatus({
+                    enabled: row.original.config.enabled,
+                    secretConfigured: row.original.secretConfigured,
+                    secretRequired,
+                  })}
+                />
+                {row.original.managed ? <Badge label="IaC" variant="purple" /> : null}
+              </div>
+              {/* A row short of its secret is the one state with no control to act on, so it
+                  carries the cause, the step that fills it, and the key behind it. */}
+              {secretRequired && !row.original.secretConfigured ? (
+                <>
+                  <Text color="secondary" type="supporting">
+                    {missingSecretRemedy}
+                  </Text>
+                  <a
+                    className="underline"
+                    href={credentialEncryptionDocsUrl}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    Set the deployment encryption key
+                  </a>
+                </>
+              ) : null}
+            </div>
+          );
+        },
       },
     ],
     [],
@@ -362,12 +390,12 @@ export function ManagedConfiguration() {
       </HerocrumbsActions>
       <Text color="secondary">
         A connector is one provider integration; each connection under it is one account's stored
-        credential. Configure provider clients and the permissions users may grant. The Permissions
-        it can request column names what this connector may ask the provider for; the connections
-        page names what each account requested beside what the provider granted, and marks the
+        credential. Configure provider clients and the scopes users may grant. The Scopes it can
+        request column names what this connector may ask the provider for; the connections page
+        names what each account requested beside what the provider granted, and marks the
         difference. The Audience column names who may create a connection through it: everyone
-        signed in, or anyone holding every permission it requires, in the same words /connectors
-        prints. Client secrets are write-only.
+        signed in, or anyone holding every scope it requires, in the same words /connectors prints.
+        Client secrets are write-only.
       </Text>
       <Text color="secondary">{storageModel}</Text>
       {configurationQuery.error ? (
@@ -616,7 +644,7 @@ export function GoogleConnectorDialog({
           <DialogHeader
             hasDivider
             onOpenChange={changeOpen}
-            subtitle="Google OAuth configuration, permission policy, and encryption binding."
+            subtitle="Google OAuth configuration, scope policy, and encryption binding."
             title={connector ? "Edit connector" : "Add connector"}
           />
         }
@@ -788,15 +816,15 @@ export function GoogleConnectorDialog({
                           name="allowedScopes"
                           validators={{
                             onChange: ({ value }) =>
-                              value.length ? undefined : "Allow at least one permission.",
+                              value.length ? undefined : "Allow at least one scope.",
                             onSubmit: ({ value }) =>
-                              value.length ? undefined : "Allow at least one permission.",
+                              value.length ? undefined : "Allow at least one scope.",
                           }}
                         >
                           {(field) => (
                             <MultiSelector
                               hasSearch
-                              label="Allowed permissions"
+                              label="Allowed scopes"
                               onChange={(values) => {
                                 field.handleChange(values);
                                 form.setFieldValue(
@@ -807,7 +835,7 @@ export function GoogleConnectorDialog({
                                 );
                               }}
                               options={allowedScopeOptions}
-                              placeholder="Choose permissions…"
+                              placeholder="Choose scopes…"
                               {...getFieldStatusProps(field)}
                               triggerDisplay="badges"
                               value={field.state.value}
