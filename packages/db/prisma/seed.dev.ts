@@ -380,6 +380,9 @@ async function seedDevelopmentManagedConnectors() {
   const gmailSend = "https://www.googleapis.com/auth/gmail.send";
   const calendarRead = "https://www.googleapis.com/auth/calendar.readonly";
   const calendarEvents = "https://www.googleapis.com/auth/calendar.events";
+  // Fixture marker for both row sets, in the form the admin surfaces already read: the `dev-` id
+  // prefix the machine fixtures use, `actor` as the creator of a connector, and an `example.com`
+  // account, the reserved domain `isFixtureEmail` marks as test data.
   const connectorDefinitions = [
     {
       id: "dev-connector-workspace",

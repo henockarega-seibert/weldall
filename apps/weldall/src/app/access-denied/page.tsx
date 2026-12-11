@@ -42,6 +42,19 @@ const REQUESTABLE_SCOPES = {
 export type RequestableScope = keyof typeof REQUESTABLE_SCOPES;
 
 /**
+ * Who receives the request line. The grant lives on the scope assignments page, so that is the
+ * recipient the reader can act on, and Weldall keeps no request queue behind the copy.
+ */
+export const REQUEST_RECIPIENT =
+  "Send it to a person who can open scope assignments in this deployment. Weldall keeps no request queue, so this page only copies the sentence and your browser remembers that you asked.";
+
+/**
+ * The address the preview puts in the sample request. An administrator opens this page to read the
+ * denial a person reported, so the sample names that person rather than the administrator reading it.
+ */
+export const PREVIEW_REQUESTER = "the person who sends this request";
+
+/**
  * The denial this page serves, taken from the guard that produced it. `app/admin/layout.tsx`
  * redirects here when `requireAdminUser` refuses the session, so the page asks that same guard
  * again rather than assuming a verdict. The scope key travels with the guard, not with the visitor.
@@ -99,7 +112,7 @@ export async function hasNoAdministrators(): Promise<boolean> {
 
 /**
  * The denial body every denial page shares. The request line is one component, fed from the session
- * email and the fixed scope map; it names the role, never an administrator.
+ * email and the fixed scope map; it names the role that grants, never an administrator's address.
  */
 export function AccessDeniedNotice({
   email,
@@ -135,7 +148,14 @@ export function AccessDeniedNotice({
       {freshInstall ? null : canGrant ? (
         <GrantScopeLink scopes={[scopeKey]} />
       ) : (
-        <RequestAccess email={email} route={route} scopes={[scopeKey]} />
+        <>
+          <RequestAccess
+            email={preview ? PREVIEW_REQUESTER : email}
+            route={route}
+            scopes={[scopeKey]}
+          />
+          <Text color="secondary">{REQUEST_RECIPIENT}</Text>
+        </>
       )}
       <SignOutButton />
       <Link href="/skills" className="underline">
