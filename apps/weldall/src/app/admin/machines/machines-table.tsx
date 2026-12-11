@@ -14,6 +14,7 @@ import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-tabl
 import { ManagementBadge } from "@/components/admin/management-badge";
 import type { MachineClientDto } from "@/server/machines/service";
 import { useTRPC } from "@/trpc/react";
+import { ColumnLegend, type ColumnLegendEntry } from "../connections/connections-table";
 import { FixtureBadge } from "../fixture-badge";
 import { StatusBadge } from "../status-badge";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
@@ -120,10 +121,11 @@ export function MachinesTable({
         minSize: 130,
         maxSize: 260,
         cell: ({ row }) => {
-          const count = row.original.access.resources.length;
+          const names = row.original.access.resources.map((resource) => resource.name);
           return (
-            <a className="underline tabular-nums" href={machineAccessHref(row.original)}>
-              {`${count.toLocaleString()} ${count === 1 ? "resource" : "resources"}`}
+            <a className="underline" href={machineAccessHref(row.original)}>
+              <span className="tabular-nums">{countedNoun(names.length, "resource")}</span>
+              {nameSuffix(names)}
             </a>
           );
         },
@@ -135,10 +137,14 @@ export function MachinesTable({
         minSize: 130,
         maxSize: 260,
         cell: ({ row }) => {
-          const count = row.original.access.scopeIds.length;
+          // The list endpoint can leave the keys out, and the count still comes from the ids.
+          const names = row.original.access.scopeKeys ?? [];
           return (
-            <a className="underline tabular-nums" href={machineAccessHref(row.original)}>
-              {`${count.toLocaleString()} ${count === 1 ? "scope" : "scopes"}`}
+            <a className="underline" href={machineScopesHref(row.original)}>
+              <span className="tabular-nums">
+                {countedNoun(row.original.access.scopeIds.length, "scope")}
+              </span>
+              {nameSuffix(names)}
             </a>
           );
         },
@@ -228,6 +234,8 @@ export function MachinesTable({
         </div>
       ) : null}
 
+      <ColumnLegend entries={machineColumnLegend} summary=": machine clients" />
+
       <TableContext.Provider
         value={{
           density: "balanced",
@@ -303,6 +311,45 @@ export function MachinesTable({
 function machineAccessHref(machine: MachineClientDto) {
   return `/admin/machines/${machine.id}#machine-access-title`;
 }
+
+function machineScopesHref(machine: MachineClientDto) {
+  return `/admin/machines/${machine.id}#machine-scopes`;
+}
+
+/** "1 resource" and "2 scopes": the count says how many, the names after it say which. */
+function countedNoun(count: number, noun: string) {
+  return `${count.toLocaleString()} ${count === 1 ? noun : `${noun}s`}`;
+}
+
+/** The names after the count, or nothing when the row reaches none of them. */
+function nameSuffix(names: readonly string[]) {
+  return names.length ? ` (${names.join(", ")})` : "";
+}
+
+/** One entry per column, so a reader can read the table without guessing what a header means. */
+const machineColumnLegend: readonly ColumnLegendEntry[] = [
+  [
+    "Name",
+    "names the machine, beside the badge that says whether this deployment or an IaC source manages the record.",
+  ],
+  [
+    "Client ID",
+    "names the client_id the machine sends to the token endpoint. It is not the machine's identifier: a row opens the machine by the record identifier its address carries.",
+  ],
+  [
+    "Status",
+    "says whether the machine can sign in: Missing means it holds no unrevoked key, and Disabled means an administrator switched it off.",
+  ],
+  [
+    "Active keys",
+    "counts the keys that can still sign a token, so a revoked key is not counted.",
+  ],
+  ["Resources", "names the resources the machine may request a token for."],
+  [
+    "Scopes",
+    "names the scopes the machine may request, and each one has to be supported by one of its resources.",
+  ],
+];
 
 /** A revoked key stays listed but grants nothing, so only an unrevoked key can authenticate. */
 function activeKeyCount(machine: MachineClientDto) {

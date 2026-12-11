@@ -360,14 +360,19 @@ export function MachineDetail({
       <HerocrumbsTitle title={title} />
       <HerocrumbsActions>
         <Button href="/admin/machines" label="Cancel" variant="secondary" />
-        <machineForm.Subscribe selector={(state) => state.canSubmit}>
-          {(canSubmit) => (
+        <machineForm.Subscribe
+          selector={(state) => [state.canSubmit, state.isDefaultValue] as const}
+        >
+          {([canSubmit, isDefaultValue]) => (
             <Button
               form={formId}
-              isDisabled={
-                !canSubmit ||
-                (isNew && (accessOptionsQuery.isPending || Boolean(accessOptionsQuery.error)))
-              }
+              isDisabled={machineSaveIsDisabled({
+                accessOptionsFailed: Boolean(accessOptionsQuery.error),
+                accessOptionsPending: accessOptionsQuery.isPending,
+                canSubmit,
+                isDefaultValue,
+                isNew,
+              })}
               isLoading={createMutation.isPending || updateMutation.isPending}
               label={isNew ? "Register machine" : "Save machine"}
               type="submit"
@@ -410,6 +415,19 @@ export function MachineDetail({
                 </a>
               </Text>
               <dl className="m-0 grid gap-2">
+                {machine ? (
+                  <div>
+                    <dt className="font-semibold">Identifier</dt>
+                    <dd className="m-0">
+                      <code className="select-all font-mono">{machine.id}</code>
+                      <Text color="secondary" type="supporting">
+                        The last segment of this page&apos;s address: copy it to the end of
+                        /admin/machines/ to open this machine. The OAuth client ID below is what the
+                        machine sends to the token endpoint, not an address.
+                      </Text>
+                    </dd>
+                  </div>
+                ) : null}
                 <div>
                   <dt className="font-semibold">Issuer</dt>
                   <dd className="m-0">
@@ -439,8 +457,9 @@ export function MachineDetail({
                       isDisabled={!isNew}
                       // The client id is fixed after creation, and a disabled control is not a field
                       // the reader must fill in.
+                      description="The client_id the machine sends to the token endpoint. Weldall fixes it when the machine is registered, so it never addresses this page."
                       isRequired={isNew}
-                      label="Client ID"
+                      label="OAuth client ID"
                       onBlur={field.handleBlur}
                       onChange={field.handleChange}
                       placeholder="expenses-a"
@@ -720,19 +739,21 @@ export function MachineDetail({
                     </accessForm.Field>
                     <accessForm.Field name="scopeIds">
                       {(field) => (
-                        <MultiSelector
-                          hasClear
-                          hasSearch
-                          hasSelectAll
-                          label="Scopes"
-                          onChange={field.handleChange}
-                          options={scopeOptions}
-                          placeholder="Choose scopes…"
-                          searchPlaceholder="Find scopes…"
-                          triggerDisplay="badges"
-                          value={field.state.value}
-                          width="100%"
-                        />
+                        <div id="machine-scopes">
+                          <MultiSelector
+                            hasClear
+                            hasSearch
+                            hasSelectAll
+                            label="Scopes"
+                            onChange={field.handleChange}
+                            options={scopeOptions}
+                            placeholder="Choose scopes…"
+                            searchPlaceholder="Find scopes…"
+                            triggerDisplay="badges"
+                            value={field.state.value}
+                            width="100%"
+                          />
+                        </div>
                       )}
                     </accessForm.Field>
                   </FormLayout>
@@ -988,9 +1009,28 @@ function RegisteredKeysTable({
   );
 }
 
+/**
+ * A form whose values still equal the record has nothing to write, so its save stays disabled: a
+ * page opened to read a machine offers no action that would save nothing. The register page follows
+ * the same rule, which also keeps an empty form from offering a save.
+ */
+export function machineSaveIsDisabled(input: {
+  accessOptionsFailed: boolean;
+  accessOptionsPending: boolean;
+  canSubmit: boolean;
+  isDefaultValue: boolean;
+  isNew: boolean;
+}): boolean {
+  return (
+    !input.canSubmit ||
+    input.isDefaultValue ||
+    (input.isNew && (input.accessOptionsPending || input.accessOptionsFailed))
+  );
+}
+
 function validateClientId(value: unknown): string | undefined {
   const clientId = String(value).trim();
-  if (!clientId) return "Client ID is required.";
+  if (!clientId) return "OAuth client ID is required.";
   return /^[A-Za-z0-9._:-]{1,128}$/.test(clientId)
     ? undefined
     : "Use 1–128 letters, numbers, dots, dashes, underscores, or colons.";
