@@ -2,10 +2,11 @@
 
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { parseAsString, parseAsStringEnum, useQueryStates } from "nuqs";
+import { parseAsInteger, parseAsString, parseAsStringEnum, useQueryStates } from "nuqs";
 import { useEffect, useMemo, useState, type CSSProperties, type SVGProps } from "react";
 import { authClient } from "@/lib/auth-client";
 import type { SkillCounts, VisibleSkill } from "@/server/skills/service";
@@ -29,12 +30,27 @@ import {
   sortSkillsForDirectory,
   type SkillDirectorySort,
 } from "./skill-directory-sorting";
-import { SkillRetrievalFlame } from "./skill-retrieval-flame";
+import { resolveSkillRetrievalTier, skillRetrievalTooltip } from "./skill-retrieval-flame";
 
 type DirectorySkill = VisibleSkill & {
   appearanceIconNode?: SkillAppearanceIconNode;
   appearanceBrand?: SkillTileBrand;
 };
+
+/**
+ * The grid pages instead of rendering the whole registry: one page of cards is one page of tab
+ * stops, and the pager states the rest. 24 fills the three-column grid without a partial row on a
+ * desktop.
+ */
+export const SKILL_DIRECTORY_PAGE_SIZE = 24;
+
+/** What a missing scope allows, and the resource that publishes it, so a card explains the key. */
+export type SkillScopeMeaning = { allows: string; resource?: string };
+
+export type SkillScopeMeanings = Record<string, SkillScopeMeaning>;
+
+/** Mirrors DEFAULT_SKILL_RETRIEVAL_WINDOW_DAYS on the server, which clients must not import. */
+const SKILL_RETRIEVAL_WINDOW_DAYS = 7;
 
 const skillSortOptions = [...SKILL_DIRECTORY_SORT_OPTIONS];
 
@@ -92,13 +108,16 @@ export function SkillDirectory({
   canGrant = false,
   counts,
   retrievalCounts,
+  scopeMeanings,
   skills,
 }: {
-  /** The reader holds `weldall:administer`, so a locked card links the grant instead. */
+  /** The reader holds `weldall:administer`, so the page offers the grant once, above the grid. */
   canGrant?: boolean;
   /** The deployment inventory, so the count's denominator matches /admin/skills. */
   counts?: SkillCounts;
   retrievalCounts: Record<string, number>;
+  /** Scope descriptions and their resources, so a locked card explains the keys it names. */
+  scopeMeanings?: SkillScopeMeanings | undefined;
   skills: DirectorySkill[];
 }) {
   // The request block names the reader's own address, so the card takes it from the session once.
@@ -109,7 +128,7 @@ export function SkillDirectory({
   // One card's request block is open at a time: 73 locked cards never render 73 copy blocks.
   const [openRequestSlug, setOpenRequestSlug] = useState<string | null>(null);
   const [
-    { availability, q: query, resource: resourceFilter, sort, tag: tagFilter },
+    { availability, page, q: query, resource: resourceFilter, sort, tag: tagFilter },
     setDirectoryQuery,
   ] = useQueryStates(
     {
@@ -118,6 +137,7 @@ export function SkillDirectory({
         "available",
         "locked",
       ]).withDefault("all"),
+      page: parseAsInteger.withDefault(1),
       q: parseAsString.withDefault(""),
       resource: parseAsString.withDefault(""),
       sort: parseAsStringEnum<SkillDirectorySort>([...SKILL_DIRECTORY_SORTS]).withDefault(
@@ -191,14 +211,32 @@ export function SkillDirectory({
     () => sortSkillsForDirectory(availabilityFilteredSkills, sort, retrievalCounts),
     [availabilityFilteredSkills, retrievalCounts, sort],
   );
+  // The page is clamped rather than reset: a filter that shortens the list must not leave the
+  // reader on a page that no longer exists, and the URL stays the only place the page lives.
+  const pageCount = Math.max(1, Math.ceil(sortedSkills.length / SKILL_DIRECTORY_PAGE_SIZE));
+  const currentPage = Math.min(Math.max(page ?? 1, 1), pageCount);
+  const pageSkills = sortedSkills.slice(
+    (currentPage - 1) * SKILL_DIRECTORY_PAGE_SIZE,
+    currentPage * SKILL_DIRECTORY_PAGE_SIZE,
+  );
   // One count object for the whole page: the sentence and the toggle both read these numbers,
-  // so the two strings cannot print totals that disagree.
-  const shownCount = sortedSkills.length;
-  const availableCount = sortedSkills.filter((skill) => skill.available).length;
+  // so the two strings cannot print totals that disagree. They count the visible page, which is
+  // what the reader can check against the cards below them.
+  const shownCount = pageSkills.length;
+  const availableCount = pageSkills.filter((skill) => skill.available).length;
   const lockedCount = shownCount - availableCount;
   // The inventory total, so the denominator matches /admin/skills instead of the visible list.
   const totalCount = counts?.total ?? skills.length;
+  // The registry counts skills the service cannot list: their connector is out of reach for this
+  // account, so they are withheld rather than shown as locked.
+  const withheldCount = Math.max(0, totalCount - skills.length);
   const countSentence = `${shownCount} of ${totalCount} skills shown, ${availableCount} available, ${lockedCount} locked`;
+  // Every scope this page's locked cards are missing, so one grant covers the page it sits on.
+  const grantableScopes = [
+    ...new Set(
+      pageSkills.filter((skill) => !skill.available).flatMap((skill) => skill.missingScopes),
+    ),
+  ];
   const tagOptions = useMemo(() => {
     const tagSourceSkills = searchTerms.length > 0 ? filteredSkills : resourceMatchedSkills;
     return uniqueTags(tagSourceSkills.flatMap((skill) => skill.meta?.tags ?? []))
@@ -254,6 +292,23 @@ export function SkillDirectory({
             <p className="m-0 text-sm text-[var(--color-text-secondary)]" role="status">
               {countSentence}
             </p>
+            {withheldCount > 0 ? (
+              <p className="mt-1 mb-0 max-w-prose text-sm leading-relaxed">
+                {withheldCount === 1
+                  ? "1 skill is withheld from this directory because it needs a connector this account cannot reach. The total above still counts it."
+                  : `${withheldCount} skills are withheld from this directory because they need a connector this account cannot reach. The total above still counts them.`}
+              </p>
+            ) : null}
+            {/* The grant is one action for the page, beside the count it acts on: a reader who can
+                grant sees it once instead of on all 73 locked cards. */}
+            {lockedCount > 0 && canGrant ? (
+              <div className="mt-1">
+                <p className="m-0 max-w-prose text-sm leading-relaxed">
+                  You hold the administrator scope, so you can grant the missing scopes yourself.
+                </p>
+                <GrantScopeLink scopes={grantableScopes} />
+              </div>
+            ) : null}
           </div>
           <div className="directory-heading-actions">
             {/* The count is the shortcut into the view it counts; the picker beside it does the
@@ -325,33 +380,49 @@ export function SkillDirectory({
             />
           </div>
         </div>
-        {lockedCount && !canGrant ? (
+        {lockedCount > 0 && !canGrant ? (
           <p className="m-0 max-w-prose text-sm leading-relaxed">
             A locked card offers a sentence you copy and send to an administrator yourself. Weldall
             keeps no request queue.
           </p>
         ) : null}
         {sortedSkills.length ? (
-          <div className="skill-directory-list">
-            {sortedSkills.map((skill, index) => {
-              const route = skillRoute(skill.slug);
-              return (
-                <SkillCard
-                  animationOrder={Math.min(index, 8)}
-                  canGrant={canGrant}
-                  email={viewerEmail}
-                  isRequestOpen={openRequestSlug === skill.slug}
-                  isRequested={requestedRoutes.includes(route)}
-                  key={skill.slug}
-                  onToggleRequest={() =>
-                    setOpenRequestSlug((current) => (current === skill.slug ? null : skill.slug))
-                  }
-                  retrievalCount={retrievalCounts[skill.slug] ?? 0}
-                  skill={skill}
+          <>
+            <div className="skill-directory-list">
+              {pageSkills.map((skill, index) => {
+                const route = skillRoute(skill.slug);
+                return (
+                  <SkillCard
+                    animationOrder={Math.min(index, 8)}
+                    canGrant={canGrant}
+                    email={viewerEmail}
+                    grantsOnPage={canGrant}
+                    isRequestOpen={openRequestSlug === skill.slug}
+                    isRequested={requestedRoutes.includes(route)}
+                    key={skill.slug}
+                    onToggleRequest={() =>
+                      setOpenRequestSlug((current) => (current === skill.slug ? null : skill.slug))
+                    }
+                    retrievalCount={retrievalCounts[skill.slug] ?? 0}
+                    scopeMeanings={scopeMeanings}
+                    skill={skill}
+                  />
+                );
+              })}
+            </div>
+            {pageCount > 1 ? (
+              <div className="mt-6 flex justify-center">
+                <Pagination
+                  label="Skill pages"
+                  onChange={(nextPage) => void setDirectoryQuery({ page: nextPage })}
+                  page={currentPage}
+                  pageSize={SKILL_DIRECTORY_PAGE_SIZE}
+                  totalItems={sortedSkills.length}
+                  variant="count"
                 />
-              );
-            })}
-          </div>
+              </div>
+            ) : null}
+          </>
         ) : (
           <div className="skill-directory-empty">
             <p className="text-lg font-semibold">No matching skills</p>
@@ -367,20 +438,26 @@ export function SkillCard({
   animationOrder,
   canGrant = false,
   email,
+  grantsOnPage = false,
   isRequestOpen,
   isRequested,
   onToggleRequest,
   retrievalCount,
+  scopeMeanings,
   skill,
 }: {
   animationOrder: number;
-  /** The reader holds `weldall:administer`, so the card links the grant instead of the request. */
+  /** The reader holds `weldall:administer`, so the card says so instead of asking an administrator. */
   canGrant?: boolean;
   email: string;
+  /** The directory already offers the grant once for the page, so this card repeats no link. */
+  grantsOnPage?: boolean;
   isRequestOpen: boolean;
   isRequested: boolean;
   onToggleRequest: () => void;
   retrievalCount: number;
+  /** What the missing scopes allow, keyed by scope key; a card explains only the keys it lists. */
+  scopeMeanings?: SkillScopeMeanings | undefined;
   skill: DirectorySkill;
 }) {
   const resourceName = skill.source.type === "resource" ? skill.source.name.trim() : "";
@@ -396,11 +473,6 @@ export function SkillCard({
       className={`skill-card${skill.available ? "" : " skill-card-locked"}`}
       style={style}
     >
-      <a
-        aria-label={formatCardLinkLabel(skill)}
-        className="skill-card-link"
-        href={skillRoute(skill.slug)}
-      />
       <div className="skill-card-heading">
         <div className="skill-card-title">
           <SkillIconTile
@@ -411,27 +483,34 @@ export function SkillCard({
           />
           <div className="skill-card-name">
             {/* Level 3: the card sits under the directory's level-2 section heading, and the
-                heading names the article it titles. */}
-            <h3
-              className="astryx-heading level-3 m-0 min-w-0 flex-none [overflow-wrap:anywhere]"
-              id={titleId}
+                heading names the article it titles. The link wraps the heading so the title is
+                inside the control the reader follows, and the heading keeps its plain text. */}
+            <a
+              aria-label={formatCardLinkLabel(skill)}
+              className="skill-card-link static"
+              href={skillRoute(skill.slug)}
             >
-              {skill.title}
-            </h3>
+              <h3
+                className="astryx-heading level-3 m-0 min-w-0 flex-none [overflow-wrap:anywhere]"
+                id={titleId}
+              >
+                {skill.title}
+              </h3>
+              {/* The link stays in the flow; this stretch keeps the whole tile clickable
+                  without a second tab stop. */}
+              <span aria-hidden="true" className="skill-card-link" />
+            </a>
           </div>
           <div className="skill-card-status">
             {!skill.available ? (
               <Tooltip content={formatLockBadge(skill.missingScopes)} hasHoverIndication={false}>
-                <span
-                  className="skill-card-lock"
-                  aria-label={formatLockBadge(skill.missingScopes)}
-                  tabIndex={0}
-                >
+                {/* Not a tab stop: the card link already carries the lock in its name. */}
+                <span className="skill-card-lock" aria-label={formatLockBadge(skill.missingScopes)}>
                   <Icon icon={LockIcon} color="inherit" size="sm" />
                 </span>
               </Tooltip>
             ) : null}
-            <SkillRetrievalFlame count={retrievalCount} />
+            <SkillCardUsage count={retrievalCount} />
           </div>
         </div>
         {preview ? <p className="skill-card-preview">{preview}</p> : null}
@@ -440,19 +519,22 @@ export function SkillCard({
             <p className="skill-card-missing-scopes">
               {formatMissingScopes(skill.missingScopes, canGrant)}
             </p>
+            <SkillScopeMeaningList meanings={scopeMeanings} missingScopes={skill.missingScopes} />
             {/* The card link covers the tile at z-index 2, so the request controls sit above it. */}
             <div className="relative z-30 flex flex-col items-start gap-2">
               {canGrant ? (
-                <p className="m-0 max-w-prose text-sm leading-relaxed">
-                  You hold the administrator scope, so you can grant the missing scopes yourself.{" "}
-                  <a
-                    aria-label={`Grant it for ${skill.title}`}
-                    className="underline"
-                    href={grantScopeHref(skill.missingScopes)}
-                  >
-                    Grant it
-                  </a>
-                </p>
+                grantsOnPage ? null : (
+                  <p className="m-0 max-w-prose text-sm leading-relaxed">
+                    You hold the administrator scope, so you can grant the missing scopes yourself.{" "}
+                    <a
+                      aria-label={`Grant it for ${skill.title}`}
+                      className="underline"
+                      href={grantScopeHref(skill.missingScopes)}
+                    >
+                      Grant it
+                    </a>
+                  </p>
+                )
               ) : isRequested ? (
                 <RequestedAccess
                   sentence={requestAccessSentence({
@@ -485,15 +567,92 @@ export function SkillCard({
           </>
         ) : null}
         {resourceName || skill.meta?.tags?.length ? (
-          <div className="skill-card-tags">
-            {resourceName ? <span className="skill-card-resource-tag">{resourceName}</span> : null}
+          <ul className="skill-card-tags">
+            {resourceName ? (
+              <li>
+                <span className="skill-card-resource-tag">{resourceName}</span>
+              </li>
+            ) : null}
             {uniqueTags(skill.meta?.tags ?? []).map((tag) => (
-              <span key={tag}>{formatTagLabel(tag)}</span>
+              <li key={tag}>
+                <span>{formatTagLabel(tag)}</span>
+              </li>
             ))}
-          </div>
+          </ul>
         ) : null}
       </div>
     </article>
+  );
+}
+
+/**
+ * The card's usage flame. The shared flame is a tab stop, and a card is one link, so this renders
+ * the same tier, label and tooltip without stopping the reader twice.
+ * shortcut: label format and icon duplicated from skill-retrieval-flame.tsx, which the card cannot
+ * edit; export its label helper and drop the flame's tabIndex to delete this copy.
+ */
+function SkillCardUsage({
+  count,
+  days = SKILL_RETRIEVAL_WINDOW_DAYS,
+}: {
+  count: number;
+  days?: number;
+}) {
+  const tier = resolveSkillRetrievalTier(count);
+  const style = tier ? ({ "--skill-flame-icon": tier.icon } as CSSProperties) : undefined;
+  const tooltip = skillRetrievalTooltip(count, days);
+
+  return (
+    <Tooltip content={tooltip} hasHoverIndication={false}>
+      <span
+        aria-label={tooltip}
+        className="skill-retrieval-flame"
+        data-tier={tier?.key ?? "none"}
+        style={style}
+      >
+        <FlameIcon aria-hidden="true" />
+        <span>{`${count} ${count === 1 ? "use" : "uses"} · ${days} ${days === 1 ? "day" : "days"}`}</span>
+      </span>
+    </Tooltip>
+  );
+}
+
+function FlameIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" {...props}>
+      <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 1.6 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
+    </svg>
+  );
+}
+
+/**
+ * Plain language for the scope keys a locked card names, and the resource each key belongs to, so
+ * a reader who does not speak scope keys knows what they are missing. A key with no description is
+ * left to the missing-scope line that already lists it.
+ */
+function SkillScopeMeaningList({
+  meanings,
+  missingScopes,
+}: {
+  meanings?: SkillScopeMeanings | undefined;
+  missingScopes: readonly string[];
+}) {
+  const described = missingScopes.flatMap((key) => {
+    const meaning = meanings?.[key];
+    const allows = meaning?.allows.trim() ?? "";
+    return allows ? [{ key, allows, resource: meaning?.resource?.trim() }] : [];
+  });
+  if (described.length === 0) return null;
+
+  return (
+    <ul className="skill-card-scope-meanings mt-0 mb-0 list-none pl-0 text-sm leading-relaxed">
+      {described.map(({ key, allows, resource }) => (
+        <li key={key}>
+          <code>{key}</code>: {/[.!?]$/u.test(allows) ? allows : `${allows}.`}
+          {resource ? ` In ${resource}.` : ""}
+        </li>
+      ))}
+    </ul>
   );
 }
 

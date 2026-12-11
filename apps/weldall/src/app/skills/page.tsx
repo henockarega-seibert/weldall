@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { after } from "next/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { db } from "@weldall/db";
 import { isAdminEmail, requireAdminUser } from "@/server/admin/service";
 import { auth } from "@/server/auth/auth";
 import { getEffectiveCliLogoUrls } from "@/server/branding";
@@ -15,7 +16,7 @@ import { appsOffered } from "@/server/apps/service";
 import { canViewStatistics } from "@/server/statistics/access";
 import { DirectoryHeader } from "../_components/directory-header";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
-import { SkillDirectory } from "../_components/skill-directory";
+import { SkillDirectory, type SkillScopeMeanings } from "../_components/skill-directory";
 import { SkillDirectoryOrientation } from "../_components/skill-directory-orientation";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +35,41 @@ async function canGrantFor(user: { id: string }): Promise<boolean> {
 }
 
 export const metadata: Metadata = { title: "Skills" };
+
+/**
+ * What each missing scope allows and the resource that publishes it, so a locked card explains the
+ * keys it names instead of printing them alone. A failed read costs the explanation, not the page.
+ */
+async function loadScopeMeanings(
+  skills: ReadonlyArray<{ missingScopes: readonly string[] }>,
+): Promise<SkillScopeMeanings> {
+  const keys = [...new Set(skills.flatMap((skill) => skill.missingScopes))];
+  if (keys.length === 0) return {};
+
+  try {
+    const resources = await db.downstreamResource.findMany({
+      where: { enabled: true, scopes: { some: { scope: { key: { in: keys } } } } },
+      orderBy: { name: "asc" },
+      select: {
+        name: true,
+        scopes: {
+          where: { scope: { key: { in: keys } } },
+          select: { scope: { select: { key: true, description: true } } },
+        },
+      },
+    });
+    const meanings: SkillScopeMeanings = {};
+    for (const resource of resources) {
+      for (const { scope } of resource.scopes) {
+        // A scope several resources publish keeps the first name: the list stays one line per key.
+        meanings[scope.key] ??= { allows: scope.description, resource: resource.name };
+      }
+    }
+    return meanings;
+  } catch {
+    return {};
+  }
+}
 
 export default async function SkillsPage() {
   const [logoUrls, session] = await Promise.all([
@@ -54,7 +90,10 @@ export default async function SkillsPage() {
       // who can make it instead of a sentence to send to themselves.
       canGrantFor(session.user),
     ]);
-  const retrievalCounts = await getSkillRetrievalCountsBySlugs(skills.map(({ slug }) => slug));
+  const [retrievalCounts, scopeMeanings] = await Promise.all([
+    getSkillRetrievalCountsBySlugs(skills.map(({ slug }) => slug)),
+    loadScopeMeanings(skills),
+  ]);
 
   const directorySkills = await Promise.all(
     skills.map(async (skill) => {
@@ -91,6 +130,7 @@ export default async function SkillsPage() {
           canGrant={canGrant}
           counts={counts}
           retrievalCounts={retrievalCounts}
+          scopeMeanings={scopeMeanings}
           skills={directorySkills}
         />
       </main>
