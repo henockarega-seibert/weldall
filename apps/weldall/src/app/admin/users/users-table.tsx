@@ -14,8 +14,8 @@ import { useQuery } from "@tanstack/react-query";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import type { UserDto } from "@/server/admin/service";
-import { formatDateTime } from "@/lib/format-date";
 import { useTRPC } from "@/trpc/react";
+import { formatTimestamp, timestampDateTime } from "../../_components/format-timestamp";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
   isInteractiveTableTarget,
@@ -37,6 +37,14 @@ const emptyUsers: UserDto[] = [];
 
 const emailKey = (email: string) => email.trim().toLowerCase();
 const isTestAccount = (email: string) => emailKey(email).endsWith(`@${TEST_EMAIL_DOMAIN}`);
+
+/**
+ * A filter's accessible name: the field it searches plus the value it holds, so the field and its
+ * clear action both say what is being filtered, not only what kind of filter it is.
+ */
+function filterName(field: string, value: string): string {
+  return value ? `${field}: ${value}` : field;
+}
 
 export function UsersTable() {
   const router = useRouter();
@@ -145,7 +153,9 @@ export function UsersTable() {
         minSize: 220,
         maxSize: 460,
         cell: ({ getValue }) => (
-          <time className="whitespace-nowrap">{formatDateTime(getValue<string>())}</time>
+          <time className="whitespace-nowrap" dateTime={timestampDateTime(getValue<string>())}>
+            {formatTimestamp(getValue<string>())}
+          </time>
         ),
       },
     ],
@@ -169,7 +179,7 @@ export function UsersTable() {
         <TextInput
           hasClear
           isLabelHidden
-          label="Find users"
+          label={filterName("Find users", q)}
           onChange={(value) => void setTableQuery({ q: value || null, page: 1 })}
           placeholder="Find users…"
           size="lg"
