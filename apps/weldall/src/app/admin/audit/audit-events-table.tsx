@@ -5,7 +5,11 @@ import { Card } from "@astryxdesign/core/Card";
 import { Badge, type BadgeVariant } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { DateRangeInput, type DateRange } from "@astryxdesign/core/DateRangeInput";
+import {
+  DateRangeInput,
+  type DateRange,
+  type DateRangePreset,
+} from "@astryxdesign/core/DateRangeInput";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
@@ -63,7 +67,11 @@ const sortingParser = createSortingParser(new Set(["occurredAt"]), [
   { id: "occurredAt", desc: true },
 ]);
 const outcomes = ["success", "denied", "failed"] as const;
-const outcomeOptions = outcomes.map((value) => ({ value, label: value }));
+/** Routine token issuance: one row per sign-in and one per CLI call, so it drowns the rest. */
+const ROUTINE_TOKEN_EVENT_TYPES: ReadonlySet<string> = new Set([
+  "id_jag.issued",
+  "machine_token.issued",
+]);
 /** Who acted, in the product's own words: the column is "User / actor", so the type under the
  *  value is what separates a person from the machine client named beside them. */
 const ACTOR_TYPE_LABELS: Record<string, string> = {
@@ -114,7 +122,17 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
   const trpc = useTRPC();
   const [selectedEvent, setSelectedEvent] = useState<AuditRow | null>(null);
   const [
-    { from, to, eventType, outcome, actorEmail, subject: subjectQuery = "", page, sort: sorting },
+    {
+      from,
+      to,
+      eventType,
+      outcome,
+      actorEmail,
+      subject: subjectQuery = "",
+      routine,
+      page,
+      sort: sorting,
+    },
     setTableQuery,
   ] = useQueryStates(
     {
@@ -124,6 +142,9 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
       outcome: parseAsString.withDefault(""),
       actorEmail: parseAsString.withDefault(""),
       subject: parseAsString.withDefault(""),
+      // The view switch lives in the URL like the filters, so a saved view carries it. Only the
+      // one value that shows the routine rows is read; every other value hides them.
+      routine: parseAsString.withDefault(""),
       page: parseAsInteger.withDefault(1),
       sort: sortingParser,
     },
@@ -136,6 +157,8 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
     ? (outcome as (typeof outcomes)[number])
     : undefined;
   const dateRange = toDateRange(from, to);
+  const showRoutine = routine === "all";
+  const subject = subjectQuery.trim();
   const hasFilters = Boolean(
     dateRange || selectedEventType || selectedOutcome || (!userId && actorEmail),
   );
@@ -154,8 +177,8 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
     [actorEmail, dateRange, selectedEventType, selectedOutcome, userId],
   );
   // One filter set feeds both the list query and the save link, so the file cannot drift from
-  // the rows beside it.
-  const listFilters: AuditListFilters = {
+  // the rows beside it. The outcome is held apart because the counts below need the set without it.
+  const baseFilters: AuditListFilters = {
     ...(dateRange
       ? {
           from: `${dateRange.start}T00:00:00.000Z`,
@@ -163,20 +186,43 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         }
       : {}),
     ...(selectedEventType ? { eventType: selectedEventType } : {}),
-    ...(selectedOutcome ? { outcome: selectedOutcome } : {}),
     ...(userId ? { userId } : actorEmail ? { email: actorEmail } : {}),
+  };
+  const listFilters: AuditListFilters = {
+    ...baseFilters,
+    ...(selectedOutcome ? { outcome: selectedOutcome } : {}),
   };
   const auditQuery = useQuery(
     trpc.admin.auditEvents.list.queryOptions({
       page: currentPage,
       pageSize: PAGE_SIZE,
       ...listFilters,
-      ...(subjectQuery.trim() ? { subject: subjectQuery.trim() } : {}),
+      ...(subject ? { subject } : {}),
       sort: sortingToAuditSort(sorting),
     }),
   );
+  // Each outcome option counts what picking it would leave, so the three counts add up to the row
+  // count of the same filters with no outcome set. Three calls because the list route has no
+  // count-by-outcome mode, and one row each is enough to read its total.
+  const countInput = { page: 1, pageSize: 1, ...baseFilters, ...(subject ? { subject } : {}) };
+  const successCount = useQuery(
+    trpc.admin.auditEvents.list.queryOptions({ ...countInput, outcome: "success" }),
+  );
+  const deniedCount = useQuery(
+    trpc.admin.auditEvents.list.queryOptions({ ...countInput, outcome: "denied" }),
+  );
+  const failedCount = useQuery(
+    trpc.admin.auditEvents.list.queryOptions({ ...countInput, outcome: "failed" }),
+  );
+  const outcomeCounts = {
+    success: successCount.data?.total,
+    denied: deniedCount.data?.total,
+    failed: failedCount.data?.total,
+  };
+  const outcomeOptions = auditOutcomeOptions(outcomeCounts);
+  const hasOutcomeCounts = outcomes.every((value) => outcomeCounts[value] !== undefined);
   const events = auditQuery.data?.items ?? emptyAuditEvents;
-  const subject = subjectQuery.trim();
+  const routineRows = events.filter(isRoutineTokenRow);
   const total = auditQuery.data?.total ?? 0;
   // The header row is a row too, so the count the table declares includes it.
   const rowCount = total + 1;
@@ -368,7 +414,8 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
               page: 1,
             })
           }
-          placeholder="From – to"
+          placeholder="From – to, in UTC"
+          presets={auditPeriodPresets()}
           value={dateRange}
           width={300}
         />
@@ -392,6 +439,11 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           value={selectedOutcome ?? null}
           width={180}
         />
+        {hasOutcomeCounts ? (
+          <Text color="secondary" type="supporting">
+            {outcomeOptions.map((option) => option.label).join(" · ")}
+          </Text>
+        ) : null}
         {!userId ? (
           <TextInput
             hasClear
@@ -414,6 +466,17 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           value={subjectQuery}
           width={260}
         />
+        {routineRows.length ? (
+          <Button
+            label={
+              showRoutine
+                ? `Hide ${routineRowText(routineRows.length)}`
+                : `Show ${routineRowText(routineRows.length)}`
+            }
+            onClick={() => void setTableQuery({ routine: showRoutine ? null : "all" })}
+            variant="secondary"
+          />
+        ) : null}
         {/*
           A native anchor, not the router's link: Next prefetches a link as soon as it is on screen,
           so a router link here requested the export route on every page view. The route answers with
@@ -481,9 +544,16 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
               className="admin-resizable-table table-fixed border-collapse text-left"
               name={userId ? "User audit events" : "Audit events"}
               status={
-                <Text color="secondary" type="supporting">
-                  {status}
-                </Text>
+                <div className="grid gap-0.5">
+                  <Text color="secondary" type="supporting">
+                    {status}
+                  </Text>
+                  {dateRange ? (
+                    <Text color="secondary" type="supporting">
+                      {auditPeriodText(dateRange)}
+                    </Text>
+                  ) : null}
+                </div>
               }
               style={{ minWidth: "100%", width: table.getTotalSize() }}
             >
@@ -497,6 +567,9 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
                       aria-label={rowName}
                       aria-rowindex={rowIndex + 2}
                       data-clickable="true"
+                      // The row keeps its place in the log and its markers; `hidden` takes it out
+                      // of the view and the accessibility tree until the view switch shows it.
+                      hidden={!showRoutine && isRoutineTokenRow(row.original)}
                       onClick={(event) => {
                         if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
                         setSelectedEvent(row.original);
@@ -610,6 +683,65 @@ function toDateRange(from: string, to: string): DateRange | null {
   return isoDatePattern.test(from) && isoDatePattern.test(to)
     ? ({ start: from, end: to } as DateRange)
     : null;
+}
+
+/** The outcome options, each carrying what selecting it would leave on screen. */
+export function auditOutcomeOptions(
+  counts: Partial<Record<(typeof outcomes)[number], number | undefined>>,
+): { value: string; label: string }[] {
+  return outcomes.map((value) => {
+    const count = counts[value];
+    return { value, label: count === undefined ? value : `${value} (${count})` };
+  });
+}
+
+/**
+ * The periods a reader asks for, each filling both ends of the range. The control stores whole
+ * days, so every preset starts at a day boundary and ends today; "Today" is the 24-hour one.
+ */
+export function auditPeriodPresets(today: Date = new Date()): DateRangePreset[] {
+  const end = isoDay(today);
+  return [
+    { label: "Today", getRange: () => ({ start: end, end }) },
+    { label: "Last 7 days", getRange: () => ({ start: daysBefore(today, 6), end }) },
+    { label: "Last 30 days", getRange: () => ({ start: daysBefore(today, 29), end }) },
+    { label: "This quarter", getRange: () => ({ start: quarterStart(today), end }) },
+  ];
+}
+
+/**
+ * The resolved range in the page's one zone, so both ends and the inclusion of the last day are on
+ * screen beside the row count they filter.
+ */
+function auditPeriodText(range: DateRange): string {
+  return `Period: ${range.start} 00:00 UTC to ${range.end} 23:59 UTC, both days included.`;
+}
+
+/** A day boundary in UTC, the only zone the range and the Occurred column share. */
+function isoDay(date: Date): DateRange["start"] {
+  return date.toISOString().slice(0, 10) as DateRange["start"];
+}
+
+function daysBefore(date: Date, days: number): DateRange["start"] {
+  const earlier = new Date(date);
+  earlier.setUTCDate(earlier.getUTCDate() - days);
+  return isoDay(earlier);
+}
+
+/** The first day of the quarter the given day falls in. */
+function quarterStart(date: Date): DateRange["start"] {
+  const firstMonth = Math.floor(date.getUTCMonth() / 3) * 3;
+  return isoDay(new Date(Date.UTC(date.getUTCFullYear(), firstMonth, 1)));
+}
+
+/** A row of routine token issuance, which the default view hides. */
+function isRoutineTokenRow(event: AuditRow): boolean {
+  return ROUTINE_TOKEN_EVENT_TYPES.has(event.eventType);
+}
+
+/** "1 routine token row" reads as a count, so the switch says one row where there is one. */
+function routineRowText(count: number): string {
+  return `${count} routine token ${count === 1 ? "row" : "rows"}`;
 }
 
 function sortingToAuditSort(sorting: SortingState) {
