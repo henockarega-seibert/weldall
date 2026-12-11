@@ -33,7 +33,16 @@ async function signIn(page: Page) {
   );
 }
 
-const adminNav = (page: Page) => page.getByRole("navigation").locator('a[href^="/admin"]');
+/**
+ * The admin shell's own sidebar, named by its landmark. The public header links `/admin` too, so a
+ * locator that only says "a navigation holding an admin link" matches the public "Administration"
+ * pill and passes while the admin shell never rendered.
+ */
+const adminNav = (page: Page) =>
+  page.getByRole("navigation", { name: "Side navigation" }).locator('a[href^="/admin"]');
+
+/** The public header's browse nav, which the admin shell never renders. */
+const browseNav = (page: Page) => page.getByRole("navigation", { name: "Browse" });
 
 /** The page's visible text on one line, so sentence counts cannot be thrown off by wrapping. */
 async function bodyText(page: Page) {
@@ -114,6 +123,10 @@ test("admin-404: one template answers a mistyped URL and a missing object", asyn
     adminNav(page).first(),
     "admin-404: the 404 page drops the admin shell",
   ).toBeVisible();
+  await expect(
+    browseNav(page),
+    "admin-404: the mistyped admin URL renders the public header instead of the admin shell",
+  ).toHaveCount(0);
 
   const missing = await page.goto(`${origin}/admin/machines/does-not-exist`);
   expect(missing?.status(), "admin-404: a missing machine does not answer 404").toBe(404);
@@ -131,6 +144,18 @@ test("admin-404: one template answers a mistyped URL and a missing object", asyn
     (await page.title()).trim(),
     "admin-404: the missing machine and the mistyped URL carry different document titles",
   ).toBe(mistypedTitle);
+
+  // The same typo outside /admin keeps the public 404; the admin shell answers only its own paths.
+  const publicMiss = await page.goto(`${origin}/this-page-does-not-exist`);
+  expect(publicMiss?.status(), "admin-404: a mistyped public URL does not answer 404").toBe(404);
+  await expect(
+    browseNav(page).first(),
+    "admin-404: a mistyped public URL lost the public header's browse nav",
+  ).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Side navigation" }),
+    "admin-404: a mistyped public URL renders the admin shell",
+  ).toHaveCount(0);
 });
 
 test("admin-scopes-total: /admin/scopes prints one total sentence", async ({ page }) => {
