@@ -16,6 +16,9 @@ import {
 const db = new PrismaClient();
 const actor = "development-seed";
 
+/** Prefix owned by this seed. Prefixed audit events are rebuilt on every run. */
+const MACHINE_AUDIT_EVENT_PREFIX = "dev-machine-audit-";
+
 try {
   const resourceDefinitions = [
     {
@@ -106,7 +109,7 @@ try {
     where: { createdBy: actor, key: { notIn: resourceKeys } },
   });
 
-  const resources = new Map<string, { id: string; version: number }>();
+  const resources = new Map<string, { id: string; version: number; resourceIdentifier: string }>();
   for (const definition of resourceDefinitions) {
     for (const [key, description] of definition.scopes) {
       await db.scope.upsert({
@@ -234,9 +237,9 @@ try {
     .digest("base64url");
   const expensesReadScope = await db.scope.findUniqueOrThrow({
     where: { key: "expenses:read" },
-    select: { id: true },
+    select: { id: true, key: true },
   });
-  await db.$transaction(async (tx) => {
+  const machineAudit = await db.$transaction(async (tx) => {
     const machine = await tx.machineClient.upsert({
       where: { clientId: "dev-expenses-reader" },
       create: {
@@ -265,7 +268,7 @@ try {
         where: { machineClientId: machine.id, scopeId: { not: expensesReadScope.id } },
       }),
     ]);
-    await Promise.all([
+    const [key] = await Promise.all([
       tx.machineClientKey.upsert({
         where: { machineClientId_kid: { machineClientId: machine.id, kid } },
         create: {
@@ -299,9 +302,141 @@ try {
         update: {},
       }),
     ]);
+    return { machine, key };
+  });
+  await seedDevelopmentMachineAudit({
+    machine: machineAudit.machine,
+    key: machineAudit.key,
+    audience: expenses.resourceIdentifier,
+    scopeKey: expensesReadScope.key,
+    actor: DEVELOPMENT_USERS[0]!,
   });
 } finally {
   await db.$disconnect();
+}
+
+/**
+ * The audit rows the machine this seed registers leaves behind: its creation, the key registration
+ * and the access grant, plus one refused and one failed token request so the log's Outcome filter
+ * has a witness. The shapes are the ones `basicAudit`, `machineAudit`, `keyAudit` and
+ * `auditMachineFailure` write in the server, including the client id in the column that the
+ * machine page filters its token history by.
+ */
+async function seedDevelopmentMachineAudit(input: {
+  machine: { id: string; clientId: string; name: string; enabled: boolean; createdAt: Date };
+  key: { id: string; kid: string; thumbprint: string; createdAt: Date };
+  audience: string;
+  scopeKey: string;
+  actor: { id: string; email: string };
+}): Promise<void> {
+  const { machine, key, actor: grantedBy } = input;
+  const now = Date.now();
+  const registeredAt = new Date(Math.max(machine.createdAt.getTime(), key.createdAt.getTime()));
+  // Never in the future: a fresh database seeds the machine and its audit trail in the same second.
+  const after = (offsetMs: number) => new Date(Math.min(now, registeredAt.getTime() + offsetMs));
+  await db.auditEvent.deleteMany({ where: { id: { startsWith: MACHINE_AUDIT_EVENT_PREFIX } } });
+  await db.auditEvent.createMany({
+    data: [
+      {
+        id: `${MACHINE_AUDIT_EVENT_PREFIX}machine-client-created`,
+        eventType: "machine_client.created",
+        occurredAt: machine.createdAt,
+        actorType: "user",
+        actorId: grantedBy.id,
+        actorEmail: grantedBy.email,
+        requestId: "development-seed-machine-client-created",
+        outcome: "success",
+        subjectType: "machine_client",
+        subjectId: machine.id,
+        metadata: {
+          clientId: machine.clientId,
+          name: machine.name,
+          enabled: machine.enabled,
+          version: 1,
+          source: "admin_api",
+        },
+      },
+      {
+        id: `${MACHINE_AUDIT_EVENT_PREFIX}machine-key-registered`,
+        eventType: "machine_key.registered",
+        occurredAt: registeredAt,
+        actorType: "user",
+        actorId: grantedBy.id,
+        actorEmail: grantedBy.email,
+        requestId: "development-seed-machine-key-registered",
+        outcome: "success",
+        subjectType: "machine_key",
+        subjectId: key.id,
+        metadata: {
+          clientId: machine.clientId,
+          kid: key.kid,
+          thumbprint: key.thumbprint,
+          revokedAt: null,
+          source: "admin_api",
+        },
+      },
+      {
+        id: `${MACHINE_AUDIT_EVENT_PREFIX}machine-access-replaced`,
+        eventType: "machine_access.replaced",
+        occurredAt: after(1_000),
+        actorType: "user",
+        actorId: grantedBy.id,
+        actorEmail: grantedBy.email,
+        requestId: "development-seed-machine-access-replaced",
+        outcome: "success",
+        subjectType: "machine_client",
+        subjectId: machine.id,
+        metadata: {
+          clientId: machine.clientId,
+          beforeResources: [],
+          afterResources: [input.audience],
+          beforeScopes: [],
+          afterScopes: [input.scopeKey],
+          versionBefore: 0,
+          versionAfter: 1,
+          source: "admin_api",
+        },
+      },
+      {
+        id: `${MACHINE_AUDIT_EVENT_PREFIX}machine-token-denied`,
+        eventType: "machine_token.denied",
+        occurredAt: after(60 * 60 * 1_000),
+        actorType: "machine",
+        actorId: machine.clientId,
+        clientId: machine.clientId,
+        requestId: "development-seed-machine-token-denied",
+        outcome: "denied",
+        reasonCode: "scope_not_granted",
+        subjectType: "resource",
+        subjectId: input.audience,
+        metadata: {
+          clientId: machine.clientId,
+          kid: key.kid,
+          audience: input.audience,
+          requestedScopes: ["expenses:write"],
+        },
+      },
+      {
+        id: `${MACHINE_AUDIT_EVENT_PREFIX}machine-token-failed`,
+        eventType: "machine_token.failed",
+        occurredAt: after(2 * 60 * 60 * 1_000),
+        actorType: "machine",
+        actorId: machine.clientId,
+        clientId: machine.clientId,
+        requestId: "development-seed-machine-token-failed",
+        outcome: "failed",
+        reasonCode: "internal_error",
+        subjectType: "resource",
+        subjectId: input.audience,
+        metadata: {
+          clientId: machine.clientId,
+          kid: key.kid,
+          audience: input.audience,
+          requestedScopes: [input.scopeKey],
+        },
+      },
+    ],
+  });
 }
 
 async function seedDevelopmentResourceSkill(

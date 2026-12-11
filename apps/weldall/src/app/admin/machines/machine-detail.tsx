@@ -25,6 +25,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ManagementBadge } from "@/components/admin/management-badge";
+import { auditEventCopy } from "@/lib/audit-event-labels";
 import type { MachineClientDto } from "@/server/machines/service";
 import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions, HerocrumbsTitle } from "../../_components/herocrumbs";
@@ -48,6 +49,24 @@ export const MACHINE_TOKEN_FLOW =
 
 /** The guide that carries the full flow, at the address the documentation site serves. */
 export const MACHINE_AUTHENTICATION_DOCS_URL = "https://docs.weldall.ai/machine-authentication/";
+
+/**
+ * The lifecycle steps the audit log records for a machine, in the order they happen. The page
+ * renders the log's own labels for them, and `packages/db/prisma/seed.dev.ts` writes the same
+ * three event types for the machine it registers.
+ */
+export const MACHINE_LIFECYCLE_EVENT_TYPES = [
+  "machine_client.created",
+  "machine_key.registered",
+  "machine_access.replaced",
+] as const;
+
+/**
+ * What the log holds about this machine and which subject each kind of row carries, so the filtered
+ * link below is read as the machine's own rows rather than its whole history.
+ */
+export const MACHINE_AUDIT_NOTE =
+  "Weldall records this machine's creation, every key registration and every access change as audit events. Creation and access changes are stored under the machine's id, and a key registration under the key's own id.";
 
 /**
  * The token endpoint on an issuer. `server/oauth/constants.ts` composes the same URL, but it reads
@@ -736,6 +755,33 @@ export function MachineDetail({
                     </accessForm.Subscribe>
                   </div>
                 </form>
+              </Card>
+            </section>
+
+            <section className="grid grid-cols-1 gap-4" aria-labelledby="machine-audit-title">
+              <SectionHeading
+                description={MACHINE_AUDIT_NOTE}
+                id="machine-audit-title"
+                title="Lifecycle in the audit log"
+              />
+              <Card padding={6}>
+                <ul className="m-0 grid gap-2 pl-5">
+                  {MACHINE_LIFECYCLE_EVENT_TYPES.map((eventType) => (
+                    <li key={eventType}>
+                      <Text>{auditEventCopy(eventType).label}</Text>
+                      <Text color="secondary" type="supporting">
+                        {auditEventCopy(eventType).description}
+                      </Text>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex justify-end">
+                  <Button
+                    href={`/admin/audit?subject=${encodeURIComponent(machine.id)}`}
+                    label="Open the machine's audit log"
+                    variant="secondary"
+                  />
+                </div>
               </Card>
             </section>
           </>
