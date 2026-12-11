@@ -263,7 +263,8 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete scope" }).click();
   await expect(temporaryScopeRow).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Resources" }).click();
+  const sideNav = page.getByRole("navigation", { name: "Side navigation" });
+  await sideNav.getByRole("link", { name: "Resources" }).click();
   await expect(page.getByRole("heading", { name: "Resources" })).toBeVisible();
   await page.getByRole("link", { name: "Add resource" }).click();
   await page.getByLabel("Resource key").fill("reports");
@@ -308,9 +309,9 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
       .getByText("expenses:read", { exact: true }),
   ).toBeVisible();
 
-  await page.getByRole("link", { name: "Group providers" }).click();
+  await sideNav.getByRole("link", { name: "Group providers" }).click();
   await expect(page.getByRole("heading", { name: "Group providers", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Group assignments" }).click();
+  await sideNav.getByRole("link", { name: "Group assignments" }).click();
   await expect(page.getByRole("heading", { name: "Group assignments", exact: true })).toBeVisible({
     timeout: 30_000,
   });
@@ -324,7 +325,7 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   await expect(page.getByRole("checkbox", { name: /^weldall:administer/ })).toBeVisible();
   await page.getByRole("link", { name: "Cancel" }).click();
 
-  await page.getByRole("link", { name: "Skill registry" }).click();
+  await sideNav.getByRole("link", { name: "Skill registry" }).click();
   await expect(page.getByRole("heading", { name: "Skill registry" })).toBeVisible({
     timeout: 30_000,
   });
@@ -519,7 +520,7 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
     page.getByRole("row").filter({ has: page.getByText("reports", { exact: true }) }),
   ).toHaveCount(0);
 
-  await page.getByRole("link", { name: "CLI", exact: true }).click();
+  await sideNav.getByRole("link", { name: "CLI", exact: true }).click();
   await expect(page.getByRole("heading", { name: "CLI", exact: true })).toBeVisible({
     timeout: 90_000,
   });
@@ -538,7 +539,7 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   expect(refreshedHelp.stdout).toContain(appendix);
   expect(refreshedHelp.stdout).toContain("Organization instructions");
 
-  await page.getByRole("link", { name: "Users", exact: true }).click();
+  await sideNav.getByRole("link", { name: "Users", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Users", exact: true })).toBeVisible({
     timeout: 90_000,
   });
