@@ -22,6 +22,7 @@ import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import { GrantScopeLink } from "../../_components/request-access";
 import { ScopeKey } from "../../_components/scope-key";
+import { ColumnLegend, type ColumnLegendEntry } from "../connections/connections-table";
 import {
   isInteractiveTableTarget,
   OverflowFade,
@@ -44,6 +45,33 @@ const discoveryStatuses = {
   expired: { icon: "error", color: "error", label: "Expired" },
   pending: { icon: "info", color: "accent", label: "Pending" },
 } as const;
+
+/** One sentence per column, in the order the columns print. */
+const resourcesColumnLegend: readonly ColumnLegendEntry[] = [
+  ["Name", "names the resource and says who manages it; the name opens the resource."],
+  [
+    "ID",
+    "is the key Weldall uses for the resource wherever a skill, a scope or a URL refers to it.",
+  ],
+  ["Resource identifier", "is the value the downstream service publishes as its own identity."],
+  ["Status", "says whether Weldall offers the resource, and why not when it is off."],
+  [
+    "Scopes",
+    "names the scopes the resource publishes, each with what it allows and whether you hold it.",
+  ],
+  [
+    "Skill discovery",
+    "says whether Weldall reads the resource's skills: Fresh, Stale, Failed, Expired or Pending, followed by how many skills the last read found, and Off when this side is switched off.",
+  ],
+  [
+    "Agent discovery",
+    "reads the same way for the resource's agents, which are read with the skills but fail on their own.",
+  ],
+  [
+    "App discovery",
+    "reads the same way for the resource's apps, which are read with the skills but fail on their own.",
+  ],
+];
 
 /**
  * A discovery side has its own switch, so a switched-off side reads "Off" with its cause rather
@@ -264,6 +292,7 @@ export function ResourcesTable() {
           description={resourcesQuery.error.message}
         />
       ) : null}
+      <ColumnLegend entries={resourcesColumnLegend} />
       <div>
         <TableContext.Provider
           value={{
