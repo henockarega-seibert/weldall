@@ -223,7 +223,10 @@ export function SkillDirectory({
   scopeMeanings,
   skills,
 }: {
-  /** The reader holds `weldall:administer`, so the page offers the grant once, above the grid. */
+  /**
+   * The reader holds `weldall:administer`, so the page offers the union above the grid and each
+   * locked card offers the grant for its own keys.
+   */
   canGrant?: boolean;
   /** The deployment inventory, so the count's denominator matches /admin/skills. */
   counts?: SkillCounts;
@@ -423,9 +426,10 @@ export function SkillDirectory({
                   : `The total above still counts ${withheldCount === 1 ? "it" : "them"}.`}
               </p>
             ) : null}
-            {/* The grant is one action for the page, beside the count it acts on: a reader who can
-                grant sees it once instead of on all 73 locked cards. Its text names the action the
-                way the resources page does; the keys it carries live in the destination. */}
+            {/* The bulk grant is the secondary path, beside the count it acts on: its name states
+                how many keys the union carries and where the grant happens, while every card below
+                names its own keys. A reader can therefore read a key list and grant it without
+                taking the fifteen-key union as the only way in. */}
             {lockedCount > 0 && canGrant ? (
               <div className="mt-1">
                 <p className="m-0 max-w-prose text-sm leading-relaxed">
@@ -435,7 +439,9 @@ export function SkillDirectory({
                   <a className="underline" href={grantScopeHref(grantableScopes)}>
                     {grantableScopes.length === 0
                       ? "Open scope assignments"
-                      : "Grant the missing scopes in scope assignments"}
+                      : `Grant ${grantableScopes.length} missing ${
+                          grantableScopes.length === 1 ? "scope" : "scopes"
+                        } in scope assignments`}
                   </a>
                 </p>
               </div>
@@ -527,7 +533,6 @@ export function SkillDirectory({
                     animationOrder={Math.min(index, 8)}
                     canGrant={canGrant}
                     email={viewerEmail}
-                    grantsOnPage={canGrant}
                     isRequestOpen={openRequestSlug === skill.slug}
                     isRequested={requestedRoutes.includes(route)}
                     key={skill.slug}
@@ -569,7 +574,6 @@ export function SkillCard({
   animationOrder,
   canGrant = false,
   email,
-  grantsOnPage = false,
   isRequestOpen,
   isRequested,
   onToggleRequest,
@@ -578,11 +582,9 @@ export function SkillCard({
   skill,
 }: {
   animationOrder: number;
-  /** The reader holds `weldall:administer`, so the card says so instead of asking an administrator. */
+  /** The reader holds `weldall:administer`, so the card links the grant instead of the request. */
   canGrant?: boolean;
   email: string;
-  /** The directory already offers the grant once for the page, so this card repeats no link. */
-  grantsOnPage?: boolean;
   isRequestOpen: boolean;
   isRequested: boolean;
   onToggleRequest: () => void;
@@ -659,18 +661,17 @@ export function SkillCard({
             {/* The card link covers the tile at z-index 2, so the request controls sit above it. */}
             <div className="relative z-30 flex flex-col items-start gap-2">
               {canGrant ? (
-                grantsOnPage ? null : (
-                  <p className="m-0 max-w-prose text-sm leading-relaxed">
-                    You hold the administrator scope, so you can grant the missing scopes yourself.{" "}
-                    <a
-                      aria-label={`Grant it for ${skill.title}`}
-                      className="underline"
-                      href={grantScopeHref(skill.missingScopes)}
-                    >
-                      Grant it
-                    </a>
-                  </p>
-                )
+                /* This card's own keys, not the page's union: the grant a reader takes here covers
+                   the skill in front of them, so the link says which keys it carries. */
+                <a
+                  aria-label={`Grant ${skill.missingScopes.join(
+                    ", ",
+                  )} in scope assignments for ${skill.title}`}
+                  className="underline"
+                  href={grantScopeHref(skill.missingScopes)}
+                >
+                  {`Grant ${skill.missingScopes.join(", ")} in scope assignments`}
+                </a>
               ) : isRequested ? (
                 <RequestedAccess
                   sentence={requestAccessSentence({
