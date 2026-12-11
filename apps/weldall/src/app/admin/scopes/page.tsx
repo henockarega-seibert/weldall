@@ -14,6 +14,18 @@ export default function ScopesPage() {
   return (
     <>
       <HerocrumbsTitle title={title} />
+      {/* The definition is the page's first sentence, so a reader moving by heading meets what a
+          scope is before any column talk. It carries the holder count on its own: no denominator
+          is printed here, so nothing has to be read against a total elsewhere. */}
+      <Text as="p" color="secondary">
+        A scope is a named permission, such as weldall:administer, that a person or a machine client
+        must hold before Weldall allows the action it names. This page lists every scope the
+        deployment defines and how many assignments hold each one; the{" "}
+        <Link href="/scopes" className="underline">
+          scopes directory
+        </Link>{" "}
+        lists the ones a person holds.
+      </Text>
       {/* The count the table prints holds two kinds, and each kind has its own list, so both kinds
           are named and linked here. The total itself is printed once, by the table. */}
       <Text as="p" color="secondary">
