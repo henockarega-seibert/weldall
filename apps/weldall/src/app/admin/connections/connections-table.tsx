@@ -20,6 +20,7 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import { parseAsString, useQueryStates } from "nuqs";
+import { authClient } from "@/lib/auth-client";
 import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
@@ -90,6 +91,7 @@ export function ColumnLegend({
   entries,
   summary,
   ariaLabel,
+  isOpen = false,
   children,
 }: {
   entries: readonly ColumnLegendEntry[];
@@ -97,10 +99,15 @@ export function ColumnLegend({
   summary?: string;
   /** The definition list's landmark name, for a page whose tests pin it. */
   ariaLabel?: string;
+  /**
+   * S21: a table whose meaning depends on the legend renders it open; every other table keeps the
+   * same closed disclosure, so one component serves both and the shape never varies.
+   */
+  isOpen?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <details className="admin-explainer-disclosure">
+    <details className="admin-explainer-disclosure" open={isOpen}>
       <summary className="cursor-pointer text-sm">What the columns mean{summary}</summary>
       <dl aria-label={ariaLabel} className="m-0 flex flex-col gap-1 pt-2">
         {entries.map(([column, meaning]) => (
@@ -213,6 +220,11 @@ export function ConnectionsTable() {
   );
   const [sorting, setSorting] = useState<SortingState>([{ id: "name", desc: false }]);
   const connections = useMemo(() => filterConnections(data, filters), [data, filters]);
+  // The reader's own identity resolves in the browser, so a row is attributed once it does.
+  const viewerId = authClient.useSession().data?.user.id;
+  // S21: the meaning of a non-ready status lives only in the legend, so the legend opens with the
+  // table that prints one; a table whose every row reads Enabled keeps the disclosure closed.
+  const legendIsOpen = connections.some((row) => connectionStatusBadge(row).label !== "Enabled");
   const connectorOptions = useMemo(
     () =>
       [...new Set(data.map((row) => row.connectorKey))]
@@ -304,6 +316,9 @@ export function ConnectionsTable() {
         maxSize: 270,
         cell: ({ row }) => {
           const badge = connectionStatusBadge(row.original);
+          // S6: the action only repairs a personal connection its own owner created, so a row the
+          // reader does not own names that owner instead of offering a control that cannot run.
+          const ownsRow = !viewerId || row.original.ownerId === viewerId;
           return (
             <div className="flex flex-wrap items-center gap-1">
               <Badge {...badge} />
@@ -311,8 +326,15 @@ export function ConnectionsTable() {
                 <Badge label="Connector disabled" variant="warning" />
               ) : null}
               {/* Only the state whose badge says so offers the repair; every other state has none. */}
-              {badge.label === "Reconnect required" ? (
-                <ReconnectButton connectionId={row.original.id} />
+              {badge.label === "Reconnect required" && row.original.accessMode === "OWNER_ONLY" ? (
+                ownsRow ? (
+                  <ReconnectButton connectionId={row.original.id} />
+                ) : (
+                  <Text color="secondary" type="supporting">
+                    Only {row.original.owner.name ?? row.original.owner.email} can reconnect this
+                    connection.
+                  </Text>
+                )
               ) : null}
             </div>
           );
@@ -335,7 +357,7 @@ export function ConnectionsTable() {
           ),
       },
     ],
-    [],
+    [viewerId],
   );
   const table = useReactTable({
     data: connections,
@@ -382,6 +404,7 @@ export function ConnectionsTable() {
       </HerocrumbsActions>
       <ColumnLegend
         entries={connectionColumnLegend}
+        isOpen={legendIsOpen}
         /* The two words the Type column prints are defined in the line a reader sees without opening
            the disclosure; the longer explanations stay below it. */
         summary=": Personal is a connection only its owner can use from Weldall, and Shared is one anyone holding its Weldall use scopes can use."
