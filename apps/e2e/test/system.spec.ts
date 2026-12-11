@@ -550,6 +550,12 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
     timeout: 30_000,
   });
   await expect(page.getByRole("heading", { name: "Audit activity" })).toBeVisible();
+  // The log hides routine token rows by default; the CLI's sign-in is one of them, so reveal
+  // them before asserting the row is there.
+  const showRoutineRows = page.getByRole("button", { name: /^Show \d+ routine token rows?$/ });
+  if (await showRoutineRows.isVisible().catch(() => false)) {
+    await showRoutineRows.click();
+  }
   await expect(
     page.getByText("id_jag.issued", { exact: true }).filter({ visible: true }).first(),
   ).toBeVisible();
