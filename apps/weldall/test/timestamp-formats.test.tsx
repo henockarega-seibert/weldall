@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  dateTimeAttribute,
-  formatDateTime,
-  TIMESTAMP_TIME_ZONE,
-} from "../src/lib/format-date";
+import { dateTimeAttribute, formatDateTime, TIMESTAMP_TIME_ZONE } from "../src/lib/format-date";
 import { formatAuditTimestamp } from "../src/lib/audit-event-labels";
 import { formatTimestamp, timestampDateTime } from "../src/app/_components/format-timestamp";
 

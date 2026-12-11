@@ -17,7 +17,9 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: (options: { kind?: string }) =>
     // The assignments column reads its own request; no answer keeps it from printing a scope set
     // the fixture rows do not hold.
-    options.kind === "assignments" ? { data: undefined, error: null, isPending: false } : mocks.page,
+    options.kind === "assignments"
+      ? { data: undefined, error: null, isPending: false }
+      : mocks.page,
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 vi.mock("@/trpc/react", () => ({
@@ -55,7 +57,9 @@ vi.mock("../src/app/_components/directory-header", () => ({
 vi.mock("@weldall/db", () => ({ db: { downstreamResource: { findMany: mocks.findResources } } }));
 vi.mock("@/server/policy/resources", () => ({ effectiveScopesFor: async () => [] }));
 vi.mock("@/server/auth/auth", () => ({
-  auth: { api: { getSession: async () => ({ user: { id: "user-1", email: "reader@example.test" } }) } },
+  auth: {
+    api: { getSession: async () => ({ user: { id: "user-1", email: "reader@example.test" } }) },
+  },
 }));
 vi.mock("@/server/branding", () => ({
   getEffectiveCliLogoUrls: async () => ({ dark: "", light: "" }),

@@ -288,8 +288,7 @@ describe("the machine's identifier", () => {
     mocks.machines = [machineFixture()];
 
     const linked = renderMachines().match(/href="\/admin\/machines\/(machine-[^"#]+)"/)?.[1];
-    const printed =
-      renderDetail().split(">Identifier</dt>")[1]?.split("</code>")[0]?.trim() ?? "";
+    const printed = renderDetail().split(">Identifier</dt>")[1]?.split("</code>")[0]?.trim() ?? "";
 
     // Copying the printed identifier into /admin/machines/ opens the machine the table links.
     expect(linked).toBe("machine-1");
@@ -315,7 +314,8 @@ describe("the machine table's shared legend", () => {
     mocks.machines = [machineFixture()];
 
     const html = renderMachines();
-    const legend = html.split('aria-label="Machine row marker legend"')[1]?.split("<table")[0] ?? "";
+    const legend =
+      html.split('aria-label="Machine row marker legend"')[1]?.split("<table")[0] ?? "";
 
     expect(legend).toContain(">Test data<");
     expect(visibleText(legend)).toContain("Rows carrying this marker are fixture machine clients");

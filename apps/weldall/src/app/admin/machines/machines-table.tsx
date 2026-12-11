@@ -340,10 +340,7 @@ const machineColumnLegend: readonly ColumnLegendEntry[] = [
     "Status",
     "says whether the machine can sign in: Missing means it holds no unrevoked key, and Disabled means an administrator switched it off.",
   ],
-  [
-    "Active keys",
-    "counts the keys that can still sign a token, so a revoked key is not counted.",
-  ],
+  ["Active keys", "counts the keys that can still sign a token, so a revoked key is not counted."],
   ["Resources", "names the resources the machine may request a token for."],
   [
     "Scopes",
