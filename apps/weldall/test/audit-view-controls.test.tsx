@@ -192,6 +192,94 @@ describe("audit view switch", () => {
 
     expect(visibleText(html)).not.toContain("routine token");
   });
+
+  it("reports its pressed state and names the two event types it hides", () => {
+    const off = renderTable([routineRow(), auditEvent()], 2);
+    mocks.useQueryStates.mockReturnValue([{ ...noQueryState, routine: "all" }, vi.fn()]);
+    const on = renderTable([routineRow(), auditEvent()], 2);
+
+    expect(off).toContain('aria-pressed="false"');
+    expect(visibleText(off)).toContain("Show 1 routine token row");
+    expect(on).toContain('aria-pressed="true"');
+    expect(visibleText(on)).toContain("Hide 1 routine token row");
+    // The page holds one id_jag row, so the CLI token's code can only come from the definition.
+    expect(visibleText(off)).toContain(
+      "Routine token rows are id_jag.issued, one per desktop client grant, and machine_token.issued, one per CLI token.",
+    );
+  });
+
+  it("names the hidden rows and offers the switch when every match is routine", () => {
+    mocks.useQueryStates.mockReturnValue([
+      { ...noQueryState, subject: "dev-report-builder" },
+      vi.fn(),
+    ]);
+
+    const html = renderTable([
+      routineRow({ subjectLabel: "dev-report-builder" }),
+      routineRow({
+        id: "audit-routine-2",
+        eventType: "machine_token.issued",
+        subjectLabel: "dev-report-builder",
+      }),
+    ]);
+    const text = visibleText(html);
+
+    expect(text).toContain("All 2 rows on this page are routine token rows, hidden by this view.");
+    expect(text).toContain("Show 2 routine token rows");
+    // A page whose every row is hidden is not a page with no matches.
+    expect(text).not.toContain("No audit events match these filters.");
+    expect(text).toContain("2 events in the log match \u201cdev-report-builder\u201d.");
+    expect(text).not.toContain("The saved file holds the same rows.");
+  });
+
+  it("drops the hidden-rows state once the switch shows them", () => {
+    mocks.useQueryStates.mockReturnValue([
+      { ...noQueryState, subject: "dev-report-builder", routine: "all" },
+      vi.fn(),
+    ]);
+
+    const html = renderTable([routineRow({ subjectLabel: "dev-report-builder" })]);
+
+    expect(visibleText(html)).not.toContain("hidden by this view");
+    expect(isHidden(rows(html)[1] ?? "")).toBe(false);
+  });
+
+  it("reconciles the shown, hidden and saved counts in one sentence", () => {
+    const html = renderTable(
+      [routineRow(), routineRow({ id: "audit-routine-2" }), auditEvent()],
+      486,
+    );
+    const text = visibleText(html);
+
+    expect(text).toContain(
+      "1 of 3 rows on this page are shown and 2 are hidden as routine token rows; the CSV holds all 486 matching audit events.",
+    );
+    // The old pair of counts said a different thing on each side of the same page.
+    expect(text).not.toContain("rows will be saved");
+  });
+});
+
+describe("audit page bounds", () => {
+  it("says where the log ends instead of claiming nothing matched", () => {
+    mocks.useQueryStates.mockReturnValue([{ ...noQueryState, page: 9 }, vi.fn()]);
+
+    const text = visibleText(renderTable([], 50));
+
+    expect(text).toContain(
+      "This page is past the end of the log, which holds 50 audit events on 1 page.",
+    );
+    expect(text).toContain("Go to page 1");
+    expect(text).not.toContain("No audit events match these filters.");
+  });
+
+  it("never prints a range that starts past its own end", () => {
+    mocks.useQueryStates.mockReturnValue([{ ...noQueryState, page: 9 }, vi.fn()]);
+
+    const text = visibleText(renderTable([], 500));
+
+    expect(text).toContain("401\u2013500 of 500");
+    expect(text).not.toContain("1601\u2013500");
+  });
 });
 
 describe("audit outcome counts", () => {

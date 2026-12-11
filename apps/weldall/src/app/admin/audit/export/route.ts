@@ -79,7 +79,7 @@ async function download(request: Request) {
     });
   }
 
-  return new Response(auditCsv(rows), {
+  return new Response(`${exportPreamble(query, rows.length, actor.email)}${auditCsv(rows)}`, {
     headers: {
       "content-type": "text/csv; charset=utf-8",
       "content-disposition": `attachment; filename="${filename(query.userId)}"`,
@@ -95,6 +95,42 @@ function exportFilters(query: AuditExportQuery): AuditExportQuery {
   return Object.fromEntries(
     Object.entries(query).filter(([, value]) => value !== undefined),
   ) as AuditExportQuery;
+}
+
+/**
+ * The file's own account of itself, so a reader who opens it alone can see the filters it answers,
+ * the period those filters cover and how many rows it holds. Comment lines, because the first data
+ * line stays the column header the parser and the tests expect.
+ */
+function exportPreamble(query: AuditExportQuery, rowCount: number, exporter: string): string {
+  const lines = [
+    "# Weldall audit export",
+    `# rows: ${rowCount}`,
+    `# period: ${exportPeriodText(query)}`,
+    `# filters: ${exportFilterText(query)}`,
+    `# exported by: ${oneLine(exporter)} at ${new Date().toISOString()}`,
+  ];
+  return `${lines.map(oneLine).join("\r\n")}\r\n`;
+}
+
+function exportPeriodText(query: AuditExportQuery): string {
+  if (query.from && query.to) return `${query.from} to ${query.to}, both UTC`;
+  if (query.from) return `from ${query.from} UTC`;
+  if (query.to) return `until ${query.to} UTC`;
+  return "all time, no date filter";
+}
+
+/** The filters, named by the query parameter that set them, so the file reads back as the link. */
+function exportFilterText(query: AuditExportQuery): string {
+  const filters = Object.entries(exportFilters(query))
+    .filter(([key]) => key !== "from" && key !== "to" && key !== "sort")
+    .map(([key, value]) => `${key}=${String(value)}`);
+  return filters.length ? filters.join(", ") : "none";
+}
+
+/** A value from the URL lands on its own line in the file, so it never brings a line break. */
+function oneLine(value: string): string {
+  return value.replace(/[\r\n]+/g, " ");
 }
 
 function filename(userId: string | undefined): string {
