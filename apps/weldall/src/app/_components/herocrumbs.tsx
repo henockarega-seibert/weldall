@@ -1,7 +1,10 @@
 "use client";
 
 import {
+  Children,
+  cloneElement,
   createContext,
+  isValidElement,
   useContext,
   useEffect,
   useMemo,
@@ -82,6 +85,43 @@ export function applyDocumentTitle(title: string | null) {
   if (title) document.title = `${title}: Weldall`;
 }
 
+/**
+ * The name a page renders. A page may name itself, but it may not qualify a name
+ * the nav already gives: the page that said "Admin connectors" reads "Connectors".
+ * The qualifier strip applies to the nav's own name only, so detail pages keep theirs.
+ */
+export function adminPageTitle(routeTitle: string | null, pageTitle: string | null): string | null {
+  if (!routeTitle || !pageTitle || pageTitle === routeTitle) return pageTitle ?? routeTitle;
+  return pageTitle.toLowerCase() === `admin ${routeTitle}`.toLowerCase() ? routeTitle : pageTitle;
+}
+
+/** The one verb the admin creates with. */
+const ADD_VERB = "Add";
+/** Verbs the admin collections used before they shared one. */
+const RETIRED_CREATE_VERBS = ["Create", "Register"];
+
+/** Reads a create control as "Add <object>" and leaves every other label alone. */
+export function addVerbLabel(label: string): string {
+  const retired = RETIRED_CREATE_VERBS.find(
+    (verb) => label === verb || label.startsWith(`${verb} `),
+  );
+  return retired ? `${ADD_VERB}${label.slice(retired.length)}` : label;
+}
+
+/**
+ * Every admin collection renders its create control into the action slot, so the
+ * one verb is applied here rather than in sixteen page components.
+ */
+export function unifyCreateVerb(node: ReactNode): ReactNode {
+  if (Array.isArray(node)) return node.map(unifyCreateVerb);
+  if (!isValidElement<{ label?: unknown; children?: ReactNode }>(node)) return node;
+  const { label, children } = node.props;
+  const verbLabel = typeof label === "string" ? addVerbLabel(label) : label;
+  const verbChildren = children == null ? children : Children.map(children, unifyCreateVerb);
+  if (verbLabel === label && verbChildren === children) return node;
+  return cloneElement(node, verbLabel === label ? {} : { label: verbLabel }, verbChildren);
+}
+
 const ActionsContext = createContext<HTMLDivElement | null>(null);
 const TitleContext = createContext<Dispatch<SetStateAction<string | null>>>(() => undefined);
 
@@ -90,7 +130,7 @@ export function AdminPageChrome({ children }: { children: ReactNode }) {
   const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(null);
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
   const routeTitle = useMemo(() => adminRouteTitle(pathname), [pathname]);
-  const title = titleOverride ?? routeTitle;
+  const title = adminPageTitle(routeTitle, titleOverride);
 
   // Admin titles resolve in the client, so the root layout's %s template never
   // sees them; set the same title here. Without one, leave it to the next route.
@@ -112,7 +152,7 @@ export function AdminPageChrome({ children }: { children: ReactNode }) {
 
 export function HerocrumbsActions({ children }: { children: ReactNode }) {
   const target = useContext(ActionsContext);
-  return target ? createPortal(children, target) : null;
+  return target ? createPortal(unifyCreateVerb(children), target) : null;
 }
 
 export function HerocrumbsTitle({ title }: { title: string }) {
