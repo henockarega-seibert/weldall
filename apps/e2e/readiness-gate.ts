@@ -221,21 +221,31 @@ const warmWeldallRoutes = async (context: APIRequestContext) => {
   const results = await Promise.all(
     weldallRoutes.map(async (path) => {
       const startedAt = Date.now();
-      try {
+      const probe = async () => {
         const response = await context.get(`https://weldall.seibert.localdev${path}`, {
           timeout: PROBE_TIMEOUT_MS,
           failOnStatusCode: false,
         });
         const status = response.status();
         await response.dispose();
-        return { path, status, durationMs: Date.now() - startedAt };
+        return status;
+      };
+      try {
+        return { path, status: await probe(), durationMs: Date.now() - startedAt };
       } catch (error) {
-        return {
-          path,
-          status: 0,
-          durationMs: Date.now() - startedAt,
-          error: classifyFailure(error),
-        };
+        // A pooled keep-alive connection the server has just closed fails once; the
+        // route itself is fine, so one retry separates a stale socket from a dead route.
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          return { path, status: await probe(), durationMs: Date.now() - startedAt };
+        } catch (retryError) {
+          return {
+            path,
+            status: 0,
+            durationMs: Date.now() - startedAt,
+            error: classifyFailure(retryError),
+          };
+        }
       }
     }),
   );

@@ -111,7 +111,7 @@ describe("404 page", () => {
   });
 
   it("sets the tab title", () => {
-    expect(metadata.title).toBe("Not found");
+    expect(metadata.title).toBe("Page not found");
   });
 });
 

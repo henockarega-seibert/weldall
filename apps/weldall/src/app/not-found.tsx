@@ -6,7 +6,7 @@ import { VStack } from "@astryxdesign/core/Stack";
 import { RequestedPath } from "./_components/directory-primitive-search";
 import { PublicPage } from "./_components/public-page";
 
-export const metadata: Metadata = { title: "Not found" };
+export const metadata: Metadata = { title: "Page not found" };
 
 export default function NotFound() {
   return (

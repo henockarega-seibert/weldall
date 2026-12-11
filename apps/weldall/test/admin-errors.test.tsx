@@ -196,14 +196,13 @@ beforeEach(() => {
 });
 
 describe("R37: one admin 404 template", () => {
-  it("names a missing machine Not found instead of the machine list", () => {
+  it("names a missing machine Page not found instead of the machine list", () => {
     const { html, titles } = renderAdminRoute("/admin/machines/does-not-exist");
 
     // The shell's own name for that address is the list; the boundary replaces it.
     expect(adminRouteTitle("/admin/machines/does-not-exist")).toBe("Machine clients");
-    expect(titles).toEqual(["Not found"]);
+    expect(titles).toEqual(["Page not found"]);
     expect(countH1(html)).toBe(1);
-    expect(html).not.toContain("Page not found");
   });
 
   it("writes Not found to the tab", () => {
@@ -213,10 +212,10 @@ describe("R37: one admin 404 template", () => {
     vi.unstubAllGlobals();
   });
 
-  it.each(COLLECTIONS)("heads a missing %s with Not found and one heading", (collection) => {
+  it.each(COLLECTIONS)("heads a missing %s with Page not found and one heading", (collection) => {
     const { html, titles } = renderAdminRoute(`/admin/${collection}/does-not-exist`);
 
-    expect(titles).toEqual(["Not found"]);
+    expect(titles).toEqual(["Page not found"]);
     expect(countH1(html)).toBe(1);
     expect(html).toContain(`Back to ${adminRouteTitle(`/admin/${collection}`)}`);
     expect(html).toContain(`href="/admin/${collection}"`);

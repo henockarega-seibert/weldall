@@ -186,10 +186,10 @@ describe("the pages that still qualify their name with Admin", () => {
 });
 
 describe("not-found document title", () => {
-  it("reads Not found: Weldall through the root template", () => {
-    expect(notFoundMetadata.title).toBe("Not found");
+  it("reads Page not found: Weldall through the root template", () => {
+    expect(notFoundMetadata.title).toBe("Page not found");
     expect(rootTemplate()?.replace("%s", String(notFoundMetadata.title))).toBe(
-      "Not found: Weldall",
+      "Page not found: Weldall",
     );
   });
 

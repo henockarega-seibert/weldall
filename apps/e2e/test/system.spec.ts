@@ -79,26 +79,37 @@ const runCli = async (...args: string[]) => {
 // navigation, which is what made this job hard to read. The readiness gate
 // (readiness-gate.ts) runs first; this keeps the warm set close to the scenario.
 const prewarmWeldallRoutes = async (request: APIRequestContext, paths: string[]) => {
-  const results = await Promise.all(
-    paths.map(async (path) => {
-      const startedAt = Date.now();
+  const warmOne = async (path: string) => {
+    const startedAt = Date.now();
+    try {
+      const response = await request.get(`https://weldall.seibert.localdev${path}`, {
+        failOnStatusCode: false,
+      });
+      const status = response.status();
+      await response.dispose();
+      return { path, status, durationMs: Date.now() - startedAt };
+    } catch (error) {
+      // A pooled keep-alive connection the server has just closed fails once; the
+      // route itself is fine, so one retry separates a stale socket from a dead route.
       try {
+        await new Promise((resolve) => setTimeout(resolve, 250));
         const response = await request.get(`https://weldall.seibert.localdev${path}`, {
           failOnStatusCode: false,
         });
         const status = response.status();
         await response.dispose();
         return { path, status, durationMs: Date.now() - startedAt };
-      } catch (error) {
+      } catch (retryError) {
         return {
           path,
           status: 0,
           durationMs: Date.now() - startedAt,
-          failure: error instanceof Error ? error.message : String(error),
+          failure: retryError instanceof Error ? retryError.message : String(retryError),
         };
       }
-    }),
-  );
+    }
+  };
+  const results = await Promise.all(paths.map(warmOne));
   // 4xx is expected on authenticated and parameterised routes and still proves the
   // route is registered and serving; 0 is a transport failure and 5xx a server error.
   const unhealthy = results.filter((entry) => entry.status === 0 || entry.status >= 500);
@@ -229,7 +240,7 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   }
   await scopeSearch.clear();
 
-  await page.getByRole("button", { name: "Create scope" }).click();
+  await page.getByRole("button", { name: "Add scope" }).click();
   const scopeDialog = page.getByRole("dialog");
   // Per run: a key left behind by an earlier run must never collide with this one.
   const scopeKey = `e2e:temporary-${Date.now().toString(36)}`;
@@ -248,7 +259,7 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
 
   await page.getByRole("link", { name: "Resources" }).click();
   await expect(page.getByRole("heading", { name: "Resources" })).toBeVisible();
-  await page.getByRole("link", { name: "Create resource" }).click();
+  await page.getByRole("link", { name: "Add resource" }).click();
   await page.getByLabel("Resource key").fill("reports");
   await page.getByLabel("Name").fill("Reports");
   await page.getByLabel("Resource identifier").fill("https://reports.seibert.localdev/api");
@@ -272,7 +283,7 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   await page.getByRole("button", { name: "Save resource" }).click();
   await expect(page).toHaveURL("https://weldall.seibert.localdev/admin/resources");
 
-  await page.getByRole("link", { name: "Scope assignments" }).click();
+  await page.getByRole("link", { name: "Scope assignments", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scope assignments" })).toBeVisible();
   const aliceRow = page.getByRole("row").filter({ hasText: "alice@example.com" });
   await expect(aliceRow).toBeVisible();
@@ -311,7 +322,7 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   await expect(page.getByRole("heading", { name: "Skill registry" })).toBeVisible({
     timeout: 30_000,
   });
-  await page.getByRole("link", { name: "Create skill" }).click();
+  await page.getByRole("link", { name: "Add skill" }).click();
   await page.getByRole("textbox", { name: /^Skill ID/ }).fill("expenses.list");
   await page.getByRole("textbox", { name: /^Title/ }).fill("List expenses");
   await page.getByRole("button", { name: "Required scopes" }).click();
@@ -571,7 +582,8 @@ test("denies CLI login without weldall:login while preserving browser authentica
   await page.waitForURL(/127\.0\.0\.1:\d+\/callback/, { timeout: 30_000 }).catch(() => undefined);
   await page.waitForLoadState("load").catch(() => undefined);
 
-  await page.goto("https://weldall.seibert.localdev/");
+  // The directory pages 24 cards, so search for the skill instead of relying on page one.
+  await page.goto("https://weldall.seibert.localdev/skills?q=Analyze%20budget%20variance");
   // The skill directory moved from "/" to "/skills" and its "Skill directory"
   // heading was replaced by the "Skills" region (see 92b4949). Assert
   // the region and allow generous time for the route to cold-compile in CI.

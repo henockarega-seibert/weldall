@@ -40,12 +40,12 @@ export default function AdminNotFound() {
   const replacesShellHeading = adminRouteTitle(pathname) !== null;
 
   // The shell writes its heading to the tab, so an address it names nothing for needs the title here.
-  useEffect(() => applyDocumentTitle("Not found"), []);
+  useEffect(() => applyDocumentTitle("Page not found"), []);
 
   return (
     <VStack gap={4} hAlign="start">
       {replacesShellHeading ? (
-        <HerocrumbsTitle title="Not found" />
+        <HerocrumbsTitle title="Page not found" />
       ) : (
         <Heading level={1}>Page not found</Heading>
       )}

@@ -287,6 +287,8 @@ test("audit-key-id: the audit row names the key the machine page prints", async 
   const keyId = (await keyRow.locator("td, th").first().innerText()).trim();
   expect(keyId, "audit-key-id: the machine page prints an empty key id").not.toBe("");
 
+  // The Subject cell prints the key id under the token request, so the filtered rows
+  // carry it without opening a row.
   await page.goto(`${origin}/admin/audit?eventType=machine_token.issued`);
   await expect(
     page.getByText(keyId).first(),
