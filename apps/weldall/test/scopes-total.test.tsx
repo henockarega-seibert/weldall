@@ -1,0 +1,133 @@
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/** The list query's answer: the rows this page holds, and the total for the whole set. */
+const mocks = vi.hoisted(() => ({
+  scopes: { items: [] as unknown[], total: 0 },
+  query: { q: "", page: 1, sort: [] as { id: string; desc: boolean }[] },
+}));
+
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: () => ({ data: mocks.scopes, error: null, isPending: false }),
+  useMutation: () => ({ error: null, isPending: false, mutate: vi.fn(), reset: vi.fn() }),
+  useQueryClient: () => ({ getQueryData: vi.fn(), invalidateQueries: vi.fn() }),
+}));
+vi.mock("@/trpc/react", () => {
+  const queryOptions = (key: string[]) => ({ queryKey: key, queryFn: () => Promise.resolve(null) });
+  const mutationOptions = () => ({});
+  return {
+    useTRPC: () => ({
+      admin: {
+        scopes: {
+          list: { queryOptions: () => queryOptions(["scopes"]) },
+          create: { mutationOptions },
+          update: { mutationOptions },
+          delete: { mutationOptions },
+        },
+      },
+    }),
+  };
+});
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/admin/scopes",
+  useRouter: () => ({ push: vi.fn() }),
+}));
+// The page shell owns the action slot and the filters portal into it, so the portal target is what
+// this harness cannot provide: render the slot's children in place instead.
+vi.mock("../src/app/_components/herocrumbs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/app/_components/herocrumbs")>();
+  return {
+    ...actual,
+    HerocrumbsActions: ({ children }: { children: ReactNode }) => <>{children}</>,
+  };
+});
+vi.mock("nuqs", () => ({
+  createParser: () => ({ withDefault: () => ({}) }),
+  parseAsInteger: { withDefault: () => ({}) },
+  parseAsString: { withDefault: () => ({}) },
+  useQueryStates: () => [mocks.query, vi.fn()],
+}));
+vi.mock("../src/app/_components/use-operation-toast", () => ({
+  useOperationToast: () => ({ error: vi.fn(), success: vi.fn() }),
+}));
+
+import ScopesPage from "../src/app/admin/scopes/page";
+
+/** Text as a reader sees it: tags removed, whitespace collapsed. */
+const readableText = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    // A tag between a word and its punctuation must not read as a space.
+    .replace(/\s+([.,;:])/g, "$1")
+    .trim();
+
+const scope = (key: string, assignmentCount: number) => ({
+  assignmentCount,
+  createdAt: "2026-03-04T13:05:09.000Z",
+  description: "Read expenses",
+  id: `scope-${key}`,
+  isSystem: false,
+  key,
+  management: { type: "manual" },
+  updatedAt: "2026-03-04T13:05:09.000Z",
+  version: 1,
+});
+
+const renderText = () => readableText(renderToStaticMarkup(<ScopesPage />));
+
+beforeEach(() => {
+  mocks.scopes = { items: [], total: 0 };
+  mocks.query = { q: "", page: 1, sort: [] };
+});
+
+describe("/admin/scopes totals", () => {
+  it("prints one total sentence, and it counts the whole set rather than the rows", () => {
+    // Two rows on the page, thirty scopes in the set: the sentence must print the set's total.
+    mocks.scopes = { items: [scope("expenses:read", 3), scope("crm:read", 0)], total: 30 };
+
+    const text = renderText();
+
+    expect(text.match(/\d[\d,]* scopes? in total/g)).toHaveLength(1);
+    expect(text).toContain("30 scopes in total.");
+    expect(text).not.toContain("2 scopes");
+  });
+
+  it("keeps that one sentence when a search narrows the set", () => {
+    mocks.query = { ...mocks.query, q: "expenses" };
+    mocks.scopes = { items: [scope("expenses:read", 3)], total: 4 };
+
+    const text = renderText();
+
+    expect(text.match(/(?:in total|match these filters)/g)).toHaveLength(1);
+    expect(text).toContain("4 scopes match these filters.");
+  });
+});
+
+describe("/admin/scopes Assignments column", () => {
+  it("states that machine grants are excluded, in the sentence that describes the column", () => {
+    mocks.scopes = { items: [scope("expenses:read", 3)], total: 1 };
+
+    expect(renderText()).toMatch(
+      /The Assignments column counts email assignments and group assignments\. Machine clients hold scopes too, and their grants are not counted\. The number itself opens the email assignments that hold the scope\./,
+    );
+  });
+
+  it("prints the count the sentence describes, and opens the list the sentence names", () => {
+    mocks.scopes = { items: [scope("expenses:read", 3)], total: 1 };
+
+    const html = renderToStaticMarkup(<ScopesPage />);
+    const cellStart = html.lastIndexOf(
+      "<a ",
+      html.indexOf('aria-label="Show the assignments that hold expenses:read"'),
+    );
+    const cell = html.slice(cellStart, html.indexOf("</a>", cellStart));
+
+    expect(cell).toContain('href="/admin/assignments?scope=expenses:read"');
+    expect(cell).toContain(">3</span>");
+  });
+});

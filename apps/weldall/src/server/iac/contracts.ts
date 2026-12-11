@@ -24,9 +24,7 @@ export const IAC_SCOPE = IAC_SCOPE_KEY;
 export const IAC_LIMITS = {
   payloadBytes: 1_000_000,
   objects: 1_000,
-  includes: 100,
   relationItems: 100,
-  addresses: 200,
 } as const;
 
 const key = z.string().trim().min(1).max(160);
@@ -67,6 +65,7 @@ const publicJwk = z
       return false;
     }
   }, "JWK must be a valid public P-256 key");
+export type PublicJwk = z.output<typeof publicJwk>;
 
 export const desiredStateSchema = z
   .object({

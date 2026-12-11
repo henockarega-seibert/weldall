@@ -1,18 +1,24 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import type { AnyFieldApi } from "@tanstack/react-form";
 import type { ColumnDef, SortingState, Updater } from "@tanstack/react-table";
 import { Card } from "@astryxdesign/core/Card";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Link } from "@astryxdesign/core/Link";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { TableBody, TableCell, TableContext, TableRow } from "@astryxdesign/core/Table";
+import {
+  TableBody,
+  TableCell,
+  TableContext,
+  TableHeaderCell,
+  TableRow,
+} from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -22,26 +28,44 @@ import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-tabl
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { ManagementBadge } from "@/components/admin/management-badge";
 import type { ScopeDto } from "@/server/admin/service";
+import { formatDateTime } from "@/lib/format-date";
 import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
+import { assignmentScopeHref } from "../assignments/assignments-table";
 import {
   isInteractiveTableTarget,
   OverflowFade,
+  ResizableTable,
   ResizableTableHeader,
+  rowHeaderStyle,
+  tableResultCountText,
   TableRowAction,
 } from "../resizable-table";
 import { createSortingParser, resolveUpdater } from "../table-state";
 
 const PAGE_SIZE = 200;
+
 const sortingParser = createSortingParser(new Set(["key", "updatedAt"]), [
   { id: "key", desc: false },
 ]);
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 const emptyScopes: ScopeDto[] = [];
+
+/**
+ * A system scope's description ships with the server and cannot be edited here, so the one that
+ * reads as jargon is glossed at render time.
+ * shortcut: this gloss is keyed by scope key and silently wins over the stored text; update it
+ * when the server description changes.
+ */
+const plainWordsSystemDescriptions: Record<string, string> = {
+  "weldall:subject-scopes-check":
+    "Check the scopes a person holds on behalf of a downstream resource that is allowed to ask.",
+};
+
+function scopeDescription(scope: ScopeDto): string {
+  const gloss = scope.isSystem ? plainWordsSystemDescriptions[scope.key] : undefined;
+  return gloss ?? scope.description;
+}
 
 export function ScopesTable() {
   const trpc = useTRPC();
@@ -61,6 +85,14 @@ export function ScopesTable() {
     trpc.admin.scopes.list.queryOptions({ page, pageSize: PAGE_SIZE, q, sort }),
   );
   const scopes = scopesQuery.data?.items ?? emptyScopes;
+  const status = scopesQuery.isPending
+    ? "Loading scopes…"
+    : scopesQuery.error
+      ? "Scopes could not be loaded."
+      : tableResultCountText(scopesQuery.data?.total ?? 0, Boolean(q), {
+          one: "scope",
+          many: "scopes",
+        });
 
   const columns = useMemo<ColumnDef<ScopeDto>[]>(
     () => [
@@ -76,12 +108,20 @@ export function ScopesTable() {
             <OverflowFade title={key}>
               <div className="flex w-max flex-nowrap items-center gap-2 whitespace-nowrap">
                 <code className="text-sm">{key}</code>
-                {row.original.isSystem ? <Badge label="System" variant="purple" /> : null}
                 <ManagementBadge management={row.original.management} />
               </div>
             </OverflowFade>
           );
         },
+      },
+      {
+        accessorKey: "isSystem",
+        header: "Type",
+        size: 140,
+        minSize: 110,
+        maxSize: 200,
+        enableSorting: false,
+        cell: ({ getValue }) => (getValue<boolean>() ? "System" : "Application"),
       },
       {
         accessorKey: "description",
@@ -90,8 +130,8 @@ export function ScopesTable() {
         minSize: 220,
         maxSize: 900,
         enableSorting: false,
-        cell: ({ getValue }) => {
-          const description = getValue<string>();
+        cell: ({ row }) => {
+          const description = scopeDescription(row.original);
           return <OverflowFade title={description}>{description}</OverflowFade>;
         },
       },
@@ -102,9 +142,18 @@ export function ScopesTable() {
         minSize: 130,
         maxSize: 220,
         enableSorting: false,
-        cell: ({ getValue }) => (
-          <span className="tabular-nums">{getValue<number>().toLocaleString()}</span>
-        ),
+        cell: ({ row, getValue }) => {
+          const count = getValue<number>();
+          return (
+            <Link
+              className="tabular-nums"
+              href={assignmentScopeHref(row.original.key)}
+              label={`Show the ${count === 1 ? "assignment" : "assignments"} that hold${count === 1 ? "s" : ""} ${row.original.key}`}
+            >
+              {count.toLocaleString()}
+            </Link>
+          );
+        },
       },
       {
         accessorKey: "updatedAt",
@@ -113,13 +162,34 @@ export function ScopesTable() {
         minSize: 200,
         maxSize: 360,
         cell: ({ getValue }) => (
-          <time className="whitespace-nowrap">
-            {dateFormatter.format(new Date(getValue<string>()))}
-          </time>
+          <time className="whitespace-nowrap">{formatDateTime(getValue<string>())}</time>
         ),
       },
+      {
+        id: "actions",
+        header: "Actions",
+        size: 130,
+        minSize: 110,
+        maxSize: 200,
+        enableSorting: false,
+        cell: ({ row }) =>
+          row.original.isSystem ? (
+            <Text color="secondary" size="sm">
+              Not editable
+            </Text>
+          ) : (
+            <Button
+              label={`Delete ${row.original.key}`}
+              onClick={() => setDeletingScope(row.original)}
+              size="sm"
+              variant="destructive"
+            >
+              Delete
+            </Button>
+          ),
+      },
     ],
-    [],
+    [setDeletingScope],
   );
 
   // TanStack Table owns its internal row-model memoization.
@@ -155,6 +225,10 @@ export function ScopesTable() {
         </div>
       </HerocrumbsActions>
 
+      <Text color="secondary" size="sm">
+        {`Application scopes are created here and can be edited or deleted. System scopes ship with Weldall and cannot be changed.`}
+      </Text>
+
       {scopesQuery.error ? (
         <Banner
           container="card"
@@ -176,66 +250,86 @@ export function ScopesTable() {
           }}
         >
           <Card>
-            <div className="w-full overflow-x-auto" role="group" aria-label="Scopes table">
-              <table
-                className="admin-resizable-table table-fixed border-collapse text-left"
-                style={{ minWidth: "100%", width: table.getTotalSize() }}
-              >
-                <ResizableTableHeader table={table} />
-                <TableBody>
-                  {table.getRowModel().rows.map((row) => {
-                    const isEditable = !row.original.isSystem;
-                    return (
-                      <TableRow
-                        key={row.id}
-                        aria-label={isEditable ? `Edit ${row.original.key}` : undefined}
-                        data-clickable={isEditable ? "true" : undefined}
-                        onClick={
-                          isEditable
-                            ? (event) => {
-                                if (isInteractiveTableTarget(event.target, event.currentTarget))
-                                  return;
-                                setEditingScope(row.original);
-                              }
-                            : undefined
-                        }
-                      >
-                        {row.getVisibleCells().map((cell, index) => (
-                          <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                            {index === 0 && isEditable ? (
-                              <TableRowAction
-                                label={`Edit ${row.original.key}`}
-                                onActivate={() => setEditingScope(row.original)}
-                              >
-                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                              </TableRowAction>
-                            ) : (
-                              flexRender(cell.column.columnDef.cell, cell.getContext())
-                            )}
+            <ResizableTable
+              className="admin-resizable-table table-fixed border-collapse text-left"
+              name="Admin scopes"
+              status={
+                <Text color="secondary" type="supporting">
+                  {status}
+                </Text>
+              }
+              style={{ minWidth: "100%", width: table.getTotalSize() }}
+            >
+              <ResizableTableHeader table={table} />
+              <TableBody>
+                {table.getRowModel().rows.map((row) => {
+                  const isEditable = !row.original.isSystem;
+                  return (
+                    // The row is named after the scope it holds. The verb that opens the editor
+                    // belongs to the control that performs it, not to the row.
+                    <TableRow
+                      key={row.id}
+                      aria-label={row.original.key}
+                      data-clickable={isEditable ? "true" : undefined}
+                      onClick={
+                        isEditable
+                          ? (event) => {
+                              if (isInteractiveTableTarget(event.target, event.currentTarget))
+                                return;
+                              setEditingScope(row.original);
+                            }
+                          : undefined
+                      }
+                    >
+                      {row.getVisibleCells().map((cell, index) => {
+                        const content =
+                          index === 0 && isEditable ? (
+                            <TableRowAction
+                              label={`Edit ${row.original.key}`}
+                              onActivate={() => setEditingScope(row.original)}
+                            >
+                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            </TableRowAction>
+                          ) : (
+                            flexRender(cell.column.columnDef.cell, cell.getContext())
+                          );
+                        const style = { width: cell.column.getSize() };
+                        return index === 0 ? (
+                          <TableHeaderCell
+                            key={cell.id}
+                            aria-label={row.original.key}
+                            scope="row"
+                            style={{ ...style, ...rowHeaderStyle }}
+                          >
+                            {content}
+                          </TableHeaderCell>
+                        ) : (
+                          <TableCell key={cell.id} style={style}>
+                            {content}
                           </TableCell>
-                        ))}
-                      </TableRow>
-                    );
-                  })}
-                  {!scopesQuery.isPending && table.getRowModel().rows.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={columns.length}>
-                        <Text color="secondary">
-                          {q ? "No scopes match this search." : "No scopes have been created."}
-                        </Text>
-                      </TableCell>
+                        );
+                      })}
                     </TableRow>
-                  ) : null}
-                  {scopesQuery.isPending ? (
-                    <TableRow>
-                      <TableCell colSpan={columns.length}>
-                        <Text color="secondary">Loading scopes…</Text>
-                      </TableCell>
-                    </TableRow>
-                  ) : null}
-                </TableBody>
-              </table>
-            </div>
+                  );
+                })}
+                {!scopesQuery.isPending && table.getRowModel().rows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={columns.length}>
+                      <Text color="secondary">
+                        {q ? "No scopes match this search." : "No scopes have been created."}
+                      </Text>
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+                {scopesQuery.isPending ? (
+                  <TableRow>
+                    <TableCell colSpan={columns.length}>
+                      <Text color="secondary">Loading scopes…</Text>
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </TableBody>
+            </ResizableTable>
           </Card>
         </TableContext.Provider>
         <div className="admin-table-footer">
@@ -275,7 +369,8 @@ export function ScopesTable() {
   );
 }
 
-function ScopeDialog({
+/** Exported for the render test: a create submit is single-flight and closes once. */
+export function ScopeDialog({
   scope,
   onClose,
   onDelete,
@@ -289,6 +384,9 @@ function ScopeDialog({
   const trpc = useTRPC();
   const formId = useId();
   const operationToast = useOperationToast();
+  // A ref, not the form's submitting state: two submits can arrive before React
+  // re-renders the disabled button, and both would otherwise create a scope.
+  const submitPending = useRef(false);
   const createMutation = useMutation(
     trpc.admin.scopes.create.mutationOptions({
       onSuccess: () => operationToast.success("Scope created", "scope-save"),
@@ -308,19 +406,25 @@ function ScopeDialog({
       description: scope?.description ?? "",
     },
     onSubmit: async ({ value }) => {
-      if (scope) {
-        await updateMutation.mutateAsync({
-          id: scope.id,
-          description: value.description.trim(),
-          expectedVersion: scope.version,
-        });
-      } else {
-        await createMutation.mutateAsync({
-          key: value.key.trim(),
-          description: value.description.trim(),
-        });
+      if (submitPending.current) return;
+      submitPending.current = true;
+      try {
+        if (scope) {
+          await updateMutation.mutateAsync({
+            id: scope.id,
+            description: value.description.trim(),
+            expectedVersion: scope.version,
+          });
+        } else {
+          await createMutation.mutateAsync({
+            key: value.key.trim(),
+            description: value.description.trim(),
+          });
+        }
+        await onSaved();
+      } finally {
+        submitPending.current = false;
       }
-      await onSaved();
     },
   });
   const changeOpen = (open: boolean) => {
@@ -418,7 +522,7 @@ function ScopeDialog({
                 {(canSubmit) => (
                   <Button
                     form={formId}
-                    isDisabled={!canSubmit}
+                    isDisabled={!canSubmit || mutation.isPending}
                     isLoading={mutation.isPending}
                     label={scope ? "Save scope" : "Create scope"}
                     type="submit"
@@ -434,7 +538,21 @@ function ScopeDialog({
   );
 }
 
-function DeleteScopeDialog({
+/**
+ * The confirmation the delete dialog prints. It states what the delete takes away, and names the
+ * assignments only when something holds the scope.
+ */
+export function deleteScopeDescription(scope: { assignmentCount: number; key: string }): string {
+  const count = scope.assignmentCount.toLocaleString();
+  const held =
+    scope.assignmentCount === 0
+      ? "No assignment holds it."
+      : `This atomically removes it from ${count} assignment${scope.assignmentCount === 1 ? "" : "s"}.`;
+  return `Delete ${scope.key}? ${held} This cannot be undone.`;
+}
+
+/** Exported for the render test: the confirm copy and the delete payload are the contract. */
+export function DeleteScopeDialog({
   scope,
   onClose,
   onDeleted,
@@ -457,11 +575,7 @@ function DeleteScopeDialog({
   return (
     <AlertDialog
       actionLabel="Delete scope"
-      description={
-        scope
-          ? `Delete ${scope.key}? This atomically removes it from ${scope.assignmentCount.toLocaleString()} assignment${scope.assignmentCount === 1 ? "" : "s"}. This cannot be undone.`
-          : "Delete this scope?"
-      }
+      description={scope ? deleteScopeDescription(scope) : "Delete this scope?"}
       isActionLoading={mutation.isPending}
       isOpen={Boolean(scope)}
       onAction={() => {

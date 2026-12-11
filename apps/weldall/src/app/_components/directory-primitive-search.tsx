@@ -1,9 +1,15 @@
 "use client";
 
-import { CommandPalette, CommandPaletteInput } from "@astryxdesign/core/CommandPalette";
+import {
+  CommandPalette,
+  CommandPaletteInput,
+  useCommandPaletteContext,
+} from "@astryxdesign/core/CommandPalette";
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type SVGProps } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, type SVGProps } from "react";
 import type { SearchablePrimitiveDto, SearchablePrimitiveType } from "@/lib/searchable-primitives";
 
 interface PrimitiveSearchAuxiliaryData {
@@ -24,6 +30,23 @@ const groupLabels: Record<SearchablePrimitiveType, string> = {
   resource: "Resources",
   scope: "Scopes",
 };
+
+/**
+ * What the open palette says before anything is typed, replacing the internal-sounding string the
+ * call site used to pass. It names the three things the search reads, so the empty state explains
+ * itself.
+ */
+export const SEARCH_EMPTY_TEXT =
+  "Search covers the skills you can see, the resources, and the scopes you hold.";
+
+/**
+ * The address the reader asked for, printed by the 404. The 404 is a server component and Next
+ * passes it no path, so the path comes from the router; this module is already a client boundary,
+ * so the 404 needs no file of its own for it.
+ */
+export function RequestedPath() {
+  return <code>{usePathname()}</code>;
+}
 
 export function DirectoryPrimitiveSearch() {
   const router = useRouter();
@@ -59,7 +82,7 @@ export function DirectoryPrimitiveSearch() {
         className="directory-search-trigger"
         aria-haspopup="dialog"
         aria-expanded={isOpen}
-        aria-label="Search skills, resources, and scopes"
+        aria-label="Search skills, resources, scopes"
         onClick={() => setOpen(true)}
       >
         <SearchIcon />
@@ -74,8 +97,8 @@ export function DirectoryPrimitiveSearch() {
           if (item) router.push(item.auxiliaryData.href);
         }}
         searchSource={searchSource}
-        input={<CommandPaletteInput placeholder="Search skills, resources, and scopes" />}
-        emptyBootstrapText={loadError ?? "No accessible primitives"}
+        input={<PaletteSearchField />}
+        emptyBootstrapText={loadError ?? SEARCH_EMPTY_TEXT}
         emptySearchText="No matching skills, resources, or scopes"
         label="Search skills, resources, and scopes"
         renderItem={(item) => (
@@ -96,6 +119,58 @@ export function DirectoryPrimitiveSearch() {
         )}
       />
     </>
+  );
+}
+
+/**
+ * The search field and its clear control. The field sits in a `search` landmark, so a reader
+ * moving by landmark reaches the palette; the clear control names the field it empties.
+ */
+export function PrimitiveSearchField({
+  value,
+  onValueChange,
+}: {
+  value: string;
+  onValueChange: (value: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  return (
+    <search>
+      <CommandPaletteInput
+        ref={inputRef}
+        placeholder="Search skills, resources, and scopes"
+        value={value}
+        onValueChange={onValueChange}
+        endContent={
+          value ? (
+            <IconButton
+              icon={<Icon icon="close" size="sm" />}
+              label="Clear search"
+              onClick={() => {
+                onValueChange("");
+                // Clearing removes the button that had focus, so keep the reader in the field.
+                inputRef.current?.focus();
+              }}
+              size="sm"
+              variant="ghost"
+            />
+          ) : null
+        }
+      />
+    </search>
+  );
+}
+
+/** The palette's own field, reading and clearing the query the palette holds. */
+function PaletteSearchField() {
+  const palette = useCommandPaletteContext();
+
+  return (
+    <PrimitiveSearchField
+      value={palette?.search ?? ""}
+      onValueChange={(value) => palette?.setSearch(value)}
+    />
   );
 }
 

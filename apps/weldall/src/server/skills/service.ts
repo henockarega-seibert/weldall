@@ -51,9 +51,29 @@ export interface SkillWarning {
   code: "catalog_pending" | "catalog_temporarily_unavailable" | "catalog_expired";
 }
 
+/**
+ * One count for every surface that reports how many skills exist.
+ *
+ * `total` is the deployment's published inventory, not the list the viewer can see: a skill their
+ * scopes or an unreachable connector lock is counted as `locked` instead of disappearing from the
+ * denominator. That gap is what made the directory say "25 of 101" while /admin/skills said "102":
+ * the one missing skill had an MCP dependency the viewer could not reach, so the directory never
+ * counted it at all.
+ *
+ * shortcut: an overridden slug (a manual skill whose slug matches a discovered one) counts once here
+ * and twice in the admin registry, whose total lists source rows; fold them together in listSkills
+ * when an override ships in real data.
+ */
+export interface SkillCounts {
+  total: number;
+  available: number;
+  locked: number;
+}
+
 export interface VisibleSkillsEnvelope {
   items: VisibleSkill[];
   warnings: SkillWarning[];
+  counts: SkillCounts;
 }
 
 export class SkillTemporarilyUnavailableError extends Error {
@@ -81,6 +101,8 @@ function createSkillPreview(content: string): string {
   return `${plainText.slice(0, 319).trimEnd()}…`;
 }
 
+// The held set here is the one the scope directory renders from (effectiveScopesFor), so a lock card
+// can only name a scope /scopes does not list as held.
 export async function listVisibleSkills(email: string): Promise<VisibleSkillsEnvelope> {
   return listVisibleSkillsForScopes(await effectiveScopesFor(email));
 }
@@ -148,7 +170,9 @@ export async function listVisibleSkillsForScopes(
   const canViewCatalogIssues = grantedScopes.has(ADMIN_SCOPE_KEY);
   const scopes = new Set(scopeRows.map((scope) => scope.key));
   const warnings: SkillWarning[] = [];
-  const discovered: VisibleSkill[] = [];
+  const bySlug = new Map<string, VisibleSkill>();
+  // Every published slug this viewer may know exists, mapped to whether they can open it.
+  const published = new Map<string, boolean>();
 
   for (const resource of resources) {
     const catalog = resource.discoveredCatalog;
@@ -193,7 +217,6 @@ export async function listVisibleSkillsForScopes(
         );
         continue;
       }
-      if (!hasAccessibleMcpDependencies(skill.mcpDependencies, accessibleConnectors)) continue;
       const visible = skillVisibility(
         {
           slug: skill.canonicalId,
@@ -209,30 +232,31 @@ export async function listVisibleSkillsForScopes(
         grantedScopes,
       );
       if (visible.visibility === "HIDDEN_IF_UNALLOWED" && !visible.available) continue;
-      discovered.push(visible);
+      const openable = hasAccessibleMcpDependencies(skill.mcpDependencies, accessibleConnectors);
+      published.set(visible.slug, openable && visible.available);
+      if (openable) bySlug.set(visible.slug, visible);
     }
   }
 
-  const bySlug = new Map(discovered.map((skill) => [skill.slug, skill]));
   for (const skill of manualSkills) {
     const visible = skillVisibility(
       { ...skill, source: { type: "admin" } as const },
       grantedScopes,
     );
-    if (
-      (visible.visibility === "HIDDEN_IF_UNALLOWED" && !visible.available) ||
-      !hasAccessibleMcpDependencies(skill.mcpDependencies, accessibleConnectors)
-    ) {
-      bySlug.delete(skill.slug);
-    } else {
-      bySlug.set(skill.slug, visible);
-    }
+    const hidden = visible.visibility === "HIDDEN_IF_UNALLOWED" && !visible.available;
+    const openable = hasAccessibleMcpDependencies(skill.mcpDependencies, accessibleConnectors);
+    if (hidden) published.delete(skill.slug);
+    else published.set(skill.slug, openable && visible.available);
+    if (hidden || !openable) bySlug.delete(skill.slug);
+    else bySlug.set(skill.slug, visible);
   }
+  const available = [...published.values()].filter(Boolean).length;
   return {
     items: [...bySlug.values()].sort(
       (left, right) => left.title.localeCompare(right.title) || left.slug.localeCompare(right.slug),
     ),
     warnings,
+    counts: { total: published.size, available, locked: published.size - available },
   };
 }
 

@@ -12,7 +12,11 @@ import {
 } from "../contracts";
 import { readConnectorSecrets, runConnectorTransaction } from "../configuration";
 import { getConnectorProvider } from "../registry";
-import { ProviderTokenError, RejectedProviderCredentials } from "../errors";
+import {
+  ProviderTokenError,
+  RejectedProviderCredentials,
+  withConnectionNameGuard,
+} from "../errors";
 import { connectorCapabilities, type ProviderGrant } from "../provider";
 import {
   prepareSecretEnvelope,
@@ -484,10 +488,11 @@ export async function submitScopeSelection({
   selection: unknown;
 }) {
   const readAttempt = async (tx: Tx) => {
-    const a = await tx.connectionAuthorization.findUniqueOrThrow({
+    const a = await tx.connectionAuthorization.findUnique({
       where: { id },
       include: { connector: { include: connectorScopeInclude } },
     });
+    if (!a) throw new ConnectorError("not_found", "Authorization attempt not found.", 404);
     assertConnectionOwner({ ownerId: a.ownerId, actorId: actor.id });
     assertConnectorEnabled(a.connector);
     assertConnectorAccess({ connector: a.connector, actor });
@@ -525,7 +530,7 @@ export async function submitScopeSelection({
   return runConnectorTransaction(async (tx) => {
     assertUnchanged(a, await readAttempt(tx));
     const payload = await persistSecretEnvelope({ tx, envelope });
-    await tx.connectionAuthorization.update({
+    const claimed = await tx.connectionAuthorization.updateMany({
       where: { id, status: "SETUP" },
       data: {
         providerSelection: serializeProviderJson(validated),
@@ -534,6 +539,9 @@ export async function submitScopeSelection({
         status: "AUTHORIZING",
       },
     });
+    // Two concurrent selections for one attempt: the loser lost the state race, not a resource.
+    if (claimed.count !== 1)
+      throw new ConnectorError("conflict", "Authorization changed; reload status.", 409);
     return { url: authorization.url };
   });
 }
@@ -832,18 +840,20 @@ export async function completeConnection({
       const { fresh, prior, grant } = current;
       const row =
         prior ??
-        (await tx.connection.create({
-          data: {
-            id: connectionId,
-            ownerId: fresh.ownerId,
-            connectorId: fresh.connectorId,
-            name: fresh.name,
-            accountId: result.accountId,
-            accountName: result.accountName,
-            providerSelection: fresh.providerSelection as Prisma.InputJsonValue,
-            providerGrant: serializeProviderJson(grant),
-          },
-        }));
+        (await withConnectionNameGuard(() =>
+          tx.connection.create({
+            data: {
+              id: connectionId,
+              ownerId: fresh.ownerId,
+              connectorId: fresh.connectorId,
+              name: fresh.name,
+              accountId: result.accountId,
+              accountName: result.accountName,
+              providerSelection: fresh.providerSelection as Prisma.InputJsonValue,
+              providerGrant: serializeProviderJson(grant),
+            },
+          }),
+        ));
       const secret = await persistSecretEnvelope({ tx, envelope, id: row.credentialId });
       await tx.connection.update({
         where: { id: row.id, version: row.version },
@@ -908,10 +918,11 @@ export async function cancelAuthorizationAttempt({
   id: string;
   administrator?: boolean;
 }) {
-  const a = await db.connectionAuthorization.findUniqueOrThrow({
+  const a = await db.connectionAuthorization.findUnique({
     where: { id },
     include: { connector: true },
   });
+  if (!a) throw new ConnectorError("not_found", "Authorization attempt not found.", 404);
   if (!administrator) assertConnectionOwner({ ownerId: a.ownerId, actorId: actor.id });
   if (a.status === "COMPLETED")
     throw new ConnectorError("completed", "Disconnect the completed connection instead.", 409);

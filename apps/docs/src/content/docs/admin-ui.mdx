@@ -11,15 +11,15 @@ The administration interface is the browser view of a Weldall instance for admin
 
 ## Open the interface
 
-Sign in to your Weldall instance in the browser, for example `https://weldall.example.com`. If you hold the `weldall:administer` scope, through an email assignment or a group assignment, the navigation shows **Administration**. It opens the **Resources** page. Without the scope, Weldall shows an access-denied page.
+Sign in to your Weldall instance in the browser, for example `https://weldall.example.com`. If you hold the `weldall:administer` scope, through an email assignment or a group assignment, the navigation shows **Administration**. Its **Overview** entry opens `/admin`. Without the scope, Weldall shows an access-denied page.
 
-The sidebar lists the sections in the order of this page.
+The sidebar opens with **Overview**, then groups the pages under **Access**, **Identity**, **Content**, **Integrations** and **Audit**.
 
 ## Objects managed with IaC
 
 An object that an IaC workspace manages shows an **IaC** badge with a lock. Its tooltip names the workspace and the object's address in it. You can still edit the object in the interface, but the change appears as drift in the next `weldall plan`, and the next `weldall up` restores the YAML state. Change managed objects in the repository instead.
 
-The badge appears on resources, scopes, email and group assignments, group providers, machine clients, skills, group client policies, managed connections and login providers. Connectors show a plain **IaC** badge without a tooltip. The CLI page shows no badge, even when the `cli` block is managed in YAML.
+The badge appears on resources, scopes, email and group assignments, group providers, machine clients, skills, group client policies, user connections and login providers. Connectors show a plain **IaC** badge without a tooltip. The CLI page shows no badge, even when the `cli` block is managed in YAML.
 
 ## Resources
 
@@ -33,9 +33,9 @@ A scope is a permission, for example `expenses:read`. Create it with a key and a
 
 Scopes with the **System** badge, such as `weldall:administer` and `weldall:login`, belong to Weldall and cannot be edited.
 
-## Email assignments
+## Scope assignments
 
-An email assignment gives one person, identified by email address, a set of scopes. Search by email, open an entry and select or clear scopes. Deleting the assignment removes all of its scopes.
+This page lists the email assignments: one person, identified by email address, and the set of scopes they hold. Search by email, open an entry and select or clear scopes. Deleting the assignment removes all of its scopes.
 
 Weldall rejects any change that would remove the last administrator. Assign `weldall:login` before a person's first CLI login, because Weldall never grants it automatically.
 
@@ -83,7 +83,7 @@ The audit log records issued and denied tokens, connector requests, and configur
 
 A client policy controls how the desktop client behaves for an employee: approval mode, shell, sandbox, extensions, models, home skills and instructions. Edit the **Default** policy, or use **Add a policy for a group** to give a group assignment its own policy. Each field is described under [Client policy](../infrastructure-as-code/#client-policy), including how Weldall merges the default with group policies.
 
-## CLI
+## CLI branding
 
 This page sets the company logo for light and dark mode and the CLI appendix. `weldall` prints the appendix when it runs without a subcommand, so agents read it as organization instructions. Group instructions from client policies are appended to it.
 
@@ -93,7 +93,7 @@ A connector lets Weldall call Google Workspace, Atlassian Cloud or Microsoft 365
 
 Client secrets are write-only and never part of IaC. Saving a secret does not enable a connector. Deleting a connector deletes all of its connections and stored credentials, but does not revoke access at the provider.
 
-## Managed connections
+## Connections
 
 This page lists every connection: personal connections that employees created, and shared connections. Filter by access, status and connector, and open a connection for its scopes, permissions and usage.
 

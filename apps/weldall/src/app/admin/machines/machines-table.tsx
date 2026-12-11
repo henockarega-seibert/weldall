@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Card } from "@astryxdesign/core/Card";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { TableBody, TableCell, TableContext, TableRow } from "@astryxdesign/core/Table";
@@ -15,22 +14,41 @@ import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-tabl
 import { ManagementBadge } from "@/components/admin/management-badge";
 import type { MachineClientDto } from "@/server/machines/service";
 import { useTRPC } from "@/trpc/react";
+import { ColumnLegend, type ColumnLegendEntry } from "../connections/connections-table";
+import { FixtureBadge } from "../fixture-badge";
+import { StatusBadge } from "../status-badge";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
   isInteractiveTableTarget,
   OverflowFade,
+  ResizableTable,
   ResizableTableHeader,
   TableRowAction,
 } from "../resizable-table";
 
 const emptyMachines: MachineClientDto[] = [];
+const emptyAuditClientIds: readonly string[] = [];
 
-export function MachinesTable() {
+import { developmentSeedMachineClientIds, reconcileMachineAudit } from "./machine-audit";
+
+export { developmentSeedMachineClientIds, reconcileMachineAudit } from "./machine-audit";
+
+export function MachinesTable({
+  auditClientIds = emptyAuditClientIds,
+}: {
+  auditClientIds?: readonly string[];
+}) {
   const router = useRouter();
   const trpc = useTRPC();
   const [search, setSearch] = useState("");
   const machinesQuery = useQuery(trpc.admin.machineClients.list.queryOptions());
   const machineData = machinesQuery.data ?? emptyMachines;
+  // The inventory and the audit log must agree; a token issued for a client with no row here
+  // cannot be revoked from this page.
+  const reconciliation = reconcileMachineAudit(
+    machineData.map((machine) => machine.clientId),
+    auditClientIds,
+  );
   const machines = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase();
     if (!needle) return machineData;
@@ -40,6 +58,8 @@ export function MachinesTable() {
         machine.clientId.toLocaleLowerCase().includes(needle),
     );
   }, [machineData, search]);
+  // The marker repeats on every fixture row, so its meaning is stated once here instead.
+  const hasFixtureRows = machines.some((machine) => isFixtureMachine(machine.clientId));
   const columns = useMemo<ColumnDef<MachineClientDto>[]>(
     () => [
       {
@@ -55,6 +75,7 @@ export function MachinesTable() {
               <div className="flex w-max flex-nowrap items-center gap-2 whitespace-nowrap">
                 <span>{name}</span>
                 <ManagementBadge management={row.original.management} />
+                {isFixtureMachine(row.original.clientId) ? <FixtureBadge /> : null}
               </div>
             </OverflowFade>
           );
@@ -81,12 +102,7 @@ export function MachinesTable() {
         size: 160,
         minSize: 120,
         maxSize: 220,
-        cell: ({ getValue }) => (
-          <Badge
-            label={getValue<boolean>() ? "Enabled" : "Deactivated"}
-            variant={getValue<boolean>() ? "success" : "purple"}
-          />
-        ),
+        cell: ({ row }) => <MachineStatus machine={row.original} />,
       },
       {
         id: "keys",
@@ -95,9 +111,7 @@ export function MachinesTable() {
         minSize: 130,
         maxSize: 240,
         cell: ({ row }) => (
-          <span className="tabular-nums">
-            {row.original.keys.filter((key) => !key.revokedAt).length.toLocaleString()}
-          </span>
+          <span className="tabular-nums">{activeKeyCount(row.original).toLocaleString()}</span>
         ),
       },
       {
@@ -106,11 +120,15 @@ export function MachinesTable() {
         size: 190,
         minSize: 130,
         maxSize: 260,
-        cell: ({ row }) => (
-          <span className="tabular-nums">
-            {row.original.access.resourceIds.length.toLocaleString()}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const names = row.original.access.resources.map((resource) => resource.name);
+          return (
+            <a className="underline" href={machineAccessHref(row.original)}>
+              <span className="tabular-nums">{countedNoun(names.length, "resource")}</span>
+              {nameSuffix(names)}
+            </a>
+          );
+        },
       },
       {
         id: "scopes",
@@ -118,11 +136,18 @@ export function MachinesTable() {
         size: 190,
         minSize: 130,
         maxSize: 260,
-        cell: ({ row }) => (
-          <span className="tabular-nums">
-            {row.original.access.scopeIds.length.toLocaleString()}
-          </span>
-        ),
+        cell: ({ row }) => {
+          // The list endpoint can leave the keys out, and the count still comes from the ids.
+          const names = row.original.access.scopeKeys ?? [];
+          return (
+            <a className="underline" href={machineScopesHref(row.original)}>
+              <span className="tabular-nums">
+                {countedNoun(row.original.access.scopeIds.length, "scope")}
+              </span>
+              {nameSuffix(names)}
+            </a>
+          );
+        },
       },
     ],
     [],
@@ -137,6 +162,16 @@ export function MachinesTable() {
 
   return (
     <>
+      <div aria-live="polite" className="min-h-[1.25rem]" role="status">
+        <Text color="secondary" type="supporting">
+          {machinesQuery.isPending
+            ? "Loading machine clients…"
+            : machinesQuery.error
+              ? "Machine clients could not be loaded."
+              : machineResultCountText(machines.length, Boolean(search.trim()))}
+        </Text>
+      </div>
+
       <HerocrumbsActions>
         <div className="admin-table-action-row">
           <TextInput
@@ -163,6 +198,44 @@ export function MachinesTable() {
         />
       ) : null}
 
+      {reconciliation.unknown.length > 0 ? (
+        <Banner
+          container="card"
+          description={`The audit log records machine tokens for ${reconciliation.unknown.join(
+            ", ",
+          )}, which the inventory does not hold, so they cannot be revoked from here.`}
+          status="error"
+          title="Tokens were issued for a client the inventory does not hold"
+        />
+      ) : null}
+
+      {reconciliation.seed.length > 0 ? (
+        <Banner
+          container="card"
+          description={`${reconciliation.seed.join(
+            ", ",
+          )} appear in the audit log without a machine client row because the development seed writes their token events for the usage statistics. A production deployment has neither the seed nor these events.`}
+          status="warning"
+          title="The development seed records tokens for clients outside the inventory"
+        />
+      ) : null}
+
+      {hasFixtureRows ? (
+        <div
+          aria-label="Machine row marker legend"
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+        >
+          <FixtureBadge />
+          <Text color="secondary" type="supporting">
+            Rows carrying this marker are fixture machine clients: the development stack seeds them,
+            with the key and the grants a machine sign-in needs.
+          </Text>
+        </div>
+      ) : null}
+
+      <ColumnLegend entries={machineColumnLegend} summary=": machine clients" />
+
       <TableContext.Provider
         value={{
           density: "balanced",
@@ -174,9 +247,10 @@ export function MachinesTable() {
         }}
       >
         <Card>
-          <div className="w-full overflow-x-auto" role="group" aria-label="Machines table">
-            <table
+          <div className="w-full overflow-x-auto">
+            <ResizableTable
               className="admin-resizable-table table-fixed border-collapse text-left"
+              name="Machine clients"
               style={{ minWidth: "100%", width: table.getTotalSize() }}
             >
               <ResizableTableHeader table={table} />
@@ -226,10 +300,76 @@ export function MachinesTable() {
                   </TableRow>
                 ) : null}
               </TableBody>
-            </table>
+            </ResizableTable>
           </div>
         </Card>
       </TableContext.Provider>
     </>
   );
+}
+
+function machineAccessHref(machine: MachineClientDto) {
+  return `/admin/machines/${machine.id}#machine-access-title`;
+}
+
+function machineScopesHref(machine: MachineClientDto) {
+  return `/admin/machines/${machine.id}#machine-scopes`;
+}
+
+/** "1 resource" and "2 scopes": the count says how many, the names after it say which. */
+function countedNoun(count: number, noun: string) {
+  return `${count.toLocaleString()} ${count === 1 ? noun : `${noun}s`}`;
+}
+
+/** The names after the count, or nothing when the row reaches none of them. */
+function nameSuffix(names: readonly string[]) {
+  return names.length ? ` (${names.join(", ")})` : "";
+}
+
+/** One entry per column, so a reader can read the table without guessing what a header means. */
+const machineColumnLegend: readonly ColumnLegendEntry[] = [
+  [
+    "Name",
+    "names the machine, beside the badge that says whether this deployment or an IaC source manages the record.",
+  ],
+  [
+    "Client ID",
+    "names the client_id the machine sends to the token endpoint. It is not the machine's identifier: a row opens the machine by the record identifier its address carries.",
+  ],
+  [
+    "Status",
+    "says whether the machine can sign in: Missing means it holds no unrevoked key, and Disabled means an administrator switched it off.",
+  ],
+  ["Active keys", "counts the keys that can still sign a token, so a revoked key is not counted."],
+  ["Resources", "names the resources the machine may request a token for."],
+  [
+    "Scopes",
+    "names the scopes the machine may request, and each one has to be supported by one of its resources.",
+  ],
+];
+
+/** A revoked key stays listed but grants nothing, so only an unrevoked key can authenticate. */
+function activeKeyCount(machine: MachineClientDto) {
+  return machine.keys.filter((key) => !key.revokedAt).length;
+}
+
+/**
+ * A client with no unrevoked key cannot sign in at all, so the row says that before it says whether
+ * the switch is on. The words are the shared badge's, so "Missing" means the same here as in the
+ * connections status column and the login providers credential column.
+ */
+function MachineStatus({ machine }: { machine: MachineClientDto }) {
+  if (activeKeyCount(machine) === 0) return <StatusBadge state="missing" />;
+  return <StatusBadge cause="switched-off" state={machine.enabled ? "enabled" : "disabled"} />;
+}
+
+/** True for the client the development seed registers, so a row for it is test data. */
+function isFixtureMachine(clientId: string): boolean {
+  return developmentSeedMachineClientIds.some((seedClientId) => seedClientId === clientId);
+}
+
+export function machineResultCountText(total: number, hasFilters: boolean) {
+  const noun = total === 1 ? "machine client" : "machine clients";
+  if (!hasFilters) return `${total} ${noun} in total.`;
+  return `${total} ${noun} ${total === 1 ? "matches" : "match"} this search.`;
 }

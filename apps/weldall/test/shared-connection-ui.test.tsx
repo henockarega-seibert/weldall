@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectionsTable } from "../src/app/admin/connections/connections-table";
 import { SharedConnectionForm } from "../src/app/admin/connections/shared-connection-form";
 import type { ConnectionRow } from "../src/app/admin/connections/connection-view";
+import { ConnectorsNotice } from "../src/app/connectors/page";
 
 const mocks = vi.hoisted(() => ({ connections: [] as unknown[] }));
 
@@ -46,6 +47,16 @@ vi.mock("../src/trpc/react", () => ({
 }));
 vi.mock("../src/app/_components/herocrumbs", () => ({
   HerocrumbsActions: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+// /connectors resolves its own session and connector list, so its shell and lookups are stubbed.
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("@/server/auth/auth", () => ({ auth: { api: { getSession: vi.fn() } } }));
+vi.mock("@/server/admin/service", () => ({ isAdminEmail: vi.fn() }));
+vi.mock("@/server/connectors/configuration", () => ({
+  listManagedConnectorConfiguration: vi.fn(),
+}));
+vi.mock("../src/app/_components/public-page", () => ({
+  PublicPage: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
 }));
 
 afterEach(() => {
@@ -116,7 +127,7 @@ describe("shared connection form", () => {
     const html = renderToStaticMarkup(<ConnectionsTable />);
     expect(html).toContain("Create shared connection");
     expect(html).toContain("Back to connections");
-    expect(html).not.toContain("Managed connections table");
+    expect(html).not.toContain("User connections table");
     expect(html).not.toContain("Connection filters");
     expect(html).not.toContain("Find connections");
     expect(html).not.toContain("connections shown");
@@ -151,15 +162,115 @@ describe("shared connection form", () => {
       );
       expect(cells[0]).not.toContain(type);
       expect(cells[0]).not.toMatch(/text-xs|font-medium|<code/);
-      expect(cells[1]).toBe(type);
+      expect(cells[1]).toContain(type);
+      expect(cells[1].includes(type)).toBe(true);
     },
   );
 
   it("keeps the table and filters in the normal overview", () => {
     const html = renderToStaticMarkup(<ConnectionsTable />);
-    expect(html).toContain("Managed connections table");
+    expect(html).toContain("User connections table");
     expect(html).toContain("Connection filters");
     expect(html).toContain("Add shared connection");
     expect(html).not.toContain("Create shared connection");
+  });
+});
+
+/** A stored credential row; the fields a shared and a personal row do not share are overridden. */
+const storedConnection: ConnectionRow = {
+  id: "connection-1",
+  accessMode: "SCOPED",
+  key: "production-bot",
+  useScopes: ["jira:shared"],
+  capabilities: ["mcp"],
+  ownerId: "owner-1",
+  connectorId: "connector-1",
+  connectorKey: "atlassian",
+  name: "Production bot",
+  accountId: "provider-account",
+  accountName: "bot@example.com",
+  owner: { name: "Alice", email: "alice@example.com" },
+  connectorEnabled: true,
+  status: "READY",
+  enabled: true,
+  hasCredential: true,
+  readiness: "READY",
+  version: 1,
+  selectedScopes: [],
+  grantedScopes: [],
+  scopeLabels: {},
+  requestCount: 0,
+  revocationError: null,
+  lastUsedAt: null,
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
+};
+
+/** Text as a reader sees it: tags removed, entities decoded, whitespace collapsed. */
+function readableText(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Column labels in rendered order, so a column is read by name rather than by position. */
+function headersOf(html: string): string[] {
+  return [...html.matchAll(/<th\b[\s\S]*?<\/th>/g)].map((match) => readableText(match[0]));
+}
+
+/** The rendered data rows, each a list of cell fragments in column order. */
+function rowsOf(html: string): string[][] {
+  const cells = [...html.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map((match) => match[1]!);
+  const width = headersOf(html).length;
+  const rows: string[][] = [];
+  for (let index = 0; index < cells.length; index += width)
+    rows.push(cells.slice(index, index + width));
+  return rows;
+}
+
+describe("shared connection definition and rows", () => {
+  it("names weldall:mcp as the granting scope set in the shared definition", () => {
+    const text = readableText(renderToStaticMarkup(<ConnectionsTable />));
+
+    expect(text).toContain("Shared: an administrator creates it with a stable identifier");
+    expect(text).toContain("anyone holding all of its Weldall use scopes can use it.");
+    expect(text).toContain("weldall:mcp plus those use scopes");
+  });
+
+  it("states the gating scope set on a shared row instead of leaving it to the legend", () => {
+    mocks.connections = [
+      storedConnection,
+      {
+        ...storedConnection,
+        id: "connection-2",
+        accessMode: "OWNER_ONLY",
+        key: null,
+        useScopes: [],
+        name: "Personal calendar",
+      },
+    ];
+    const html = renderToStaticMarkup(<ConnectionsTable />);
+    const column = headersOf(html).findIndex((header) => header.includes("Type"));
+    const rows = rowsOf(html);
+    const shared = rows.find((row) => row[0]!.includes("Production bot"))!;
+    const personal = rows.find((row) => row[0]!.includes("Personal calendar"))!;
+
+    expect(column).toBeGreaterThan(-1);
+    expect(readableText(shared[column]!)).toContain("weldall:mcp, jira:shared");
+    expect(readableText(personal[column]!)).toContain("Only Alice can use it.");
+    expect(readableText(personal[column]!)).not.toContain("weldall:mcp");
+  });
+
+  it("names the scope set on /connectors without listing who holds it", () => {
+    const text = readableText(
+      renderToStaticMarkup(<ConnectorsNotice isAdmin={false} connectors={[]} />),
+    );
+
+    expect(text).toContain("weldall:mcp together with all of its Weldall use scopes");
+    expect(text).not.toMatch(/holder|assigned to|held by|people with|who has/i);
   });
 });

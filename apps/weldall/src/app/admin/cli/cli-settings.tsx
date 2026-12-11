@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useId } from "react";
+import { useEffect } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Card } from "@astryxdesign/core/Card";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -12,14 +13,12 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTRPC } from "@/trpc/react";
 import { messages } from "../../messages/en";
-import { HerocrumbsActions } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
 
 export function CliSettings() {
   const copy = messages.cliSettings;
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const formId = useId();
   const operationToast = useOperationToast();
   const settingsQuery = useQuery(trpc.admin.cli.get.queryOptions());
   const updateMutation = useMutation(
@@ -70,12 +69,98 @@ export function CliSettings() {
   }
 
   return (
-    <>
-      <HerocrumbsActions>
+    // One form, one submit: the button sits under the fields it saves instead of in the page header.
+    <form
+      className="grid gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        void form.handleSubmit();
+      }}
+    >
+      <div className="skill-detail-surface">
+        <Heading level={2}>Appearance</Heading>
+        <Card padding={6}>
+          <FormLayout>
+            <form.Field
+              name="logoUrl"
+              validators={{
+                onChange: ({ value }) => (value.length <= 2_000 ? undefined : copy.logoUrl.tooLong),
+                onSubmit: ({ value }) => (value.length <= 2_000 ? undefined : copy.logoUrl.tooLong),
+              }}
+            >
+              {(field) => (
+                <TextInput
+                  label={copy.logoUrl.label}
+                  onBlur={field.handleBlur}
+                  onChange={field.handleChange}
+                  placeholder={copy.logoUrl.placeholder}
+                  value={String(field.state.value)}
+                />
+              )}
+            </form.Field>
+            <form.Field
+              name="darkLogoUrl"
+              validators={{
+                onChange: ({ value }) =>
+                  value.length <= 2_000 ? undefined : copy.darkLogoUrl.tooLong,
+                onSubmit: ({ value }) =>
+                  value.length <= 2_000 ? undefined : copy.darkLogoUrl.tooLong,
+              }}
+            >
+              {(field) => (
+                <TextInput
+                  label={copy.darkLogoUrl.label}
+                  onBlur={field.handleBlur}
+                  onChange={field.handleChange}
+                  placeholder={copy.darkLogoUrl.placeholder}
+                  value={String(field.state.value)}
+                />
+              )}
+            </form.Field>
+          </FormLayout>
+        </Card>
+      </div>
+      <div className="skill-detail-surface">
+        <Heading level={2}>Appendix</Heading>
+        <Card padding={6}>
+          <FormLayout>
+            <form.Field
+              name="appendix"
+              validators={{
+                onChange: ({ value }) =>
+                  value.length <= 100_000
+                    ? undefined
+                    : "CLI appendix must be 100,000 characters or less.",
+                onSubmit: ({ value }) =>
+                  value.length <= 100_000
+                    ? undefined
+                    : "CLI appendix must be 100,000 characters or less.",
+              }}
+            >
+              {(field) => (
+                <>
+                  <TextArea
+                    label="CLI appendix"
+                    onBlur={field.handleBlur}
+                    onChange={field.handleChange}
+                    placeholder="Use this CLI for everything that is related to ACME Corp. and their internal tools like Stripe, Hubspot and Jira."
+                    rows={24}
+                    value={String(field.state.value)}
+                  />
+                  <Text color="secondary">
+                    {String(field.state.value).length.toLocaleString("en-US")} of 100,000 characters
+                  </Text>
+                </>
+              )}
+            </form.Field>
+          </FormLayout>
+        </Card>
+      </div>
+      <div className="flex justify-end">
         <form.Subscribe selector={(state) => state.canSubmit}>
           {(canSubmit) => (
             <Button
-              form={formId}
               isDisabled={!canSubmit}
               isLoading={updateMutation.isPending}
               label="Save"
@@ -84,87 +169,7 @@ export function CliSettings() {
             />
           )}
         </form.Subscribe>
-      </HerocrumbsActions>
-
-      <div className="skill-detail-surface">
-        <Card padding={6}>
-          <form
-            className="admin-dialog-form"
-            id={formId}
-            onSubmit={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              void form.handleSubmit();
-            }}
-          >
-            <FormLayout>
-              <form.Field
-                name="logoUrl"
-                validators={{
-                  onChange: ({ value }) =>
-                    value.length <= 2_000 ? undefined : copy.logoUrl.tooLong,
-                  onSubmit: ({ value }) =>
-                    value.length <= 2_000 ? undefined : copy.logoUrl.tooLong,
-                }}
-              >
-                {(field) => (
-                  <TextInput
-                    label={copy.logoUrl.label}
-                    onBlur={field.handleBlur}
-                    onChange={field.handleChange}
-                    placeholder={copy.logoUrl.placeholder}
-                    value={String(field.state.value)}
-                  />
-                )}
-              </form.Field>
-              <form.Field
-                name="darkLogoUrl"
-                validators={{
-                  onChange: ({ value }) =>
-                    value.length <= 2_000 ? undefined : copy.darkLogoUrl.tooLong,
-                  onSubmit: ({ value }) =>
-                    value.length <= 2_000 ? undefined : copy.darkLogoUrl.tooLong,
-                }}
-              >
-                {(field) => (
-                  <TextInput
-                    label={copy.darkLogoUrl.label}
-                    onBlur={field.handleBlur}
-                    onChange={field.handleChange}
-                    placeholder={copy.darkLogoUrl.placeholder}
-                    value={String(field.state.value)}
-                  />
-                )}
-              </form.Field>
-              <form.Field
-                name="appendix"
-                validators={{
-                  onChange: ({ value }) =>
-                    value.length <= 100_000
-                      ? undefined
-                      : "CLI appendix must be 100,000 characters or less.",
-                  onSubmit: ({ value }) =>
-                    value.length <= 100_000
-                      ? undefined
-                      : "CLI appendix must be 100,000 characters or less.",
-                }}
-              >
-                {(field) => (
-                  <TextArea
-                    label="CLI appendix"
-                    maxLength={100_000}
-                    onBlur={field.handleBlur}
-                    onChange={field.handleChange}
-                    placeholder="Use this CLI for everything that is related to ACME Corp. and their internal tools like Stripe, Hubspot and Jira."
-                    rows={24}
-                    value={String(field.state.value)}
-                  />
-                )}
-              </form.Field>
-            </FormLayout>
-          </form>
-        </Card>
       </div>
-    </>
+    </form>
   );
 }

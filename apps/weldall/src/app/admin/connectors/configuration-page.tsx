@@ -15,7 +15,13 @@ import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { EnvelopeProviderField } from "./envelope-provider-field";
 import { ConnectorDialog } from "./provider-dialog";
 import { Switch } from "@astryxdesign/core/Switch";
-import { TableBody, TableCell, TableContext, TableRow } from "@astryxdesign/core/Table";
+import {
+  TableBody,
+  TableCell,
+  TableContext,
+  TableHeaderCell,
+  TableRow,
+} from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useForm } from "@tanstack/react-form";
@@ -27,24 +33,187 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import type { ConnectorConfigInput } from "@/server/connectors/contracts";
+import { canAccessConnector } from "@/server/connectors/access";
 import type { listManagedConnectorConfiguration } from "@/server/connectors/configuration";
 import type { listScopeOptions } from "@/server/admin/service";
 import { scopeCatalog } from "@/server/connectors/providers/google/setup";
+import { scopeCatalog as atlassianScopeCatalog } from "@/server/connectors/providers/atlassian/config";
+import { scopeCatalog as microsoftScopeCatalog } from "@/server/connectors/providers/microsoft/setup";
+import { ATLASSIAN_MCP_SCOPES } from "@weldall/sdk/mcp";
 import { useTRPC } from "@/trpc/react";
+import { StatusBadge } from "../../_components/status-badge";
+import type { StatusInput } from "../../_components/status-badge-state";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
 import {
   isInteractiveTableTarget,
   OverflowFade,
+  ResizableTable,
   ResizableTableHeader,
+  tableResultCountText,
   TableRowAction,
 } from "../resizable-table";
+import {
+  ColumnLegend,
+  connectorAndConnection,
+  type ColumnLegendEntry,
+} from "../connections/connections-table";
 
 type Configuration = Awaited<ReturnType<typeof listManagedConnectorConfiguration>>;
-type ConnectorRow = Configuration["connectors"][number];
+/** `audienceHolders` is stated only when the configuration payload counts the holders. */
+type ConnectorRow = Configuration["connectors"][number] & { audienceHolders?: number };
 type ScopeOption = Awaited<ReturnType<typeof listScopeOptions>>[number];
 type ConnectorAction = { connector: ConnectorRow };
 const emptyConnectors: ConnectorRow[] = [];
+/** Stated once here and once on /admin/connections; keep both pages in step. */
+const storageModel =
+  "Weldall encrypts every connection credential at rest and keeps the wrapping key outside the database: Local environment key wraps it with the deployment's WELDALL_CONNECTOR_KEK variable, OpenBao wraps it with one Transit key per connector, and Weldall rotates neither.";
+
+/** One sentence per column, in the order the columns print. */
+const connectorColumnLegend: readonly ColumnLegendEntry[] = [
+  ["Connector", "names the provider integration and the name an administrator gave it."],
+  ["ID", "names the stable key that URLs, IaC and the CLI select the connector by."],
+  ["Capabilities", "names what the integration can do."],
+  [
+    "Scopes it can request",
+    "names what this connector may ask the provider for; /admin/connections names what each account requested beside what the provider granted, and marks the difference.",
+  ],
+  [
+    "Audience",
+    "names who may create a connection through it: everyone signed in, or anyone holding every scope it requires, in the same words /connectors prints.",
+  ],
+  [
+    "Envelope provider",
+    "names the key that wraps the credentials its connections store: the local environment key or OpenBao.",
+  ],
+  [
+    "Client secret",
+    "names whether one is stored; a client secret is write-only and is never shown again.",
+  ],
+  ["Status", "names whether the connector is switched on, and why not when it is off."],
+];
+
+/** What a connector that stores no client secret is short of, and the step that fills it. */
+const missingSecretRemedy = "No client secret is stored. Add it in Edit connector.";
+
+/** The docs section that names the deployment keys a stored credential is wrapped with. */
+const credentialEncryptionDocsUrl = "https://docs.weldall.ai/connectors/#credential-encryption";
+
+/** Names each scope a provider allows, keeping ids the provider catalog does not describe. */
+function allowedScopeLabels(config: ConnectorRow["config"]): string[] {
+  const labels = new Map<string, string>();
+  if (config.type === "google") {
+    for (const scope of scopeCatalog) labels.set(scope.id, scope.label);
+  } else if (config.type === "microsoft") {
+    for (const scope of microsoftScopeCatalog) labels.set(scope.id, scope.label);
+  } else if (config.type === "atlassian") {
+    for (const scope of atlassianScopeCatalog)
+      labels.set(scope.id, scope.mode === "granular" ? `${scope.id} (granular)` : scope.label);
+  } else {
+    for (const scope of ATLASSIAN_MCP_SCOPES) labels.set(scope, scope);
+  }
+  return config.provider.allowedScopes.map((id) => labels.get(id) ?? id);
+}
+
+/** An authenticated caller who holds no Weldall scope: the "everyone signed in" baseline. */
+const noScopes = { scopeKeys: [] };
+
+/** The relational shape canAccessConnector reads, rebuilt from the payload's scope keys. */
+function requiredScopePolicy(requiredScopes: readonly string[]) {
+  return { requiredScopes: requiredScopes.map((key) => ({ scope: { key } })) };
+}
+
+/**
+ * Who may create a connection through a connector, and why one is off. The sentence is not a
+ * second rule: it reports the verdict of canAccessConnector, the predicate startConnection
+ * enforces, for a caller holding no Weldall scope. Stated once here and once on /connectors,
+ * because a server page cannot call a function that lives in a client module; both call that
+ * predicate, and connectors-permissions.test.tsx pins them to it. G20: the holder count is stated
+ * only when the payload carries one, so the public copy is this sentence without the count.
+ */
+export function connectorAudience({
+  requiredScopes,
+  holders,
+}: {
+  requiredScopes: readonly string[];
+  holders?: number | undefined;
+}): string {
+  const openToEveryone = canAccessConnector({
+    connector: requiredScopePolicy(requiredScopes),
+    actor: noScopes,
+  });
+  const audience = openToEveryone
+    ? "Everyone signed in"
+    : `Anyone holding ${requiredScopes.join(", ")} can use it`;
+  // The count qualifies a required set; an ungated connector has no set to count.
+  if (openToEveryone || typeof holders !== "number") return audience;
+  return `${audience} (${holders.toLocaleString()} ${holders === 1 ? "person" : "people"})`;
+}
+
+/**
+ * The cause belongs in the row, so Disabled never stands alone. A provider that needs no client
+ * secret was switched off; naming a missing secret there would state a cause that does not apply.
+ */
+export function connectorStatus({
+  enabled,
+  secretConfigured,
+  secretRequired,
+}: {
+  enabled: boolean;
+  secretConfigured: boolean;
+  secretRequired: boolean;
+}): StatusInput {
+  if (enabled) return { state: "enabled" };
+  return {
+    state: "disabled",
+    reason:
+      !secretRequired || secretConfigured
+        ? "Switched off by an administrator."
+        : "No client secret is stored.",
+  };
+}
+
+/**
+ * What a connector delete takes away, in one sentence. The delete dialog prints it for the connector
+ * it deletes, so the consequence is stated before the action runs.
+ */
+export const deleteConnectorConsequence =
+  "removes its connections, configuration, authorization attempts and stored credentials from Weldall, but does not revoke provider access. Ask owners to disconnect first, or remove the OAuth application in your provider's administration console. This may affect other users and applications sharing the OAuth client; existing tokens may remain valid according to the provider's policies. In-flight requests may still finish. This cannot be undone.";
+
+/** The confirmation the delete dialog prints for the connector it deletes. */
+export function deleteConnectorDescription(name: string): string {
+  return `Delete ${name}? It ${deleteConnectorConsequence}`;
+}
+
+/** The connector delete confirmation, in the shape the resource delete dialog uses. */
+export function DeleteConnectorDialog({
+  connector,
+  isPending,
+  onCancel,
+  onConfirm,
+}: {
+  // Only the name is printed, so the dialog takes what it reads.
+  connector: { config: { name: string } } | null;
+  isPending: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <AlertDialog
+      actionLabel="Delete connector"
+      description={
+        connector ? deleteConnectorDescription(connector.config.name) : "Delete this connector?"
+      }
+      isActionLoading={isPending}
+      isOpen={connector !== null}
+      onAction={onConfirm}
+      onOpenChange={(open) => {
+        if (!open && !isPending) onCancel();
+      }}
+      title="Delete connector?"
+    />
+  );
+}
 
 /** Coordinates connector administration, filtering, editing, and lifecycle mutations. */
 export function ManagedConfiguration() {
@@ -112,23 +281,38 @@ export function ManagedConfiguration() {
         cell: ({ getValue }) => <Badge label={getValue<string>()} variant="neutral" />,
       },
       {
-        id: "permissions",
-        accessorFn: (row) => row.config.provider.allowedScopes.length,
-        header: "Permissions",
-        size: 150,
-        minSize: 120,
-        maxSize: 190,
-        cell: ({ getValue }) => `${getValue<number>().toLocaleString()} allowed`,
+        id: "scopes",
+        accessorFn: (row) => allowedScopeLabels(row.config),
+        header: "Scopes it can request",
+        size: 320,
+        minSize: 200,
+        maxSize: 460,
+        cell: ({ getValue }) => {
+          const labels = getValue<string[]>();
+          if (!labels.length) return <Text color="secondary">None allowed</Text>;
+          return (
+            <div className="flex flex-wrap gap-1">
+              {labels.map((label) => (
+                <Badge key={label} label={label} variant="neutral" />
+              ))}
+            </div>
+          );
+        },
       },
       {
-        id: "access",
-        accessorFn: (row) => row.config.requiredScopes.length,
-        header: "Access",
-        size: 150,
-        minSize: 120,
-        maxSize: 190,
-        cell: ({ getValue }) =>
-          getValue<number>() ? `${getValue<number>().toLocaleString()} required` : "All users",
+        id: "audience",
+        accessorFn: (row) =>
+          connectorAudience({
+            requiredScopes: row.config.requiredScopes,
+            holders: row.audienceHolders,
+          }),
+        header: "Audience",
+        size: 260,
+        minSize: 170,
+        maxSize: 380,
+        cell: ({ getValue }) => (
+          <OverflowFade title={getValue<string>()}>{getValue<string>()}</OverflowFade>
+        ),
       },
       {
         id: "envelopeProvider",
@@ -170,18 +354,43 @@ export function ManagedConfiguration() {
         id: "enabled",
         accessorFn: (row) => row.config.enabled,
         header: "Status",
-        size: 130,
-        minSize: 110,
-        maxSize: 180,
-        cell: ({ row, getValue }) => (
-          <div className="flex flex-wrap gap-1">
-            <Badge
-              label={getValue<boolean>() ? "Enabled" : "Disabled"}
-              variant={getValue<boolean>() ? "success" : "neutral"}
-            />
-            {row.original.managed ? <Badge label="IaC" variant="purple" /> : null}
-          </div>
-        ),
+        size: 240,
+        minSize: 180,
+        maxSize: 380,
+        cell: ({ row }) => {
+          const secretRequired = row.original.config.type !== "atlassian-mcp";
+          return (
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-1">
+                <StatusBadge
+                  {...connectorStatus({
+                    enabled: row.original.config.enabled,
+                    secretConfigured: row.original.secretConfigured,
+                    secretRequired,
+                  })}
+                />
+                {row.original.managed ? <Badge label="IaC" variant="purple" /> : null}
+              </div>
+              {/* A row short of its secret is the one state with no control to act on, so it
+                  carries the cause, the step that fills it, and the key behind it. */}
+              {secretRequired && !row.original.secretConfigured ? (
+                <>
+                  <Text color="secondary" type="supporting">
+                    {missingSecretRemedy}
+                  </Text>
+                  <a
+                    className="underline"
+                    href={credentialEncryptionDocsUrl}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    Set the deployment encryption key
+                  </a>
+                </>
+              ) : null}
+            </div>
+          );
+        },
       },
     ],
     [],
@@ -208,10 +417,9 @@ export function ManagedConfiguration() {
           />
         </div>
       </HerocrumbsActions>
-      <Text color="secondary">
-        Configure provider clients and the permissions users may grant. Client secrets are
-        write-only.
-      </Text>
+      <ColumnLegend entries={connectorColumnLegend} summary={`: ${connectorAndConnection}`}>
+        <Text color="secondary">{storageModel}</Text>
+      </ColumnLegend>
       {configurationQuery.error ? (
         <Banner
           container="card"
@@ -234,6 +442,14 @@ export function ManagedConfiguration() {
         columns={columns}
         isPending={configurationQuery.isPending}
         empty="No connectors have been configured."
+        status={
+          configurationQuery.isPending
+            ? "Loading connectors…"
+            : tableResultCountText(connectors.length, false, {
+                one: "connector",
+                many: "connectors",
+              })
+        }
         onEdit={setEditingConnector}
       />
       {editingConnector !== undefined ? (
@@ -253,27 +469,29 @@ export function ManagedConfiguration() {
           }}
         />
       ) : null}
-      <AlertDialog
-        actionLabel="Delete connector"
-        description={
-          action
-            ? `Permanently delete ${action.connector.config.name} and all its connections? This removes configuration, authorization attempts and stored credentials from Weldall, but does not revoke provider access. Ask owners to disconnect first, or remove the OAuth application in your provider's administration console. This may affect other users and applications sharing the OAuth client; existing tokens may remain valid according to the provider's policies. In-flight requests may still finish.`
-            : "Confirm deletion."
-        }
-        isActionLoading={deleteMutation.isPending}
-        isOpen={Boolean(action)}
-        onAction={() => {
+      <DeleteConnectorDialog
+        connector={action?.connector ?? null}
+        isPending={deleteMutation.isPending}
+        onCancel={() => setAction(null)}
+        onConfirm={() => {
           if (!action) return;
           deleteMutation.mutate({ id: action.connector.id, version: action.connector.version });
         }}
-        onOpenChange={(open) => {
-          if (!open && !deleteMutation.isPending) setAction(null);
-        }}
-        title="Delete connector?"
       />
     </>
   );
 }
+
+/**
+ * A body row's first cell names the row, so it is a row header. The header's own
+ * look and its no-wrap are taken off it, so it reads and wraps like the cells beside it.
+ */
+const rowHeaderStyle = {
+  color: "inherit",
+  fontWeight: "inherit",
+  overflowWrap: "break-word",
+  whiteSpace: "normal",
+} as const;
 
 /** Renders managed connectors in the shared sortable admin-table layout. */
 function ManagedTable({
@@ -282,6 +500,7 @@ function ManagedTable({
   columns,
   isPending,
   empty,
+  status,
   onEdit,
 }: {
   label: string;
@@ -289,6 +508,7 @@ function ManagedTable({
   columns: ColumnDef<ConnectorRow>[];
   isPending: boolean;
   empty: string;
+  status: string;
   onEdit: (row: ConnectorRow) => void;
 }) {
   return (
@@ -303,56 +523,73 @@ function ManagedTable({
       }}
     >
       <Card>
-        <div className="w-full overflow-x-auto" role="group" aria-label={label}>
-          <table
-            className="admin-resizable-table table-fixed border-collapse text-left"
-            style={{ minWidth: "100%", width: table.getTotalSize() }}
-          >
-            <ResizableTableHeader table={table} />
-            <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow
-                  key={row.id}
-                  aria-label={`Edit ${row.original.config.name}`}
-                  data-clickable="true"
-                  onClick={(event) => {
-                    if (!isInteractiveTableTarget(event.target, event.currentTarget))
-                      onEdit(row.original);
-                  }}
-                >
-                  {row.getVisibleCells().map((cell, index) => (
-                    <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                      {index === 0 ? (
-                        <TableRowAction
-                          label={`Edit ${row.original.config.name}`}
-                          onActivate={() => onEdit(row.original)}
-                        >
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </TableRowAction>
-                      ) : (
-                        flexRender(cell.column.columnDef.cell, cell.getContext())
-                      )}
+        <ResizableTable
+          className="admin-resizable-table table-fixed border-collapse text-left"
+          name={label}
+          status={
+            <Text color="secondary" type="supporting">
+              {status}
+            </Text>
+          }
+          style={{ minWidth: "100%", width: table.getTotalSize() }}
+        >
+          <ResizableTableHeader table={table} />
+          <TableBody>
+            {table.getRowModel().rows.map((row) => (
+              <TableRow
+                key={row.id}
+                aria-label={`Edit ${row.original.config.name}`}
+                data-clickable="true"
+                onClick={(event) => {
+                  if (!isInteractiveTableTarget(event.target, event.currentTarget))
+                    onEdit(row.original);
+                }}
+              >
+                {row.getVisibleCells().map((cell, index) => {
+                  const content =
+                    index === 0 ? (
+                      <TableRowAction
+                        label={`Edit ${row.original.config.name}`}
+                        onActivate={() => onEdit(row.original)}
+                      >
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </TableRowAction>
+                    ) : (
+                      flexRender(cell.column.columnDef.cell, cell.getContext())
+                    );
+                  const style = { width: cell.column.getSize() };
+                  return index === 0 ? (
+                    <TableHeaderCell
+                      key={cell.id}
+                      scope="row"
+                      style={{ ...style, ...rowHeaderStyle }}
+                    >
+                      {content}
+                    </TableHeaderCell>
+                  ) : (
+                    <TableCell key={cell.id} style={style}>
+                      {content}
                     </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-              {!isPending && table.getRowModel().rows.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={columns.length}>
-                    <Text color="secondary">{empty}</Text>
-                  </TableCell>
-                </TableRow>
-              ) : null}
-              {isPending ? (
-                <TableRow>
-                  <TableCell colSpan={columns.length}>
-                    <Text color="secondary">Loading connectors…</Text>
-                  </TableCell>
-                </TableRow>
-              ) : null}
-            </TableBody>
-          </table>
-        </div>
+                  );
+                })}
+              </TableRow>
+            ))}
+            {!isPending && table.getRowModel().rows.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={columns.length}>
+                  <Text color="secondary">{empty}</Text>
+                </TableCell>
+              </TableRow>
+            ) : null}
+            {isPending ? (
+              <TableRow>
+                <TableCell colSpan={columns.length}>
+                  <Text color="secondary">Loading connectors…</Text>
+                </TableCell>
+              </TableRow>
+            ) : null}
+          </TableBody>
+        </ResizableTable>
       </Card>
     </TableContext.Provider>
   );
@@ -429,7 +666,7 @@ export function GoogleConnectorDialog({
           <DialogHeader
             hasDivider
             onOpenChange={changeOpen}
-            subtitle="Google OAuth configuration, permission policy, and encryption binding."
+            subtitle="Google OAuth configuration, scope policy, and encryption binding."
             title={connector ? "Edit connector" : "Add connector"}
           />
         }
@@ -601,15 +838,15 @@ export function GoogleConnectorDialog({
                           name="allowedScopes"
                           validators={{
                             onChange: ({ value }) =>
-                              value.length ? undefined : "Allow at least one permission.",
+                              value.length ? undefined : "Allow at least one scope.",
                             onSubmit: ({ value }) =>
-                              value.length ? undefined : "Allow at least one permission.",
+                              value.length ? undefined : "Allow at least one scope.",
                           }}
                         >
                           {(field) => (
                             <MultiSelector
                               hasSearch
-                              label="Allowed permissions"
+                              label="Allowed scopes"
                               onChange={(values) => {
                                 field.handleChange(values);
                                 form.setFieldValue(
@@ -620,7 +857,7 @@ export function GoogleConnectorDialog({
                                 );
                               }}
                               options={allowedScopeOptions}
-                              placeholder="Choose permissions…"
+                              placeholder="Choose scopes…"
                               {...getFieldStatusProps(field)}
                               triggerDisplay="badges"
                               value={field.state.value}

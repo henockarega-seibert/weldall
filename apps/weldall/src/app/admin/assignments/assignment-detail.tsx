@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useId, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { AnyFieldApi } from "@tanstack/react-form";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Card } from "@astryxdesign/core/Card";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -14,7 +15,7 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ManagementBadge } from "@/components/admin/management-badge";
 import { useTRPC } from "@/trpc/react";
-import { ScopeChecklist } from "../../_components/scope-checklist";
+import { ScopeKey, groupScopesByResource } from "../../_components/scope-key";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
 
@@ -25,11 +26,20 @@ export function AssignmentDetail({ assignmentId }: { assignmentId: string | null
   const formId = useId();
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const isNew = assignmentId === null;
+  // A grant link carries one `?scope=` entry per missing scope, so a new form opens with the whole
+  // set ticked and one save completes the grant. Repeated keys are why this reads the platform's
+  // params directly: the house nuqs parsers read one comma-separated value, not repeats.
+  const searchParams = useSearchParams();
   const assignmentQuery = useQuery({
     ...trpc.admin.assignments.get.queryOptions({ id: assignmentId ?? "new" }),
     enabled: !isNew,
   });
   const scopesQuery = useQuery(trpc.admin.scopes.options.queryOptions());
+  // The picker names the resource that publishes each key, so it reads the same resource rows the
+  // resources table shows rather than inventing a second catalogue.
+  const resourcesQuery = useQuery(
+    trpc.admin.resources.list.queryOptions({ page: 1, pageSize: 200, sort: "name.asc" }),
+  );
   const operationToast = useOperationToast();
   const deleteMutation = useMutation(
     trpc.admin.assignments.delete.mutationOptions({
@@ -56,7 +66,7 @@ export function AssignmentDetail({ assignmentId }: { assignmentId: string | null
   const form = useForm({
     defaultValues: {
       email: "",
-      scopeKeys: [] as string[],
+      scopeKeys: isNew ? preselectedScopeKeys(searchParams.getAll("scope")) : ([] as string[]),
     },
     onSubmit: async ({ value }) => {
       await mutation.mutateAsync({
@@ -193,10 +203,11 @@ export function AssignmentDetail({ assignmentId }: { assignmentId: string | null
                 {(field) => {
                   const error = fieldError(field);
                   return (
-                    <ScopeChecklist
+                    <ScopePicker
                       error={error}
-                      isLoading={scopesQuery.isPending}
+                      isLoading={scopesQuery.isPending || resourcesQuery.isPending}
                       onChange={field.handleChange}
+                      resources={resourcesQuery.data?.items ?? []}
                       scopes={scopes}
                       value={field.state.value}
                     />
@@ -245,6 +256,127 @@ export function AssignmentDetail({ assignmentId }: { assignmentId: string | null
         title="Delete assignment?"
       />
     </>
+  );
+}
+
+/** The keys a grant link preselected, in the order it named them, without blanks or repeats. */
+export function preselectedScopeKeys(scopeParams: readonly string[]): string[] {
+  return [...new Set(scopeParams.map((key) => key.trim()).filter(Boolean))];
+}
+
+interface ScopeOption {
+  id: string;
+  key: string;
+  description: string;
+}
+
+/**
+ * The scope picker: every scope under the resource that publishes it, each row carrying the key's
+ * sentence and whether this assignment already grants it, so choosing one is not reading a wall of
+ * bare keys. Searching matches the key, its sentence and its resource.
+ */
+function ScopePicker({
+  error,
+  isLoading = false,
+  onChange,
+  resources,
+  scopes,
+  value,
+}: {
+  error?: string | undefined;
+  isLoading?: boolean;
+  onChange: (scopeKeys: string[]) => void;
+  resources: { name: string; scopeKeys: string[] }[];
+  scopes: ScopeOption[];
+  value: string[];
+}) {
+  const titleId = useId();
+  const [search, setSearch] = useState("");
+  const selected = useMemo(() => new Set(value), [value]);
+  const groups = useMemo(() => groupScopesByResource(scopes, resources), [resources, scopes]);
+  const terms = search.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const shown = groups
+    .map((group) => ({
+      resource: group.resource,
+      scopes: group.scopes.filter((scope) =>
+        terms.every((term) =>
+          `${scope.key} ${scope.description} ${group.resource ?? ""}`
+            .toLocaleLowerCase()
+            .includes(term),
+        ),
+      ),
+    }))
+    .filter((group) => group.scopes.length > 0);
+
+  return (
+    <section aria-labelledby={titleId} className="grid gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="grid gap-1">
+          <h3 className="m-0 text-base font-semibold" id={titleId}>
+            Scopes
+          </h3>
+          <Text color="secondary">
+            {selected.size} of {scopes.length} selected
+          </Text>
+        </div>
+        <TextInput
+          hasClear
+          isLabelHidden
+          label="Find scopes"
+          onChange={setSearch}
+          placeholder="Find scopes…"
+          size="lg"
+          startIcon="search"
+          value={search}
+          width={280}
+        />
+      </div>
+
+      {isLoading ? (
+        <Text color="secondary">Loading scopes…</Text>
+      ) : shown.length > 0 ? (
+        <div className="grid gap-4">
+          {shown.map((group) => (
+            <div className="grid gap-2" key={group.resource ?? "no-resource"}>
+              <h4 className="m-0 text-sm font-semibold">
+                {group.resource ?? "Scopes no resource publishes"}
+              </h4>
+              <div className="border-border divide-border grid divide-y overflow-hidden border">
+                {group.scopes.map((scope) => (
+                  <div className="flex items-start gap-3 p-3" key={scope.id}>
+                    <CheckboxInput
+                      isLabelHidden
+                      label={`Grant ${scope.key}`}
+                      onChange={(checked) =>
+                        onChange(
+                          checked
+                            ? [...new Set([...value, scope.key])].sort()
+                            : value.filter((key) => key !== scope.key),
+                        )
+                      }
+                      value={selected.has(scope.key)}
+                    />
+                    <ScopeKey
+                      description={scope.description}
+                      held={selected.has(scope.key)}
+                      resource={group.resource}
+                      scopeKey={scope.key}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Text color="secondary">No scopes match this search.</Text>
+      )}
+      {error ? (
+        <span className="text-sm text-[var(--color-text-danger)]" role="alert">
+          {error}
+        </span>
+      ) : null}
+    </section>
   );
 }
 

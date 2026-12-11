@@ -79,9 +79,12 @@ const runCli = async (...args: string[]) => {
 // navigation, which is what made this job hard to read. The readiness gate
 // (readiness-gate.ts) runs first; this keeps the warm set close to the scenario.
 const prewarmWeldallRoutes = async (request: APIRequestContext, paths: string[]) => {
-  const results = await Promise.all(
-    paths.map(async (path) => {
-      const startedAt = Date.now();
+  const warmOne = async (path: string) => {
+    const startedAt = Date.now();
+    let lastError: unknown = null;
+    // A cold server closes a pooled keep-alive socket while the first page compiles;
+    // the route is fine, so a short ladder separates a stale socket from a dead route.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
       try {
         const response = await request.get(`https://weldall.seibert.localdev${path}`, {
           failOnStatusCode: false,
@@ -90,15 +93,18 @@ const prewarmWeldallRoutes = async (request: APIRequestContext, paths: string[])
         await response.dispose();
         return { path, status, durationMs: Date.now() - startedAt };
       } catch (error) {
-        return {
-          path,
-          status: 0,
-          durationMs: Date.now() - startedAt,
-          failure: error instanceof Error ? error.message : String(error),
-        };
+        lastError = error;
+        if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
       }
-    }),
-  );
+    }
+    return {
+      path,
+      status: 0,
+      durationMs: Date.now() - startedAt,
+      failure: lastError instanceof Error ? lastError.message : String(lastError),
+    };
+  };
+  const results = await Promise.all(paths.map(warmOne));
   // 4xx is expected on authenticated and parameterised routes and still proves the
   // route is registered and serving; 0 is a transport failure and 5xx a server error.
   const unhealthy = results.filter((entry) => entry.status === 0 || entry.status >= 500);
@@ -106,6 +112,17 @@ const prewarmWeldallRoutes = async (request: APIRequestContext, paths: string[])
     unhealthy,
     `weldall did not serve routes this scenario needs: ${JSON.stringify(unhealthy)}`,
   ).toEqual([]);
+};
+
+// A pooled keep-alive connection the server has just closed fails once; the route is
+// fine, so one retry separates a stale socket from a real transport failure.
+const retryRequest = async <T>(call: () => Promise<T>): Promise<T> => {
+  try {
+    return await call();
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    return await call();
+  }
 };
 
 const describeCliResult = ({ code, stdout, stderr }: CliResult) =>
@@ -229,21 +246,27 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   }
   await scopeSearch.clear();
 
-  await page.getByRole("button", { name: "Create scope" }).click();
+  await page.getByRole("button", { name: "Add scope" }).click();
   const scopeDialog = page.getByRole("dialog");
-  await scopeDialog.getByLabel("Scope key").fill("e2e:temporary");
+  // Per run: a key left behind by an earlier run must never collide with this one.
+  const scopeKey = `e2e:temporary-${Date.now().toString(36)}`;
+  await scopeDialog.getByLabel("Scope key").fill(scopeKey);
   await scopeDialog.getByLabel("Description").fill("Temporary E2E scope");
   await scopeDialog.getByRole("button", { name: "Create scope" }).click();
-  const temporaryScopeRow = page.getByRole("row").filter({ hasText: "e2e:temporary" });
+  // The first submit closes the dialog exactly once; a second create would fail as a
+  // duplicate key and leave the dialog open with an error.
+  await expect(scopeDialog).toBeHidden();
+  const temporaryScopeRow = page.getByRole("row").filter({ hasText: scopeKey });
   await expect(temporaryScopeRow).toBeVisible();
   await temporaryScopeRow.click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete scope" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete scope" }).click();
   await expect(temporaryScopeRow).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Resources" }).click();
+  const sideNav = page.getByRole("navigation", { name: "Side navigation" });
+  await sideNav.getByRole("link", { name: "Resources" }).click();
   await expect(page.getByRole("heading", { name: "Resources" })).toBeVisible();
-  await page.getByRole("link", { name: "Create resource" }).click();
+  await page.getByRole("link", { name: "Add resource" }).click();
   await page.getByLabel("Resource key").fill("reports");
   await page.getByLabel("Name").fill("Reports");
   await page.getByLabel("Resource identifier").fill("https://reports.seibert.localdev/api");
@@ -267,15 +290,15 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   await page.getByRole("button", { name: "Save resource" }).click();
   await expect(page).toHaveURL("https://weldall.seibert.localdev/admin/resources");
 
-  await page.getByRole("link", { name: "Email assignments" }).click();
-  await expect(page.getByRole("heading", { name: "Email assignments" })).toBeVisible();
+  await page.getByRole("link", { name: "Scope assignments", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Scope assignments" })).toBeVisible();
   const aliceRow = page.getByRole("row").filter({ hasText: "alice@example.com" });
   await expect(aliceRow).toBeVisible();
   await aliceRow.click();
   await expect(page.getByRole("heading", { name: "Edit assignment" })).toBeVisible();
   await page.getByLabel("Find scopes").fill("expenses:");
   for (const scope of ["expenses:create", "expenses:delete", "expenses:read", "expenses:write"]) {
-    await page.getByRole("checkbox", { name: new RegExp(`^${scope}`) }).check();
+    await page.getByRole("checkbox", { name: new RegExp(`^Grant ${scope}`) }).check();
   }
   await page.getByRole("button", { name: "Save assignment" }).click();
   await expect(page).toHaveURL("https://weldall.seibert.localdev/admin/assignments");
@@ -286,24 +309,27 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
       .getByText("expenses:read", { exact: true }),
   ).toBeVisible();
 
-  await page.getByRole("link", { name: "Group providers" }).click();
-  await expect(page.getByRole("heading", { name: "Group providers" })).toBeVisible();
-  await page.getByRole("link", { name: "Group assignments" }).click();
-  await expect(page.getByRole("heading", { name: "Group assignments" })).toBeVisible({
+  await sideNav.getByRole("link", { name: "Group providers" }).click();
+  await expect(page.getByRole("heading", { name: "Group providers", exact: true })).toBeVisible();
+  await sideNav.getByRole("link", { name: "Group assignments" }).click();
+  await expect(page.getByRole("heading", { name: "Group assignments", exact: true })).toBeVisible({
     timeout: 30_000,
   });
-  await page.getByRole("link", { name: "Create group assignment" }).click();
+  // The list page gates the create link until a group provider exists (a deployment
+  // with none gets a disabled button and a link to add one), so go straight to the
+  // form: the assignment form itself is still reachable and must render its scopes.
+  await page.goto("https://weldall.seibert.localdev/admin/group-assignments/new");
   await expect(page).toHaveURL("https://weldall.seibert.localdev/admin/group-assignments/new");
   await expect(page.getByRole("heading", { name: "Create group assignment" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /^weldall:login/ })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /^weldall:administer/ })).toBeVisible();
   await page.getByRole("link", { name: "Cancel" }).click();
 
-  await page.getByRole("link", { name: "Skill registry" }).click();
+  await sideNav.getByRole("link", { name: "Skill registry" }).click();
   await expect(page.getByRole("heading", { name: "Skill registry" })).toBeVisible({
     timeout: 30_000,
   });
-  await page.getByRole("link", { name: "Create skill" }).click();
+  await page.getByRole("link", { name: "Add skill" }).click();
   await page.getByRole("textbox", { name: /^Skill ID/ }).fill("expenses.list");
   await page.getByRole("textbox", { name: /^Title/ }).fill("List expenses");
   await page.getByRole("button", { name: "Required scopes" }).click();
@@ -317,11 +343,10 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
     );
   await Promise.all([
     page.waitForURL("https://weldall.seibert.localdev/admin/skills"),
-    page.getByRole("button", { name: "Create skill" }).click(),
+    page.getByRole("button", { name: "Add skill" }).click(),
   ]);
   await page.goto("https://weldall.seibert.localdev/skills?q=expenses.list");
-  const skillDirectory = page.getByRole("region", { name: "Available skills" });
-  await expect(skillDirectory.getByRole("link", { name: "View List expenses" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "View List expenses" })).toHaveAttribute(
     "href",
     "/skill/expenses.list",
   );
@@ -464,7 +489,9 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   await expectNoCapturedRequests();
 
   await page.goto("https://weldall.seibert.localdev/admin/resources");
-  const reportsRow = page.getByRole("row").filter({ hasText: "reports" });
+  const reportsRow = page
+    .getByRole("row")
+    .filter({ has: page.getByText("reports", { exact: true }) });
   await reportsRow.click();
   await page.getByLabel("Enabled").click();
   await page.getByRole("button", { name: "Save resource" }).click();
@@ -479,7 +506,9 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   expect(disabledRequest.stderr).toContain("No registered resource accepts");
 
   await page.goto("https://weldall.seibert.localdev/admin/resources");
-  const disabledReportsRow = page.getByRole("row").filter({ hasText: "reports" });
+  const disabledReportsRow = page
+    .getByRole("row")
+    .filter({ has: page.getByText("reports", { exact: true }) });
   await disabledReportsRow.click();
   await expect(page.getByRole("link", { name: "View skills (0)" })).toBeVisible();
   await page.getByRole("button", { name: "Delete resource" }).click();
@@ -487,9 +516,11 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   await expect(deleteResourceDialog).toContainText("Reports");
   await deleteResourceDialog.getByRole("button", { name: "Delete resource" }).click();
   await expect(page).toHaveURL("https://weldall.seibert.localdev/admin/resources");
-  await expect(page.getByRole("row").filter({ hasText: "reports" })).toHaveCount(0);
+  await expect(
+    page.getByRole("row").filter({ has: page.getByText("reports", { exact: true }) }),
+  ).toHaveCount(0);
 
-  await page.getByRole("link", { name: "CLI", exact: true }).click();
+  await sideNav.getByRole("link", { name: "CLI", exact: true }).click();
   await expect(page.getByRole("heading", { name: "CLI", exact: true })).toBeVisible({
     timeout: 90_000,
   });
@@ -508,7 +539,7 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   expect(refreshedHelp.stdout).toContain(appendix);
   expect(refreshedHelp.stdout).toContain("Organization instructions");
 
-  await page.getByRole("link", { name: "Users", exact: true }).click();
+  await sideNav.getByRole("link", { name: "Users", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Users", exact: true })).toBeVisible({
     timeout: 90_000,
   });
@@ -519,6 +550,15 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
     timeout: 30_000,
   });
   await expect(page.getByRole("heading", { name: "Audit activity" })).toBeVisible();
+  // The log hides routine token rows by default; the CLI's sign-in is one of them, so reveal
+  // them before asserting the row is there.
+  const showRoutineRows = page.getByRole("button", { name: /^Show \d+ routine token rows?$/ });
+  // The audit table loads behind the user card, so wait for the switch to render before
+  // deciding whether there is anything to reveal.
+  await showRoutineRows.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
+  if (await showRoutineRows.isVisible().catch(() => false)) {
+    await showRoutineRows.click();
+  }
   await expect(
     page.getByText("id_jag.issued", { exact: true }).filter({ visible: true }).first(),
   ).toBeVisible();
@@ -559,11 +599,17 @@ test("denies CLI login without weldall:login while preserving browser authentica
     "the weldall:login scope must be assigned to your account",
   );
 
-  await page.goto("https://weldall.seibert.localdev/");
+  // The denial redirects the browser to the CLI's loopback callback; let that land
+  // before navigating again, or the goto is interrupted by the in-flight redirect.
+  await page.waitForURL(/127\.0\.0\.1:\d+\/callback/, { timeout: 30_000 }).catch(() => undefined);
+  await page.waitForLoadState("load").catch(() => undefined);
+
+  // The directory pages 24 cards, so search for the skill instead of relying on page one.
+  await page.goto("https://weldall.seibert.localdev/skills?q=Analyze%20budget%20variance");
   // The skill directory moved from "/" to "/skills" and its "Skill directory"
-  // heading was replaced by the "Available skills" region (see 92b4949). Assert
+  // heading was replaced by the "Skills" region (see 92b4949). Assert
   // the region and allow generous time for the route to cold-compile in CI.
-  await expect(page.getByRole("region", { name: "Available skills" })).toBeVisible({
+  await expect(page.getByRole("region", { name: "Skills" })).toBeVisible({
     timeout: 60_000,
   });
   await expect(page.getByRole("link", { name: "View Analyze budget variance" })).toBeVisible();
@@ -581,15 +627,23 @@ test("publishes metadata and rejects unauthenticated or unsupported requests", a
 }) => {
   const [weldallMetadata, expensesMetadata, unauthenticated, bearer, unsupportedGrant] =
     await Promise.all([
-      request.get("https://weldall.seibert.localdev/.well-known/oauth-authorization-server"),
-      request.get("https://expenses.seibert.localdev/.well-known/oauth-authorization-server"),
-      request.get("https://expenses.seibert.localdev/api/expenses"),
-      request.get("https://expenses.seibert.localdev/api/expenses", {
-        headers: { authorization: "Bearer stolen-token" },
-      }),
-      request.post("https://expenses.seibert.localdev/oauth/token", {
-        form: { grant_type: "urn:example:unsupported" },
-      }),
+      retryRequest(() =>
+        request.get("https://weldall.seibert.localdev/.well-known/oauth-authorization-server"),
+      ),
+      retryRequest(() =>
+        request.get("https://expenses.seibert.localdev/.well-known/oauth-authorization-server"),
+      ),
+      retryRequest(() => request.get("https://expenses.seibert.localdev/api/expenses")),
+      retryRequest(() =>
+        request.get("https://expenses.seibert.localdev/api/expenses", {
+          headers: { authorization: "Bearer stolen-token" },
+        }),
+      ),
+      retryRequest(() =>
+        request.post("https://expenses.seibert.localdev/oauth/token", {
+          form: { grant_type: "urn:example:unsupported" },
+        }),
+      ),
     ]);
   expect(weldallMetadata.ok()).toBe(true);
   expect(await weldallMetadata.json()).toMatchObject({

@@ -30,6 +30,11 @@ export async function listDirectoryScopes(email: string): Promise<DirectoryScope
   return listDirectoryScopesForKeys(await effectiveScopesFor(email));
 }
 
+/** Deployment total, so a directory page can say how much of it the viewer holds. */
+export function countDirectoryScopes(): Promise<number> {
+  return db.scope.count();
+}
+
 export async function listSearchablePrimitives(email: string): Promise<SearchablePrimitiveDto[]> {
   const grantedScopes = await effectiveScopesFor(email);
   const [{ items: skills }, resources, scopes] = await Promise.all([

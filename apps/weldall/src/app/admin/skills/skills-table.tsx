@@ -25,7 +25,9 @@ import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
   isInteractiveTableTarget,
   OverflowFade,
+  ResizableTable,
   ResizableTableHeader,
+  tableResultCountText,
   TableRowAction,
 } from "../resizable-table";
 import { createSortingParser, resolveUpdater } from "../table-state";
@@ -95,6 +97,16 @@ export function SkillsTable() {
     [setTableQuery],
   );
   const skills = skillsQuery.data?.items ?? emptySkills;
+  // listSkills counts every skill row the registry holds, which is the same inventory the /skills
+  // band reports as "N skills"; the band splits that N into available and locked for its viewer.
+  const status = skillsQuery.isPending
+    ? "Loading skills…"
+    : skillsQuery.error
+      ? "Skills could not be loaded."
+      : tableResultCountText(skillsQuery.data?.total ?? 0, Boolean(q || source), {
+          one: "skill",
+          many: "skills",
+        });
   const columns = useMemo<ColumnDef<SkillDto>[]>(
     () => [
       {
@@ -310,60 +322,64 @@ export function SkillsTable() {
           }}
         >
           <Card>
-            <div className="w-full overflow-x-auto" role="group" aria-label="Skills table">
-              <table
-                className="admin-resizable-table table-fixed border-collapse text-left"
-                style={{ minWidth: "100%", width: table.getTotalSize() }}
-              >
-                <ResizableTableHeader table={table} />
-                <TableBody>
-                  {table.getRowModel().rows.map((row) => {
-                    const href = `/admin/skills/${row.original.id}`;
-                    return (
-                      <TableRow
-                        key={row.id}
-                        aria-label={`Open ${row.original.title}`}
-                        data-clickable="true"
-                        onClick={(event) => {
-                          if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
-                          router.push(href);
-                        }}
-                      >
-                        {row.getVisibleCells().map((cell, index) => (
-                          <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                            {index === 0 ? (
-                              <TableRowAction href={href} label={`Open ${row.original.title}`}>
-                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                              </TableRowAction>
-                            ) : (
-                              flexRender(cell.column.columnDef.cell, cell.getContext())
-                            )}
-                          </TableCell>
-                        ))}
-                      </TableRow>
-                    );
-                  })}
-                  {!skillsQuery.isPending && table.getRowModel().rows.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={columns.length}>
-                        <Text color="secondary">
-                          {q || source
-                            ? "No skills match these filters."
-                            : "No skills have been created."}
-                        </Text>
-                      </TableCell>
+            <ResizableTable
+              className="admin-resizable-table table-fixed border-collapse text-left"
+              name="Skills table"
+              status={
+                <Text color="secondary" type="supporting">
+                  {status}
+                </Text>
+              }
+              style={{ minWidth: "100%", width: table.getTotalSize() }}
+            >
+              <ResizableTableHeader table={table} />
+              <TableBody>
+                {table.getRowModel().rows.map((row) => {
+                  const href = `/admin/skills/${row.original.id}`;
+                  return (
+                    <TableRow
+                      key={row.id}
+                      aria-label={`Open ${row.original.title}`}
+                      data-clickable="true"
+                      onClick={(event) => {
+                        if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
+                        router.push(href);
+                      }}
+                    >
+                      {row.getVisibleCells().map((cell, index) => (
+                        <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
+                          {index === 0 ? (
+                            <TableRowAction href={href} label={`Open ${row.original.title}`}>
+                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            </TableRowAction>
+                          ) : (
+                            flexRender(cell.column.columnDef.cell, cell.getContext())
+                          )}
+                        </TableCell>
+                      ))}
                     </TableRow>
-                  ) : null}
-                  {skillsQuery.isPending ? (
-                    <TableRow>
-                      <TableCell colSpan={columns.length}>
-                        <Text color="secondary">Loading skills…</Text>
-                      </TableCell>
-                    </TableRow>
-                  ) : null}
-                </TableBody>
-              </table>
-            </div>
+                  );
+                })}
+                {!skillsQuery.isPending && table.getRowModel().rows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={columns.length}>
+                      <Text color="secondary">
+                        {q || source
+                          ? "No skills match these filters."
+                          : "No skills have been created."}
+                      </Text>
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+                {skillsQuery.isPending ? (
+                  <TableRow>
+                    <TableCell colSpan={columns.length}>
+                      <Text color="secondary">Loading skills…</Text>
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </TableBody>
+            </ResizableTable>
           </Card>
         </TableContext.Provider>
         <div className="admin-table-footer">

@@ -7,6 +7,7 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Card } from "@astryxdesign/core/Card";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack } from "@astryxdesign/core/Layout";
@@ -19,9 +20,10 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ManagementBadge } from "@/components/admin/management-badge";
 import { useTRPC } from "@/trpc/react";
-import { HerocrumbsActions } from "../../_components/herocrumbs";
+import { HerocrumbsActions, HerocrumbsTitle } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
 import { listing } from "@/lib/listing";
+import { formatDateTime } from "@/lib/format-date";
 import { failedSides, reloadedKinds, sideReloadFailureDetail } from "./catalog-reload";
 
 const catalogStatuses = {
@@ -34,7 +36,56 @@ const catalogStatuses = {
 } as const;
 
 const formatTime = (value: string | null, missing = "never") =>
-  value ? new Date(value).toLocaleString() : missing;
+  value ? formatDateTime(value) : missing;
+
+type ResourceFormValues = {
+  key: string;
+  name: string;
+  resourceIdentifier: string;
+  authorizationServer: string;
+  downstreamClientId: string;
+  requestPrefixes: string;
+  scopeIds: string[];
+  enabled: boolean;
+  skillDiscoveryEnabled: boolean;
+  agentDiscoveryEnabled: boolean;
+  appDiscoveryEnabled: boolean;
+};
+
+type RepointRequest = { description: string; value: ResourceFormValues };
+
+/**
+ * What a repoint costs, stated even before a field changes: the dialog's description span exists
+ * whether or not a change is pending, so it never reads as an empty question.
+ */
+export const repointConsequence =
+  "Changing the authorization server breaks every client configured against the current one. Every token already issued against this resource stops working until each client is reconfigured and reconnected.";
+
+/** How many scope badges the picker lists before it stops. */
+const scopeBadgesShown = 3;
+
+/**
+ * The scope field's own count. The picker marks the badges it leaves out with a bare "+3", which a
+ * reader cannot add up without opening the list, so the field states how many are on screen.
+ */
+export function scopeSelectionSummary(selected: number, shown = scopeBadgesShown): string {
+  if (selected === 0) return "No scopes are selected yet.";
+  return selected > shown
+    ? `Showing ${shown} of ${selected} selected scopes; open the list to see the rest.`
+    : `Showing all ${selected} selected ${selected === 1 ? "scope" : "scopes"}.`;
+}
+
+/**
+ * What a delete takes away, in one sentence. The warning above the button and the confirmation
+ * dialog both read it, so the dialog cannot state less than the warning.
+ */
+export const deleteConsequence =
+  "removes its request prefixes and everything discovered through it, and tokens already issued against it stop working. This cannot be undone.";
+
+/** The confirmation the delete dialog prints for the resource it deletes. */
+export function deleteResourceDescription(name: string): string {
+  return `Delete ${name}? It ${deleteConsequence}`;
+}
 
 export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
   const trpc = useTRPC();
@@ -43,6 +94,8 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
   const formId = useId();
   const isNew = resourceId === null;
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  // A repoint asks in a dialog first; the submitted values wait here until it is confirmed.
+  const [repoint, setRepoint] = useState<RepointRequest | null>(null);
   const resourceQuery = useQuery({
     ...trpc.admin.resources.get.queryOptions({ id: resourceId ?? "new" }),
     enabled: !isNew,
@@ -120,6 +173,40 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
     }),
   );
   const mutation = isNew ? createMutation : updateMutation;
+  const save = async (value: ResourceFormValues) => {
+    const requestPrefixes = parsePrefixLines(value.requestPrefixes);
+    if (resourceQuery.data) {
+      await updateMutation.mutateAsync({
+        id: resourceQuery.data.id,
+        name: value.name.trim(),
+        authorizationServer: value.authorizationServer.trim(),
+        downstreamClientId: value.downstreamClientId.trim(),
+        requestPrefixes,
+        scopeIds: value.scopeIds,
+        enabled: value.enabled,
+        skillDiscoveryEnabled: value.skillDiscoveryEnabled,
+        agentDiscoveryEnabled: value.agentDiscoveryEnabled,
+        appDiscoveryEnabled: value.appDiscoveryEnabled,
+        expectedVersion: resourceQuery.data.version,
+      });
+    } else {
+      await createMutation.mutateAsync({
+        key: value.key.trim(),
+        name: value.name.trim(),
+        resourceIdentifier: value.resourceIdentifier.trim(),
+        authorizationServer: value.authorizationServer.trim(),
+        downstreamClientId: value.downstreamClientId.trim(),
+        requestPrefixes,
+        scopeIds: value.scopeIds,
+        enabled: value.enabled,
+        skillDiscoveryEnabled: value.skillDiscoveryEnabled,
+        agentDiscoveryEnabled: value.agentDiscoveryEnabled,
+        appDiscoveryEnabled: value.appDiscoveryEnabled,
+      });
+    }
+    await queryClient.invalidateQueries();
+    router.push("/admin/resources");
+  };
   const form = useForm({
     defaultValues: {
       key: "",
@@ -135,38 +222,13 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
       appDiscoveryEnabled: false,
     },
     onSubmit: async ({ value }) => {
-      const requestPrefixes = parsePrefixLines(value.requestPrefixes);
-      if (resourceQuery.data) {
-        await updateMutation.mutateAsync({
-          id: resourceQuery.data.id,
-          name: value.name.trim(),
-          authorizationServer: value.authorizationServer.trim(),
-          downstreamClientId: value.downstreamClientId.trim(),
-          requestPrefixes,
-          scopeIds: value.scopeIds,
-          enabled: value.enabled,
-          skillDiscoveryEnabled: value.skillDiscoveryEnabled,
-          agentDiscoveryEnabled: value.agentDiscoveryEnabled,
-          appDiscoveryEnabled: value.appDiscoveryEnabled,
-          expectedVersion: resourceQuery.data.version,
-        });
-      } else {
-        await createMutation.mutateAsync({
-          key: value.key.trim(),
-          name: value.name.trim(),
-          resourceIdentifier: value.resourceIdentifier.trim(),
-          authorizationServer: value.authorizationServer.trim(),
-          downstreamClientId: value.downstreamClientId.trim(),
-          requestPrefixes,
-          scopeIds: value.scopeIds,
-          enabled: value.enabled,
-          skillDiscoveryEnabled: value.skillDiscoveryEnabled,
-          agentDiscoveryEnabled: value.agentDiscoveryEnabled,
-          appDiscoveryEnabled: value.appDiscoveryEnabled,
-        });
+      // Nothing is saved until the dialog names what the repoint breaks and it is confirmed.
+      const description = repointChange(resourceQuery.data, value);
+      if (description) {
+        setRepoint({ description, value });
+        return;
       }
-      await queryClient.invalidateQueries();
-      router.push("/admin/resources");
+      await save(value);
     },
   });
 
@@ -187,24 +249,40 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
     });
   }, [form, resourceQuery.data]);
 
-  if (!isNew && resourceQuery.isPending) return <Text color="secondary">Loading resource…</Text>;
+  const current = resourceQuery.data;
+  // The open resource names the page, so the tab and the h1 both say which one it is.
+  const title = isNew ? "Create resource" : (current?.name ?? "Resource");
+
+  if (!isNew && resourceQuery.isPending) {
+    return (
+      <>
+        <HerocrumbsTitle title={title} />
+        <Text color="secondary">Loading resource…</Text>
+      </>
+    );
+  }
   if (resourceQuery.error) {
     return (
-      <Banner
-        container="card"
-        status="error"
-        title="Could not load resource"
-        description={resourceQuery.error.message}
-      />
+      <>
+        <HerocrumbsTitle title={title} />
+        <Banner
+          container="card"
+          status="error"
+          title="Could not load resource"
+          description={resourceQuery.error.message}
+        />
+      </>
     );
   }
   const scopeOptions = scopeOptionsQuery.data ?? [];
-  const current = resourceQuery.data;
   const discoversSides = Boolean(current?.agentDiscoveryEnabled || current?.appDiscoveryEnabled);
 
   return (
     <>
+      <HerocrumbsTitle title={title} />
       <HerocrumbsActions>
+        {/* The list is the way back; Cancel below the form only drops the edit. */}
+        <Button href="/admin/resources" label="Back to resources" variant="secondary" />
         {current ? (
           <HStack gap={1} vAlign="center">
             <Button
@@ -243,41 +321,22 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
             variant="secondary"
           />
         ) : null}
-        {current ? (
-          <Button
-            isDisabled={mutation.isPending || refreshSkillsMutation.isPending}
-            label="Delete resource"
-            onClick={() => setIsDeleteOpen(true)}
-            type="button"
-            variant="destructive"
-          />
-        ) : null}
-        <Button href="/admin/resources" label="Cancel" variant="secondary" />
-        <form.Subscribe selector={(state) => state.canSubmit}>
-          {(canSubmit) => (
-            <Button
-              form={formId}
-              isDisabled={!canSubmit || deleteMutation.isPending || refreshSkillsMutation.isPending}
-              isLoading={mutation.isPending}
-              label={isNew ? "Create resource" : "Save resource"}
-              type="submit"
-              variant="primary"
-            />
-          )}
-        </form.Subscribe>
       </HerocrumbsActions>
       <div className="skill-detail-surface">
         <div className="grid gap-1">
-          <h2 className="m-0 text-xl font-semibold">{isNew ? "Create resource" : current?.name}</h2>
           {current ? <ManagementBadge management={current.management} /> : null}
           <Text color="secondary">
             {current
-              ? `Version ${current.version} · Updated ${new Date(
-                  current.updatedAt,
-                ).toLocaleString()}`
+              ? `Version ${current.version} · Updated ${formatDateTime(current.updatedAt)}`
               : "Register an OAuth resource and the HTTPS request areas it accepts."}
           </Text>
         </div>
+        {current ? (
+          <Text color="secondary" type="body">
+            Discovery is set with the switches below. The resources table's Skill discovery, Agent
+            discovery and App discovery columns report the state shown here; they cannot change it.
+          </Text>
+        ) : null}
         {current?.catalogStatus ? (
           <div className="grid gap-1">
             {current.skillDiscoveryEnabled || !discoversSides ? (
@@ -378,6 +437,8 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
               <form.Field name="key" validators={{ onSubmit: ({ value }) => validateKey(value) }}>
                 {(field) => (
                   <TextInput
+                    description="The key names this resource in the CLI, in IaC files and in audit events. It is fixed once the resource exists."
+                    disabledMessage="The resource key is fixed after creation: the CLI, IaC files and audit records already reference it."
                     isDisabled={!isNew}
                     isRequired
                     label="Resource key"
@@ -417,6 +478,8 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
               >
                 {(field) => (
                   <TextInput
+                    description="The identifier is the audience every token for this resource is minted for. It is fixed once the resource exists."
+                    disabledMessage="The resource identifier is fixed after creation: every token already minted for this audience would be invalidated."
                     isDisabled={!isNew}
                     isRequired
                     label="Resource identifier"
@@ -435,6 +498,7 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
               >
                 {(field) => (
                   <TextInput
+                    description="Where this resource's tokens are minted, and where the downstream client below is registered. That server's administrator owns the client; changing the server here breaks every client configured against the current one."
                     isRequired
                     label="Authorization server"
                     onBlur={field.handleBlur}
@@ -454,6 +518,7 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
               >
                 {(field) => (
                   <TextInput
+                    description="The OAuth client that tokens for this resource are minted for. It is registered at the authorization server above, so that server's administrator owns it and its settings. A machine client ID is a different object: it is owned by this deployment, registered here under Machine clients, and names the machine that authenticates to Weldall with its own key."
                     isRequired
                     label="Downstream client ID"
                     onBlur={field.handleBlur}
@@ -488,7 +553,9 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
                     hasClear
                     hasSearch
                     hasSelectAll
+                    description={scopeSelectionSummary(field.state.value.length)}
                     label="Supported scopes"
+                    maxBadges={scopeBadgesShown}
                     onChange={field.handleChange}
                     options={scopeOptions.map((scope) => ({
                       value: scope.id,
@@ -557,14 +624,44 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
             </FormLayout>
           </form>
         </Card>
+        <HStack gap={2} justify="end" vAlign="center">
+          <form.Subscribe selector={(state) => state.canSubmit}>
+            {(canSubmit) => (
+              <Button
+                form={formId}
+                isDisabled={
+                  !canSubmit || deleteMutation.isPending || refreshSkillsMutation.isPending
+                }
+                isLoading={mutation.isPending}
+                label={isNew ? "Create resource" : "Save resource"}
+                type="submit"
+                variant="primary"
+              />
+            )}
+          </form.Subscribe>
+          <Button href="/admin/resources" label="Cancel" variant="secondary" />
+        </HStack>
+        {current ? (
+          <>
+            <Divider />
+            <HStack gap={3} justify="between" vAlign="center">
+              <Text color="secondary" type="body">
+                {`Deleting this resource ${deleteConsequence}`}
+              </Text>
+              <Button
+                isDisabled={mutation.isPending || refreshSkillsMutation.isPending}
+                label="Delete resource"
+                onClick={() => setIsDeleteOpen(true)}
+                type="button"
+                variant="destructive"
+              />
+            </HStack>
+          </>
+        ) : null}
       </div>
       <AlertDialog
         actionLabel="Delete resource"
-        description={
-          current
-            ? `Delete ${current.name}? Its request prefixes and discovered skills, agents and apps will be removed immediately.`
-            : "Delete this resource?"
-        }
+        description={deleteResourceDescription(current?.name ?? "this resource")}
         isActionLoading={deleteMutation.isPending}
         isOpen={isDeleteOpen}
         onAction={() => {
@@ -580,8 +677,67 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
         }}
         title="Delete resource?"
       />
+      <RepointDialog
+        isSaving={mutation.isPending}
+        onCancel={() => setRepoint(null)}
+        onConfirm={() => {
+          const pending = repoint;
+          setRepoint(null);
+          // The mutation's own onError reports the failure, so nothing here has to handle it.
+          if (pending) void save(pending.value).catch(() => {});
+        }}
+        request={repoint}
+      />
     </>
   );
+}
+
+/** The repoint confirmation, in the dialog shape the delete path uses. */
+export function RepointDialog({
+  isSaving,
+  onCancel,
+  onConfirm,
+  request,
+}: {
+  isSaving: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+  request: RepointRequest | null;
+}) {
+  return (
+    <AlertDialog
+      actionLabel="Repoint resource"
+      description={request?.description ?? repointConsequence}
+      isActionLoading={isSaving}
+      isOpen={request !== null}
+      onAction={onConfirm}
+      onOpenChange={(open) => {
+        if (!open && !isSaving) onCancel();
+      }}
+      title="Repoint resource?"
+    />
+  );
+}
+
+/**
+ * What a change to the two fields that decide where tokens are minted and exchanged breaks, as
+ * the confirmation dialog names it. Undefined while both still match the saved resource.
+ */
+export function repointChange(
+  current: { authorizationServer: string; downstreamClientId: string; name: string } | undefined,
+  next: { authorizationServer: string; downstreamClientId: string },
+): string | undefined {
+  if (!current) return undefined;
+  const changed = [
+    next.authorizationServer.trim() === current.authorizationServer
+      ? undefined
+      : `the authorization server from ${current.authorizationServer} to ${next.authorizationServer.trim()}`,
+    next.downstreamClientId.trim() === current.downstreamClientId
+      ? undefined
+      : `the downstream client ID from ${current.downstreamClientId} to ${next.downstreamClientId.trim()}`,
+  ].filter((field): field is string => Boolean(field));
+  if (!changed.length) return undefined;
+  return `Changing ${listing(changed)} changes where tokens are minted and exchanged. Every connection and every token already issued against ${current.name} stops working until each client is reconfigured and reconnected.`;
 }
 
 const parsePrefixLines = (value: string) => [
