@@ -52,6 +52,15 @@ export type SkillScopeMeanings = Record<string, SkillScopeMeaning>;
 /** Mirrors DEFAULT_SKILL_RETRIEVAL_WINDOW_DAYS on the server, which clients must not import. */
 const SKILL_RETRIEVAL_WINDOW_DAYS = 7;
 
+/**
+ * The rail prints the day a skill last changed. A fixed locale and UTC keep the served HTML and the
+ * hydrated client printing the same string, which a reader's own locale would not.
+ */
+const recentDateFormatter = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+
 const skillSortOptions = [...SKILL_DIRECTORY_SORT_OPTIONS];
 
 /**
@@ -178,6 +187,12 @@ export function SkillDirectoryRecent({ skills }: { skills: readonly RecentSkill[
   return (
     <div>
       <h2 className="astryx-heading level-2">Recently updated</h2>
+      {/* The rail is the grid's shortlist, so it carries what a card carries: the identifier the
+          CLI addresses, the lock state, and the day of the last change. Naming the order tells the
+          reader what "recently" measures, which a bare list of three titles never did. */}
+      <p className="mt-0 mb-0 max-w-prose text-sm text-[var(--color-text-secondary)]">
+        The three skills updated most recently, newest first, with the day of each change.
+      </p>
       <ul className="skill-retriever-list">
         {recent.map((skill) => (
           <li key={skill.slug}>
@@ -188,14 +203,26 @@ export function SkillDirectoryRecent({ skills }: { skills: readonly RecentSkill[
             >
               {skill.title}
             </a>
+            <code className="text-xs text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
+              {skill.slug}
+            </code>
             {skill.available ? null : (
               <span className="skill-card-lock">{formatRecentLockState(skill)}</span>
             )}
+            <span className="text-xs text-[var(--color-text-secondary)]">
+              {`Updated ${formatRecentDate(skill.updatedAt)}`}
+            </span>
           </li>
         ))}
       </ul>
     </div>
   );
+}
+
+/** The rail's date, or the raw value when the record carries something unparseable. */
+function formatRecentDate(updatedAt: string): string {
+  const date = new Date(updatedAt);
+  return Number.isNaN(date.getTime()) ? updatedAt : recentDateFormatter.format(date);
 }
 
 /** The rail's link name: the title, and why a locked skill stays closed. */
@@ -448,21 +475,38 @@ export function SkillDirectory({
             ) : null}
           </div>
           <div className="directory-heading-actions">
-            {/* The count is the shortcut into the view it counts; the picker beside it does the
-                same job for a reader who wants the whole list of choices. */}
+            {/* Both counts are the same kind of control, so neither reads as plain text beside a
+                button: each names the view it opens, and its own number stays the visible label.
+                The pickers beside them do the same job for a reader who wants every choice. */}
             {lockedCount ? (
-              <Button
-                aria-pressed={availability === "locked"}
-                label={`${lockedCount} locked`}
-                onClick={() =>
-                  void setDirectoryQuery({
-                    availability: availability === "locked" ? null : "locked",
-                  })
-                }
-                size="sm"
-                type="button"
-                variant="ghost"
-              />
+              <>
+                <Button
+                  aria-label={`Show only locked skills (${lockedCount})`}
+                  aria-pressed={availability === "locked"}
+                  label={`${lockedCount} locked`}
+                  onClick={() =>
+                    void setDirectoryQuery({
+                      availability: availability === "locked" ? null : "locked",
+                    })
+                  }
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                />
+                <Button
+                  aria-label={`Show only available skills (${availableCount})`}
+                  aria-pressed={availability === "available"}
+                  label={`${availableCount} available`}
+                  onClick={() =>
+                    void setDirectoryQuery({
+                      availability: availability === "available" ? null : "available",
+                    })
+                  }
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                />
+              </>
             ) : null}
             <Selector
               changeAction={async (value) => {
@@ -541,6 +585,7 @@ export function SkillDirectory({
                     }
                     retrievalCount={retrievalCounts[skill.slug] ?? 0}
                     scopeMeanings={scopeMeanings}
+                    searchTerms={searchTerms}
                     skill={skill}
                   />
                 );
@@ -579,6 +624,7 @@ export function SkillCard({
   onToggleRequest,
   retrievalCount,
   scopeMeanings,
+  searchTerms,
   skill,
 }: {
   animationOrder: number;
@@ -591,10 +637,14 @@ export function SkillCard({
   retrievalCount: number;
   /** What the missing scopes allow, keyed by scope key; a card explains only the keys it lists. */
   scopeMeanings?: SkillScopeMeanings | undefined;
+  /** The directory's search terms, so a filtered card says which of its own fields matched. */
+  searchTerms?: readonly string[];
   skill: DirectorySkill;
 }) {
   const resourceName = skill.source.type === "resource" ? skill.source.name.trim() : "";
   const preview = formatCardPreview(skill);
+  // A card the search returned states why, so a match through a scope key is not a mystery.
+  const matchReasons = searchTerms?.length ? formatMatchReasons(skill, searchTerms) : [];
   const titleId = `skill-${skill.slug}`;
   const style = {
     "--skill-card-animation-order": animationOrder,
@@ -652,6 +702,9 @@ export function SkillCard({
           </div>
         </div>
         {preview ? <p className="skill-card-preview">{preview}</p> : null}
+        {matchReasons.length ? (
+          <p className="skill-card-match">{`Matched ${joinReasons(matchReasons)}.`}</p>
+        ) : null}
         {!skill.available && skill.missingScopes.length ? (
           <>
             <p className="skill-card-missing-scopes">
@@ -745,10 +798,13 @@ function SkillCardUsage({
         aria-label={tooltip}
         className="skill-retrieval-flame"
         data-tier={tier?.key ?? "none"}
+        role="img"
         style={style}
       >
         <FlameIcon aria-hidden="true" />
-        <span>{`${count} ${count === 1 ? "use" : "uses"} · ${days} ${days === 1 ? "day" : "days"}`}</span>
+        {/* People, not events: the flame counts the people who retrieved the skill, and the
+            visible noun says so the way the accessible name already did. */}
+        <span>{`${count} ${count === 1 ? "person" : "people"} · ${days} ${days === 1 ? "day" : "days"}`}</span>
       </span>
     </Tooltip>
   );
@@ -805,22 +861,57 @@ function formatCardPreview(skill: DirectorySkill): string {
   return tail === -1 ? rest : rest.slice(0, tail).trim();
 }
 
-function skillMatchesSearch(skill: SearchableSkill, terms: readonly string[]): boolean {
-  if (terms.length === 0) return true;
-
-  const searchableText = [
+/**
+ * Why a filtered card is in the list: each of its own searchable fields the query reached, named
+ * with the value that matched, so "contract" resolving to a scope key is visible on the card. An
+ * empty list means the card is not a match, so the grid's filter and the card's sentence agree.
+ */
+function formatMatchReasons(skill: SearchableSkill, terms: readonly string[]): string[] {
+  if (terms.length === 0) return [];
+  const matches = (text: string) => {
+    const haystack = text.toLocaleLowerCase();
+    return haystack.length > 0 && terms.some((term) => haystack.includes(term));
+  };
+  const resource = getSkillSourceLabel(skill);
+  const resourceSlug = getResourceSearchSlug(skill);
+  const owner = skill.meta?.owner?.trim() ?? "";
+  // The same fields the sentence can name; a term that reaches none of them is not a match.
+  const searchable = [
     skill.title,
     skill.slug,
     skill.preview,
-    getSkillSourceLabel(skill),
-    getResourceSearchSlug(skill),
-    skill.meta?.owner ?? "",
+    resource,
+    resourceSlug,
+    owner,
     ...(skill.meta?.tags ?? []),
     ...skill.requiredScopes,
   ]
     .join(" ")
     .toLocaleLowerCase();
-  return terms.every((term) => searchableText.includes(term));
+  if (!terms.every((term) => searchable.includes(term))) return [];
+
+  const reasons: string[] = [];
+  if (matches(skill.title)) reasons.push("the title");
+  if (matches(skill.slug)) reasons.push("the identifier");
+  if (matches(skill.preview)) reasons.push("the description");
+  if (matches(resource) || matches(resourceSlug)) reasons.push(`the resource ${resource}`);
+  if (matches(owner)) reasons.push(`the owner ${owner}`);
+  const tags = uniqueTags(skill.meta?.tags ?? []).filter(matches);
+  if (tags.length) reasons.push(`the ${tags.length === 1 ? "tag" : "tags"} ${tags.join(", ")}`);
+  const scopes = skill.requiredScopes.filter(matches);
+  if (scopes.length) {
+    reasons.push(`the ${scopes.length === 1 ? "scope" : "scopes"} ${scopes.join(", ")}`);
+  }
+  return reasons;
+}
+
+function joinReasons(reasons: readonly string[]): string {
+  if (reasons.length <= 1) return reasons[0] ?? "";
+  return `${reasons.slice(0, -1).join(", ")} and ${reasons[reasons.length - 1]}`;
+}
+
+function skillMatchesSearch(skill: SearchableSkill, terms: readonly string[]): boolean {
+  return terms.length === 0 || formatMatchReasons(skill, terms).length > 0;
 }
 
 /** The resource name as a slug, so a search for "contract-service" still matches. */
