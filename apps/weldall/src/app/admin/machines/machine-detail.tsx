@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import type { AnyFieldApi } from "@tanstack/react-form";
 import { Card } from "@astryxdesign/core/Card";
@@ -48,6 +48,26 @@ export const MACHINE_TOKEN_FLOW =
 
 /** The guide that carries the full flow, at the address the documentation site serves. */
 export const MACHINE_AUTHENTICATION_DOCS_URL = "https://docs.weldall.ai/machine-authentication/";
+
+/**
+ * The token endpoint on an issuer. `server/oauth/constants.ts` composes the same URL, but it reads
+ * the server environment and cannot be imported into this client component.
+ * shortcut: the path is repeated here, move it into a client-safe module once a third surface needs it.
+ */
+export function machineTokenEndpoint(issuer: string): string {
+  return `${issuer}/api/auth/oauth2/token`;
+}
+
+const subscribeToNothing = () => () => undefined;
+
+/** The page origin; empty during server rendering, so the issuer then reads "this deployment". */
+function useOrigin(): string {
+  return useSyncExternalStore(
+    subscribeToNothing,
+    () => window.location.origin,
+    () => "",
+  );
+}
 
 /**
  * What a revocation takes away, in one sentence: the key and the machine that holds it by name,
@@ -278,6 +298,7 @@ export function MachineDetail({
   }, [accessForm, machineForm, machineQuery.data]);
 
   const machine = machineQuery.data;
+  const issuer = useOrigin();
   // The open machine names the tab and the h1, so both say which one it is.
   const title = isNew ? "Register machine" : (machine?.name ?? "Machine");
 
@@ -304,7 +325,7 @@ export function MachineDetail({
   }
 
   const accessOptions = accessOptionsQuery.data;
-  const lastUsedByKid = lastUsedByKeyId(tokenEventsQuery.data?.items ?? []);
+  const lastUsedByKid = lastUsedByKeyId(tokenEventsQuery.data?.items ?? [], machine?.keys ?? []);
   const resourceOptions = (accessOptions?.resources ?? []).map((resource) => ({
     value: resource.id,
     label: `${resource.name} — ${resource.resourceIdentifier}${resource.enabled ? "" : " (disabled)"}`,
@@ -369,6 +390,20 @@ export function MachineDetail({
                   Read the machine authentication guide.
                 </a>
               </Text>
+              <dl className="m-0 grid gap-2">
+                <div>
+                  <dt className="font-semibold">Issuer</dt>
+                  <dd className="m-0">
+                    <code className="select-all font-mono">{issuer || "this deployment"}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-semibold">Token endpoint</dt>
+                  <dd className="m-0">
+                    <code className="select-all font-mono">{machineTokenEndpoint(issuer)}</code>
+                  </dd>
+                </div>
+              </dl>
             </div>
             <Card padding={6}>
               <FormLayout>
@@ -771,14 +806,21 @@ function AccessOptionsError({ query }: { query: { error: { message: string } | n
 
 /**
  * The newest token each key signed, from the `machine_token.issued` events the audit log holds. A
- * key that signed no token in the window has no entry, which the row prints as Never.
+ * key that signed no token in the window has no entry, which the row prints as Never. A token
+ * cannot be signed before its key exists, so an event older than the key is not evidence of use.
  */
-function lastUsedByKeyId(events: ReadonlyArray<{ occurredAt: string; metadata?: unknown }>) {
+function lastUsedByKeyId(
+  events: ReadonlyArray<{ occurredAt: string; metadata?: unknown }>,
+  keys: ReadonlyArray<{ kid: string; createdAt: string }>,
+) {
+  const createdAtByKid = new Map(keys.map((key) => [key.kid, key.createdAt]));
   const lastUsed = new Map<string, string>();
   for (const event of events) {
     const metadata = event.metadata as { kid?: unknown } | null;
     const kid = metadata?.kid;
     if (typeof kid !== "string") continue;
+    const createdAt = createdAtByKid.get(kid);
+    if (createdAt && event.occurredAt < createdAt) continue;
     const current = lastUsed.get(kid);
     if (!current || event.occurredAt > current) lastUsed.set(kid, event.occurredAt);
   }
