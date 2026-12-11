@@ -60,6 +60,8 @@ vi.mock("@/trpc/react", () => {
           replace: { mutationOptions },
         },
         scopes: { options: { queryOptions: () => queryOptions("scopes") } },
+        resources: { list: { queryOptions: () => queryOptions("resources") } },
+        users: { get: { queryOptions: () => queryOptions("viewer") } },
       },
     }),
   };
@@ -74,7 +76,11 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: (options: { key: string }) =>
     options.key === "scopes"
       ? { data: mocks.scopeCatalog, error: null, isPending: false }
-      : { data: undefined, error: null, isPending: false },
+      : options.key === "resources"
+        ? { data: { items: [], total: 0 }, error: null, isPending: false }
+        : options.key === "viewer"
+          ? { data: { access: { effectiveScopes: [] } }, error: null, isPending: false }
+          : { data: undefined, error: null, isPending: false },
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 // The real action row portals into the page header, which no static render has; keep its children.

@@ -16,9 +16,11 @@ import { useQuery } from "@tanstack/react-query";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { ManagementBadge } from "@/components/admin/management-badge";
+import { authClient } from "@/lib/auth-client";
 import type { ResourceDto } from "@/server/admin/service";
 import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
+import { ScopeKey } from "../../_components/scope-key";
 import {
   isInteractiveTableTarget,
   OverflowFade,
@@ -69,8 +71,7 @@ function DiscoveryStatus({
   );
 }
 
-export function ResourcesTable() {
-  const router = useRouter();
+export function ResourcesTable() {  const router = useRouter();
   const trpc = useTRPC();
   const [{ q, page, sort: sorting }, setTableQuery] = useQueryStates(
     {
@@ -162,6 +163,16 @@ export function ResourcesTable() {
           ) : (
             <StatusBadge cause="switched-off" state="disabled" />
           ),
+      },
+      {
+        // The row answers "which of these can I reach" by naming each key, not by one word.
+        id: "scopes",
+        header: "Scopes",
+        size: 420,
+        minSize: 220,
+        maxSize: 560,
+        enableSorting: false,
+        cell: ({ row }) => <ResourceScopes resource={row.original} />,
       },
       {
         accessorKey: "skillDiscoveryEnabled",
@@ -339,4 +350,50 @@ export function ResourcesTable() {
 function sortingToResourceSort(sorting: SortingState) {
   const first = sorting[0] ?? { id: "name", desc: false };
   return `${first.id}.${first.desc ? "desc" : "asc"}` as "name.asc" | "name.desc";
+}
+
+/**
+ * The scopes one resource publishes, each with the sentence that says what it allows and whether
+ * the signed-in administrator holds it, so the row answers "which of these can I reach" rather
+ * than only whether the resource is reachable at all. The row owns this, so the table itself needs
+ * no catalogue and the two shared reads are deduplicated by the query client.
+ */
+function ResourceScopes({ resource }: { resource: ResourceDto }) {
+  const trpc = useTRPC();
+  const session = authClient.useSession();
+  const viewerId = session.data?.user.id;
+  const viewerQuery = useQuery({
+    ...trpc.admin.users.get.queryOptions({ id: viewerId ?? "" }),
+    enabled: Boolean(viewerId),
+  });
+  const scopeOptionsQuery = useQuery(trpc.admin.scopes.options.queryOptions());
+  const held = useMemo(
+    () => new Set<string>((viewerQuery.data?.access.effectiveScopes ?? []).map(({ key }) => key)),
+    [viewerQuery.data],
+  );
+  const descriptions = useMemo(
+    () => new Map((scopeOptionsQuery.data ?? []).map(({ key, description }) => [key, description])),
+    [scopeOptionsQuery.data],
+  );
+
+  if (resource.scopeKeys.length === 0) {
+    return (
+      <Text color="secondary" type="supporting">
+        This resource publishes no scopes.
+      </Text>
+    );
+  }
+  return (
+    <div className="grid gap-2">
+      {resource.scopeKeys.map((scopeKey) => (
+        <ScopeKey
+          description={descriptions.get(scopeKey) ?? ""}
+          held={held.has(scopeKey)}
+          key={scopeKey}
+          resource={resource.name}
+          scopeKey={scopeKey}
+        />
+      ))}
+    </div>
+  );
 }
