@@ -1,3 +1,4 @@
+import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import type { Metadata } from "next";
 import { HerocrumbsTitle } from "../../_components/herocrumbs";
@@ -13,9 +14,18 @@ export default function ScopesPage() {
   return (
     <>
       <HerocrumbsTitle title={title} />
+      {/* The count the table prints holds two kinds, and each kind has its own list, so both kinds
+          are named and linked here. The total itself is printed once, by the table. */}
       <Text as="p" color="secondary">
-        The Assignments column counts email assignments and group assignments. Machine clients hold
-        scopes too, and their grants are not counted.
+        The Assignments column counts{" "}
+        <Link href="/admin/assignments" className="underline">
+          email assignments
+        </Link>{" "}
+        and{" "}
+        <Link href="/admin/group-assignments" className="underline">
+          group assignments
+        </Link>
+        . Machine clients hold scopes too, and their grants are not counted.
       </Text>
       <ScopesTable />
     </>

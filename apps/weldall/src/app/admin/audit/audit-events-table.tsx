@@ -33,12 +33,9 @@ import {
 } from "@tanstack/react-table";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { AUDIT_EVENT_TYPES, type AuditEventDto, type AuditEventType } from "@/lib/audit";
-import {
-  auditEventCopy,
-  auditResultCountText,
-  formatAuditTimestamp,
-} from "@/lib/audit-event-labels";
+import { auditEventCopy, auditResultCountText } from "@/lib/audit-event-labels";
 import { useTRPC } from "@/trpc/react";
+import { formatTimestamp, timestampDateTime } from "../../_components/format-timestamp";
 import { FixtureBadge, isFixtureEmail } from "../fixture-badge";
 import {
   isInteractiveTableTarget,
@@ -86,11 +83,6 @@ const OBJECT_ROUTES: Record<string, { path: string; takesId?: true }> = {
   connection: { path: "/admin/connections", takesId: true },
   cli_settings: { path: "/admin/cli" },
 };
-// The stored timestamp is UTC; the zone is printed so a reader does not have to assume one.
-const zonedTimestamp = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "long",
-});
 type AuditRow = Omit<AuditEventDto, "metadata"> & {
   metadata?: unknown;
   subjectLabel?: string | null;
@@ -204,9 +196,9 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         cell: ({ getValue }) => (
           <time
             className="inline-block min-w-[14rem] whitespace-nowrap"
-            dateTime={getValue<string>()}
+            dateTime={timestampDateTime(getValue<string>())}
           >
-            {zonedTimestamp.format(new Date(getValue<string>()))}
+            {formatTimestamp(getValue<string>())}
           </time>
         ),
       },
@@ -659,7 +651,7 @@ function auditAssignmentHref(event: AuditRow): string | null {
  */
 function auditRowName(event: AuditRow): string {
   return [
-    `Occurred: ${formatAuditTimestamp(event.occurredAt)}`,
+    `Occurred: ${formatTimestamp(event.occurredAt)}`,
     `Type: ${auditEventCopy(event.eventType).label} (${event.eventType})`,
     `User / actor: ${event.actorEmail ?? event.actorId}`,
     `Outcome: ${event.outcome}`,
