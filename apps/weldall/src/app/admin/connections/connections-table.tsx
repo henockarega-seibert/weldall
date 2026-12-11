@@ -37,6 +37,7 @@ import {
 } from "./connection-view";
 
 import { SharedConnectionForm } from "./shared-connection-form";
+import { connectorAndConnection } from "@/lib/connector-vocabulary";
 
 const emptyConnections: ConnectionRow[] = [];
 
@@ -88,24 +89,30 @@ export type ColumnLegendEntry = readonly [column: string, meaning: string];
 export function ColumnLegend({
   entries,
   summary,
+  ariaLabel,
   children,
 }: {
   entries: readonly ColumnLegendEntry[];
   /** The clause after the shared heading; a page adds only what its own table adds. */
   summary?: string;
+  /** The definition list's landmark name, for a page whose tests pin it. */
+  ariaLabel?: string;
   children?: ReactNode;
 }) {
   return (
     <details className="admin-explainer-disclosure">
       <summary className="cursor-pointer text-sm">What the columns mean{summary}</summary>
-      <div className="flex flex-col gap-1 pt-2">
+      <dl aria-label={ariaLabel} className="m-0 flex flex-col gap-1 pt-2">
         {entries.map(([column, meaning]) => (
-          <Text color="secondary" key={column}>
-            <strong>{column}</strong> {meaning}
-          </Text>
+          <div key={column}>
+            <dt className="inline font-semibold">{column}</dt>{" "}
+            <dd className="m-0 inline">
+              <Text color="secondary">{meaning}</Text>
+            </dd>
+          </div>
         ))}
         {children}
-      </div>
+      </dl>
     </details>
   );
 }
@@ -156,13 +163,8 @@ const accessLegend: readonly LegendEntry[] = [
 const storageModel =
   "Weldall encrypts every connection credential at rest and keeps the wrapping key outside the database: Local environment key wraps it with the deployment's WELDALL_CONNECTOR_KEK variable, OpenBao wraps it with one Transit key per connector, and Weldall rotates neither.";
 
-/**
- * The two words this page and /admin/connectors both use, defined in one place. The connectors page
- * is where the navigation puts a reader first, so it prints this pair in its legend heading; this
- * page prints the same string in its legend body.
- */
-export const connectorAndConnection =
-  "A connector is one provider integration; a connection is one stored credential for one account at the provider that connector reaches.";
+// Defined in a server-safe module so the public /connectors page prints the same pair.
+export { connectorAndConnection };
 
 /** One sentence per column, in the order the columns print. */
 const connectionColumnLegend: readonly ColumnLegendEntry[] = [
