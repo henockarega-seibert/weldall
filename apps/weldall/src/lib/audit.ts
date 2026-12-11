@@ -42,6 +42,7 @@ export const AUDIT_EVENT_TYPES = [
   "iac.object.imported",
   "iac.object.unmanaged",
   "iac.state.moved",
+  "audit.exported",
 ] as const;
 
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number];

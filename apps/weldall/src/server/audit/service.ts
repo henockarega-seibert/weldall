@@ -336,12 +336,8 @@ const auditExportQuery = z.object({
   sort: z.enum(["occurredAt.asc", "occurredAt.desc"]).default("occurredAt.desc"),
 });
 
-/**
- * The export records itself. `lib/audit.ts` owns the event vocabulary and does not list this type
- * yet, so it is added here; once that list carries it, fold it in and delete the spread.
- */
+/** The export records itself; the vocabulary in `lib/audit.ts` owns this member. */
 export const AUDIT_EXPORT_EVENT_TYPE = "audit.exported";
-const recordedEventTypes = [...AUDIT_EVENT_TYPES, AUDIT_EXPORT_EVENT_TYPE] as const;
 
 /** What a reader needs to reconcile the file with the screen: the filters and how many rows left. */
 const auditExportMetadata = z
@@ -404,11 +400,11 @@ const metadataSchemas = {
   "iac.object.imported": iacMetadata,
   "iac.object.unmanaged": iacMetadata,
   "iac.state.moved": iacMetadata,
-} satisfies Record<(typeof recordedEventTypes)[number], z.ZodType>;
+} satisfies Record<AuditEventType, z.ZodType>;
 
 const auditInputSchema = z
   .object({
-    eventType: z.enum(recordedEventTypes),
+    eventType: z.enum(AUDIT_EVENT_TYPES),
     actorType: z.enum(["user", "oauth_client", "machine", "anonymous"]),
     actorId: safeText,
     actorEmail: z.string().email().max(320).optional(),
@@ -451,7 +447,7 @@ const auditInputSchema = z
   });
 
 export interface AuditEventInput {
-  eventType: AuditEventType | typeof AUDIT_EXPORT_EVENT_TYPE;
+  eventType: AuditEventType;
   actorType: AuditActorType;
   actorId: string;
   actorEmail?: string;
