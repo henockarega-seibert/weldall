@@ -11,6 +11,8 @@ import {
   SideNavSection,
   useSideNavCollapse,
 } from "@astryxdesign/core/SideNav";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { authClient } from "@/lib/auth-client";
 import { useThemeMode } from "../providers";
@@ -64,6 +66,25 @@ const navGroups: { title: string; items: NavEntry[] }[] = [
   },
 ];
 
+/**
+ * The one verb an admin filter uses. The public directory searches; the admin finds, which is the
+ * verb ten page filters already read, so the shell's own search joins them rather than giving the
+ * admin a second verb for one action.
+ */
+export const ADMIN_FILTER_VERB = "Find";
+
+/** The sections a nav query keeps, dropping the ones it empties. */
+export function filterNavGroups(query: string) {
+  const term = query.trim().toLocaleLowerCase();
+  if (!term) return navGroups;
+  return navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => item.label.toLocaleLowerCase().includes(term)),
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
 /** The id the shell's own skip link points at. */
 const SHELL_MAIN_ID = "astryx-app-shell-main";
 
@@ -87,7 +108,9 @@ export function AdminFrame({
   const pathname = usePathname();
   const { mode, toggleMode } = useThemeMode();
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [navQuery, setNavQuery] = useState("");
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const navSections = filterNavGroups(navQuery);
   const operationToast = useOperationToast();
   useEffect(() => focusSkipTarget(document), []);
   const selected = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
@@ -154,6 +177,21 @@ export function AdminFrame({
             }
             style={{ width: "100%" }}
           >
+            {/* The nav is the shell's search: every admin page is reachable by name from here. */}
+            {isCollapsed ? null : (
+              <div className="px-3 pb-2">
+                <TextInput
+                  hasClear
+                  isLabelHidden
+                  label={`${ADMIN_FILTER_VERB} admin pages`}
+                  onChange={setNavQuery}
+                  placeholder={`${ADMIN_FILTER_VERB} admin pages…`}
+                  startIcon="search"
+                  value={navQuery}
+                  width="100%"
+                />
+              </div>
+            )}
             <SideNavSection
               title="Overview"
               isHeaderHidden
@@ -176,7 +214,7 @@ export function AdminFrame({
                 />
               ) : null}
             </SideNavSection>
-            {navGroups.map((group) => (
+            {navSections.map((group) => (
               <SideNavSection
                 key={group.title}
                 title={group.title}
@@ -187,6 +225,11 @@ export function AdminFrame({
                 ))}
               </SideNavSection>
             ))}
+            {navSections.length === 0 ? (
+              <Text color="secondary" type="supporting">
+                No admin page matches “{navQuery.trim()}”.
+              </Text>
+            ) : null}
           </SideNav>
         </div>
       }
