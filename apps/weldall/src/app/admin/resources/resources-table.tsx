@@ -20,6 +20,7 @@ import { authClient } from "@/lib/auth-client";
 import type { ResourceDto } from "@/server/admin/service";
 import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
+import { GrantScopeLink } from "../../_components/request-access";
 import { ScopeKey } from "../../_components/scope-key";
 import {
   isInteractiveTableTarget,
@@ -383,6 +384,10 @@ function ResourceScopes({ resource }: { resource: ResourceDto }) {
       </Text>
     );
   }
+  // A row the reader can reach nothing through still says what it takes to reach it, in the same
+  // unit and the same words the scopes page uses for a grant.
+  const missingScopes = resource.scopeKeys.filter((scopeKey) => !held.has(scopeKey));
+  const isLocked = missingScopes.length === resource.scopeKeys.length;
   return (
     <div className="grid gap-2">
       {resource.scopeKeys.map((scopeKey) => (
@@ -394,6 +399,14 @@ function ResourceScopes({ resource }: { resource: ResourceDto }) {
           scopeKey={scopeKey}
         />
       ))}
+      {isLocked ? (
+        <div className="grid gap-1">
+          <Text color="secondary" type="supporting">
+            {`You hold none of the scopes ${resource.name} publishes, so nothing here is open to you yet.`}
+          </Text>
+          <GrantScopeLink scopes={missingScopes} />
+        </div>
+      ) : null}
     </div>
   );
 }
