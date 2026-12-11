@@ -184,6 +184,11 @@ export const AUDIT_EVENT_COPY: Record<AuditEventType, AuditEventCopy> = {
     label: "IaC state moved",
     description: "An object's IaC state was moved to a different workspace path.",
   },
+  "audit.exported": {
+    label: "Audit log exported",
+    description:
+      "An administrator saved the audit rows matching a filter as a CSV file, and the export recorded itself.",
+  },
 };
 
 export function auditEventCopy(eventType: string): AuditEventCopy {
