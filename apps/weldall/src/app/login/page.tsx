@@ -60,6 +60,15 @@ export default async function Login({
             <div data-appear>
               <LoginOptions providers={loginProviders} />
             </div>
+            {/* A refused sign-in leaves the provider as the only record, so the page names where
+                the person who cannot sign in finds the reason. */}
+            <div data-appear>
+              <Text color="secondary">
+                If a sign-in is refused, Weldall writes no audit event for it. Your login
+                provider&apos;s own sign-in log records the refusal and the reason: check it to
+                learn why.
+              </Text>
+            </div>
           </VStack>
         </AppearanceSequence>
       </main>

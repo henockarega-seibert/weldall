@@ -139,7 +139,12 @@ export default async function SkillsPage() {
         />
       </DirectoryHeader>
       <main className="skill-directory-main">
-        {/* The first screen a signed-in person sees, so the product names itself before the list. */}
+        {/* The first screen a signed-in person sees, so the product names the outcome before the
+            list, and the plumbing sentence follows it rather than opening the page. */}
+        <p className="mb-6 mt-0 max-w-prose text-sm leading-relaxed">
+          Your team runs prepared agent tasks against company systems; Weldall decides who may use
+          which ones and records what was used.
+        </p>
         <p className="mb-6 mt-0 max-w-prose text-sm leading-relaxed">
           Weldall is the access layer between your agents and your company&apos;s APIs: it publishes
           the skills those agents can use and decides which scopes each person, group and machine
