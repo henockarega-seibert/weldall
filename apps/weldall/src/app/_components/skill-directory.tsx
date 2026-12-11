@@ -90,17 +90,22 @@ export function SkillDirectorySearch() {
   );
 
   return (
-    <TextInput
-      hasClear
-      isLabelHidden
-      label="Search skills"
-      onChange={(value) => void setDirectoryQuery({ q: value || null })}
-      placeholder="Search skills"
-      size="lg"
-      startIcon="search"
-      value={query}
-      width="100%"
-    />
+    // The field sits in a search landmark so a reader moving by landmark reaches it, and the
+    // hidden label names the field itself, so the clear control reads "Clear Search" rather than
+    // repeating the placeholder.
+    <search aria-label="Search skills">
+      <TextInput
+        hasClear
+        isLabelHidden
+        label="Search"
+        onChange={(value) => void setDirectoryQuery({ q: value || null })}
+        placeholder="Search skills"
+        size="lg"
+        startIcon="search"
+        value={query}
+        width="100%"
+      />
+    </search>
   );
 }
 
