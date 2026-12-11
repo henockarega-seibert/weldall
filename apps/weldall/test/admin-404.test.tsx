@@ -156,7 +156,7 @@ describe("access-denied preview", () => {
     const html = renderToStaticMarkup(await AccessDeniedPage());
 
     expect(html).toContain(
-      `Please grant the weldall:administer scope to ${administrator} so I can open /admin.`,
+      "Please grant the weldall:administer scope to the person who sends this request so I can open /admin.",
     );
     expect(html).toContain("Send this to a Weldall administrator.");
     expect(html).toContain("Copy request");

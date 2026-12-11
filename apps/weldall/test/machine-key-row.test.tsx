@@ -248,7 +248,9 @@ describe("development machine key id", () => {
   it("writes the key id the machine page prints", async () => {
     const kids = await seededMachineKid();
     expect(kids.length).toBeGreaterThan(0);
-    for (const kid of kids) expect(kid).toBe(machineKid);
+    // seed.dev.ts writes the key row from DEV_M2M_SIGNING_KID, so the events follow the same value.
+    const expected = process.env.DEV_M2M_SIGNING_KID ?? DEVELOPMENT_MACHINE_KID;
+    for (const kid of kids) expect(kid).toBe(expected);
     // The default is the kid the seeded machine row carries, so the audit row and the page agree.
     expect(DEVELOPMENT_MACHINE_KID).toBe(machineKid);
   });

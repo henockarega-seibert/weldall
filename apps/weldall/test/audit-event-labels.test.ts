@@ -12,6 +12,7 @@ import {
   auditResultCountText,
   formatAuditTimestamp,
 } from "../src/lib/audit-event-labels";
+import { formatTimestamp } from "../src/app/_components/format-timestamp";
 
 const mocks = vi.hoisted(() => ({
   useQuery: vi.fn(),
@@ -154,7 +155,7 @@ describe("audit page", () => {
   it("names each row by its fields and each expander by the action it opens", () => {
     const html = renderToStaticMarkup(createElement(AuditPage));
     const fields = [
-      `Occurred: ${formatAuditTimestamp(event.occurredAt)}`,
+      `Occurred: ${formatTimestamp(event.occurredAt)}`,
       "Type: ID-JAG issued (id_jag.issued)",
       "User / actor: alice@example.com",
       "Outcome: success",
@@ -162,9 +163,9 @@ describe("audit page", () => {
     ].join("; ");
 
     expect(html).toContain(`aria-label="${fields}"`);
-    expect(html).toContain(`aria-label="Show details for ${fields}"`);
-    // One comma sentence cannot stand in for the fields.
-    expect(html).not.toContain('aria-label="Show details for ID-JAG issued"');
+    expect(html).toContain('aria-label="Show details for this event"');
+    // The row header names the object; the expander names only what it does.
+    expect(html).toContain(`aria-label="${event.subjectId}"`);
   });
 
   it("keeps the raw event code as secondary text on the row", () => {

@@ -234,9 +234,9 @@ describe("audit row header", () => {
 
     expect(name).toBe("expense-helper");
     expect(name).not.toContain("Show details");
-    // The verb stays on the control that performs it, which still names its own row.
-    expect(header.content).toContain('aria-label="Show details for ');
-    expect(header.content).toContain("expense-helper");
+    // The verb stays on the control that performs it; the row header names the object.
+    expect(header.content).toContain('aria-label="Show details for this event"');
+    expect(header.content).not.toContain("expense-helper");
   });
 
   it("carries the object in the row's name, after its fields", () => {

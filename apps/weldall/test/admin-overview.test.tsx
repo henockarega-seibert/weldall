@@ -465,13 +465,12 @@ describe("login providers access statement", () => {
 });
 
 describe("group assignments access gate", () => {
-  it("disables Create group assignment with a stated reason and a link until a provider exists", async () => {
+  it("states the prerequisite and links the fix until a provider exists", async () => {
     dbMocks.groupProviderCount.mockResolvedValue(0);
 
     const html = renderToStaticMarkup(await GroupAssignmentsRoute());
 
-    expect(html).toContain("Create group assignment");
-    expect(html).toMatch(/disabled/i);
+    expect(html).toContain("Group assignments need a group provider.");
     expect(html).toContain("a group provider has to exist first");
     expect(html).toContain("The group path is optional.");
     expect(html).toContain("An email assignment grants the same scopes to one person by address");

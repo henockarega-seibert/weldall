@@ -334,7 +334,7 @@ describe("permission columns", () => {
   it("names the connector column for what it can request, never the granted set", () => {
     const columns = headers(renderConnectors());
 
-    expect(columns).toContain("Permissions it can request");
+    expect(columns).toContain("Scopes it can request");
     expect(columns).not.toContain("Permissions");
     expect(columns).not.toContain("Granted permissions (Reaches)");
   });
@@ -342,7 +342,7 @@ describe("permission columns", () => {
   it("labels the connection permission columns requested and granted", () => {
     mocks.connections = [connection];
     expect(headers(renderToStaticMarkup(<ConnectionsTable />))).toEqual(
-      expect.arrayContaining(["Requested permissions", "Granted permissions (Reaches)"]),
+      expect.arrayContaining(["Requested scopes", "Granted scopes"]),
     );
   });
 

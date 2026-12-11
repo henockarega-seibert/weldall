@@ -135,7 +135,7 @@ describe("connector permissions column", () => {
       }),
     ];
     const html = renderToStaticMarkup(<ManagedConfiguration />);
-    expect(html).toContain("Permissions");
+    expect(html).toContain("Scopes");
     expect(html).toContain("Read your mail");
     expect(html).toContain("vendor:custom-permission");
     expect(html).toContain("View Jira issue data");

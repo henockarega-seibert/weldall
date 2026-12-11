@@ -181,7 +181,7 @@ describe("connections table", () => {
     mocks.connections = [supportInbox, scoped];
     const html = renderToStaticMarkup(<ConnectionsTable />);
     const headers = [...html.matchAll(/<th\b[\s\S]*?<\/th>/g)].map((match) => match[0]);
-    expect(headers.some((header) => header.includes("Reaches"))).toBe(true);
+    expect(headers.some((header) => header.includes("Granted scopes"))).toBe(true);
     expect(headers.some((header) => header.includes("Audience"))).toBe(true);
     const text = readableText(html);
     expect(text).toContain("support@example.com");
@@ -205,7 +205,7 @@ describe("connections table", () => {
     mocks.connections = [unlabeled, credentialless];
     const text = readableText(renderToStaticMarkup(<ConnectionsTable />));
     expect(text).toContain("custom:permission");
-    expect(text).toContain("No permissions recorded");
+    expect(text).toContain("No scopes recorded");
   });
 });
 

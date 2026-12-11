@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AUDIT_UNRECORDED_GROUPS, formatAuditTimestamp } from "../src/lib/audit-event-labels";
+import { AUDIT_UNRECORDED_GROUPS } from "../src/lib/audit-event-labels";
 
 const mocks = vi.hoisted(() => ({
   useQuery: vi.fn(),
@@ -81,6 +81,14 @@ function detailNames(html: string) {
   return [...html.matchAll(/aria-label="Show details for ([^"]*)"/g)].map((match) => match[1]);
 }
 
+/** The row header cells' accessible names, one per row. */
+function rowHeaderNames(html: string) {
+  return [...html.matchAll(/<th\b[^>]*>/g)]
+    .map((match) => match[0])
+    .filter((tag) => tag.includes('scope="row"'))
+    .map((tag) => tag.match(/aria-label="([^"]*)"/)?.[1] ?? "");
+}
+
 /** The subject cell is the last column, so its cell is the last one of the row. */
 function subjectCell(rowHtml: string) {
   return rowHtml.split("<td").at(-1) ?? "";
@@ -106,16 +114,19 @@ describe("audit row action name", () => {
       subjectLabel: "supplier-negotiation",
     });
 
-    const names = detailNames(renderTable([first, second]));
+    const names = rowHeaderNames(renderTable([first, second]));
 
     expect(names).toHaveLength(2);
     expect(new Set(names).size).toBe(2);
-    expect(names[0]).toContain(formatAuditTimestamp(first.occurredAt));
-    expect(names[0]).toContain("expense-helper");
-    expect(names[1]).toContain(formatAuditTimestamp(second.occurredAt));
-    expect(names[1]).toContain("supplier-negotiation");
+    expect(names[0]).toBe("expense-helper");
+    expect(names[1]).toBe("supplier-negotiation");
     // The event type alone is what named 184 rows alike, so it cannot be the whole name.
-    expect(names[0]).not.toBe("Show details for Skill added");
+    expect(names[0]).not.toBe("Skill added");
+    // The expander names only its action, not the whole row.
+    expect(detailNames(renderTable([first, second]))).toEqual([
+      "this event",
+      "this event",
+    ]);
   });
 
   it("keeps the name unique when two rows share a type and an instant", () => {
@@ -127,9 +138,9 @@ describe("audit row action name", () => {
       subjectLabel: "supplier-negotiation",
     });
 
-    const names = detailNames(renderTable([first, second]));
+    const names = rowHeaderNames(renderTable([first, second]));
 
-    expect(new Set(names).size).toBe(2);
+    expect(names).toEqual(["expense-helper", "supplier-negotiation"]);
   });
 });
 

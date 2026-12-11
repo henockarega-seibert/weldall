@@ -183,7 +183,7 @@ describe("assignments and machines table wrapper", () => {
     const region = regionAttributes(html);
 
     expect(region("role")).toBe("region");
-    expect(region("aria-label")).toBe("Scope assignments");
+    expect(region("aria-label")).toBe("Scope assignments, scrollable");
     expect(region("tabindex")).toBe("0");
     expect(html.match(/role="region"/g)).toHaveLength(1);
     expect(html).toMatch(/<table[^>]*aria-label="Scope assignments"/);
@@ -197,7 +197,7 @@ describe("assignments and machines table wrapper", () => {
     const region = regionAttributes(html);
 
     expect(region("role")).toBe("region");
-    expect(region("aria-label")).toBe("Machine clients");
+    expect(region("aria-label")).toBe("Machine clients, scrollable");
     expect(region("tabindex")).toBe("0");
     expect(html.match(/role="region"/g)).toHaveLength(1);
     expect(html).toMatch(/<table[^>]*aria-label="Machine clients"/);
