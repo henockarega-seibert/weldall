@@ -8,7 +8,11 @@ import {
 import type { Metadata } from "next";
 import { AuditEventsTable } from "./audit-events-table";
 
-export const metadata: Metadata = { title: "Audit logs" };
+// The nav item that opens this page reads "Audit logs", and the admin chrome renders that same
+// name as the heading and the tab. The page names the log once, here, and never a second way.
+const title = "Audit logs";
+
+export const metadata: Metadata = { title };
 
 /**
  * The coverage list is shared with the server and still spells this page "CLI settings", while the
@@ -46,7 +50,7 @@ export default function AuditPage() {
       <section className="grid grid-cols-1 gap-2" aria-labelledby="audit-coverage-title">
         <div className="grid gap-1">
           <h2 className="m-0 text-xl font-semibold" id="audit-coverage-title">
-            What this log records
+            What the audit log records
           </h2>
           <Text color="secondary">
             {AUDIT_EVENT_TYPES.length} event types are recorded. Each row names the event in plain
