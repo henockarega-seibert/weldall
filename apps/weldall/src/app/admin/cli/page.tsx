@@ -87,7 +87,7 @@ export default function CliPage() {
           </div>
         </dl>
         <Text color="secondary">
-          To install the CLI, point it at this issuer and sign in, follow the{" "}
+          To install the CLI, point it at this issuer and sign in. Then follow the{" "}
           <Link href="/install.md" className="underline">
             CLI install guide
           </Link>
@@ -111,6 +111,10 @@ export default function CliPage() {
           appendix alone.
         </Text>
       </section>
+      <Text color="secondary">
+        The two logo URLs below replace the Weldall wordmark at the top left of the header on the
+        public pages, and the dark-mode URL is used instead when dark mode is on.
+      </Text>
       <CliSettings />
     </>
   );
