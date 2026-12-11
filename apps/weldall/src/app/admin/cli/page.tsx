@@ -94,6 +94,23 @@ export default function CliPage() {
           .
         </Text>
       </section>
+      <section className="grid gap-2" aria-labelledby="cli-session-title">
+        <Heading level={2} id="cli-session-title">
+          Session and appendix
+        </Heading>
+        <Text color="secondary">
+          Signing in gives the CLI a one-hour access token, which it refreshes before it expires,
+          and a 30-day refresh token. Both stay on the device until{" "}
+          <code className="select-all font-mono">weldall logout</code> removes them.
+        </Text>
+        <Text color="secondary">
+          The appendix below is organization-wide instruction text. The CLI fetches it with the
+          instructions of the groups that resolve for the signed-in person from{" "}
+          <code className="select-all font-mono">/api/me/cli</code> and prints the combined text
+          under Organization instructions in its help header. The 100,000-character limit covers the
+          appendix alone.
+        </Text>
+      </section>
       <CliSettings />
     </>
   );

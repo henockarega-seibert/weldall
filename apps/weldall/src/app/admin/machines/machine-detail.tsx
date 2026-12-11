@@ -39,6 +39,17 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
 const TOKEN_EVENT_WINDOW = 200;
 
 /**
+ * How a machine turns a registered key into a token, in one paragraph. The page lists keys and
+ * grants without saying what the machine does with them, so the flow is stated where it applies.
+ * The grant, the assertion and the lifetime are the ones `server/oauth/machine.ts` serves.
+ */
+export const MACHINE_TOKEN_FLOW =
+  "A machine obtains a token at the token endpoint with the OAuth 2.0 client credentials grant. It signs a short-lived RFC 7523 private_key_jwt assertion with its registered key and sends a matching DPoP proof with the request. Weldall returns a five-minute access token for the single resource the request names, and no refresh token, so the machine asks for a new token when the current one expires.";
+
+/** The guide that carries the full flow, at the address the documentation site serves. */
+export const MACHINE_AUTHENTICATION_DOCS_URL = "https://docs.weldall.ai/machine-authentication/";
+
+/**
  * What a revocation takes away, in one sentence: the key and the machine that holds it by name,
  * what stops working, and that nothing brings it back. The resource delete dialog states the same
  * three things in the same shape.
@@ -346,6 +357,17 @@ export function MachineDetail({
                 {machine
                   ? `Version ${machine.version} · Updated ${dateFormatter.format(new Date(machine.updatedAt))}`
                   : "Register a machine client with its initial public key and allowed access."}
+              </Text>
+              <Text color="secondary">
+                {MACHINE_TOKEN_FLOW}{" "}
+                <a
+                  className="underline"
+                  href={MACHINE_AUTHENTICATION_DOCS_URL}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  Read the machine authentication guide.
+                </a>
               </Text>
             </div>
             <Card padding={6}>
