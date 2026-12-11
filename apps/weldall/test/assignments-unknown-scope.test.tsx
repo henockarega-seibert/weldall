@@ -99,12 +99,12 @@ describe("an unknown scope key in the assignments filter", () => {
     expect(status).toContain("0 of 2 scope assignments that hold weldall:nope.");
   });
 
-  it("offers the nearest real key and a link to the scope catalogue", () => {
+  it("names no nearest key when every catalogue key is far, and still links the catalogue", () => {
     const status = statusLine(renderAssignments({ scope: "weldall:nope" }));
 
-    expect(status).toContain("The nearest key is");
-    expect(status).toContain('href="/admin/assignments?scope=weldall:login"');
-    expect(status).toContain(">weldall:login</span></a>");
+    expect(status).not.toContain("The nearest key is");
+    expect(status).not.toContain('href="/admin/assignments?scope=weldall:login"');
+    expect(status).not.toContain(">weldall:login</span></a>");
     expect(status).toContain('href="/admin/scopes"');
   });
 
@@ -129,10 +129,10 @@ describe("an unknown scope key in the assignments filter", () => {
 });
 
 describe("unknownScopeNotice", () => {
-  it("returns the closest catalogue key for a key no scope defines", () => {
+  it("names no nearest key when the closest catalogue key is too far to be a typo", () => {
     expect(unknownScopeNotice("weldall:nope", ["expenses:read", "weldall:login"])).toEqual({
       key: "weldall:nope",
-      nearest: "weldall:login",
+      nearest: null,
     });
   });
 

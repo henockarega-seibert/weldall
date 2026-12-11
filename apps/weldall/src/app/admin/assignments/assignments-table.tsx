@@ -108,13 +108,22 @@ export function AssignmentsTable() {
       {
         accessorKey: "updatedAt",
         header: "Updated",
-        size: 300,
-        minSize: 220,
-        maxSize: 420,
-        cell: ({ getValue }) => (
-          <time className="whitespace-nowrap">
-            {dateFormatter.format(new Date(getValue<string>()))}
-          </time>
+        size: 400,
+        minSize: 260,
+        maxSize: 520,
+        cell: ({ row, getValue }) => (
+          <div className="flex flex-nowrap items-center gap-3 whitespace-nowrap">
+            <time>{dateFormatter.format(new Date(getValue<string>()))}</time>
+            <Link
+              className="underline"
+              href={assignmentAuditHref(row.original.email)}
+              label={`Audit history for ${row.original.email}`}
+            >
+              <Text color="secondary" size="sm">
+                Audit history
+              </Text>
+            </Link>
+          </div>
         ),
       },
     ],
@@ -181,7 +190,11 @@ export function AssignmentsTable() {
               />
             </>
           ) : null}
-          <Button href="/admin/assignments/new" label="Create assignment" variant="primary" />
+          <Button
+            href="/admin/assignments/new"
+            label="Create scope assignment"
+            variant="primary"
+          />
         </div>
       </HerocrumbsActions>
 
@@ -269,7 +282,7 @@ export function AssignmentsTable() {
           {/* A filtered list cannot page: the server pages by email, not by scope. */}
           {scopeKey ? null : (
             <Pagination
-              label="Assignment pages"
+              label="Scope assignment pages"
               onChange={(nextPage) => void setTableQuery({ page: nextPage })}
               page={page}
               pageSize={PAGE_SIZE}
@@ -307,11 +320,17 @@ function UnknownScopeNotice({ scopeKey }: { scopeKey: string }) {
   return (
     <>
       {" "}
-      {notice.key} is not a scope in this deployment. The nearest key is{" "}
-      <Link href={assignmentScopeHref(notice.nearest)} className="underline">
-        {notice.nearest}
-      </Link>
-      {". "}
+      {notice.key} is not a scope in this deployment.
+      {notice.nearest ? (
+        <>
+          {" "}
+          The nearest key is{" "}
+          <Link href={assignmentScopeHref(notice.nearest)} className="underline">
+            {notice.nearest}
+          </Link>
+          {"."}
+        </>
+      ) : null}{" "}
       <Link href="/admin/scopes" className="underline">
         Admin scopes
       </Link>{" "}
@@ -320,14 +339,18 @@ function UnknownScopeNotice({ scopeKey }: { scopeKey: string }) {
   );
 }
 
+/** How many edits still read as a typo; the CLI's "Did you mean" hint uses the same bound. */
+const NEAREST_KEY_MAX_DISTANCE = 2;
+
 /**
- * The notice for a `?scope=` key no scope defines: the key itself and the catalogue key closest to
- * it, so a typo has somewhere to go. Null when the key is defined or the catalogue cannot answer.
+ * The notice for a `?scope=` key no scope defines: the key itself and, when one is close enough to
+ * be a typo, the catalogue key nearest to it. Null when the key is defined or the catalogue cannot
+ * answer, because an empty catalogue says nothing about the key.
  */
 export function unknownScopeNotice(
   scopeKey: string | null,
   catalogue: readonly string[],
-): { key: string; nearest: string } | null {
+): { key: string; nearest: string | null } | null {
   if (!scopeKey || catalogue.includes(scopeKey)) return null;
   let nearest: string | null = null;
   let nearestDistance = Number.POSITIVE_INFINITY;
@@ -338,8 +361,13 @@ export function unknownScopeNotice(
       nearestDistance = distance;
     }
   }
-  // An empty catalogue says nothing about the key, so the page keeps the quoted-key wording.
-  return nearest === null ? null : { key: scopeKey, nearest };
+  if (nearest === null) return null;
+  // A key further off is a different scope, not a typo of this one, so the notice names no
+  // suggestion rather than sending the reader to a key they never meant.
+  return {
+    key: scopeKey,
+    nearest: nearestDistance <= NEAREST_KEY_MAX_DISTANCE ? nearest : null,
+  };
 }
 
 /** Levenshtein distance, one row at a time, so one key pair costs O(shorter key) memory. */
@@ -360,6 +388,14 @@ export function assignmentResultCountText(total: number, hasFilters: boolean) {
   const noun = total === 1 ? "scope assignment" : "scope assignments";
   if (!hasFilters) return `${total} ${noun} in total.`;
   return `${total} ${noun} ${total === 1 ? "matches" : "match"} this search.`;
+}
+
+/**
+ * The audit log filtered by one address, so the grantor of an assignment's scopes is one click away
+ * from the row that shows them. `actorEmail` is the filter field the audit page reads.
+ */
+export function assignmentAuditHref(email: string) {
+  return `/admin/audit?actorEmail=${encodeURIComponent(email)}`;
 }
 
 /** Where /admin/scopes and /statistics send a reader to see who holds one scope. */
