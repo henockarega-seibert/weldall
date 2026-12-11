@@ -281,6 +281,8 @@ export function ResourceDetail({ resourceId }: { resourceId: string | null }) {
     <>
       <HerocrumbsTitle title={title} />
       <HerocrumbsActions>
+        {/* The list is the way back; Cancel below the form only drops the edit. */}
+        <Button href="/admin/resources" label="Back to resources" variant="secondary" />
         {current ? (
           <HStack gap={1} vAlign="center">
             <Button
