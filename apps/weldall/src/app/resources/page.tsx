@@ -20,7 +20,6 @@ import { tableResultCountText } from "../admin/table-count";
 import { DirectoryHeader } from "../_components/directory-header";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
 import { GrantScopeLink } from "../_components/request-access";
-import { grantScopeHref } from "../_components/grant-scope-href";
 
 export const dynamic = "force-dynamic";
 
@@ -52,8 +51,46 @@ interface ResourceRow {
   /** True when the viewer holds at least one scope: the same set the scopes page prints. */
   available: boolean;
   missingScopes: string[];
+  /** The scopes this resource publishes, and how many of them the viewer holds. */
+  totalScopes: number;
+  heldCount: number;
   /** Read only for the detail view of a resource the viewer may reach. */
   resourceIdentifier: string;
+}
+
+/**
+ * The one rule both resources pages print: whose holdings the counts are. The admin list counts the
+ * same reader's scopes, so neither page may read as the deployment's access state.
+ */
+export const HOLDINGS_RULE =
+  "The scopes on this page are yours: what you hold, out of the scopes each resource publishes.";
+
+/**
+ * What the counts leave out. A resource publishes a slice of the scopes a person can hold, so the
+ * fraction is not a total, and the page says where the total is instead of letting a reader assume.
+ */
+export const HOLDINGS_SCOPE =
+  "That is not your whole access: a scope no resource publishes is not counted here, and the Scopes page lists every scope you hold.";
+
+/** The shared rule plus the words for the markers this page prints. */
+export function holdingsNote(markers: string): string {
+  return `${HOLDINGS_RULE} ${markers} ${HOLDINGS_SCOPE}`;
+}
+
+/**
+ * How many of a resource's scopes the reader holds, so four of six never reads as full access.
+ * The admin list prints the same count as a Held/Not held line per scope.
+ */
+export function holdingsCountText(held: number, total: number): string {
+  if (total === 0) return "This resource publishes no scopes, so there is nothing here to hold.";
+  const noun = total === 1 ? "scope" : "scopes";
+  if (held === total) {
+    return total === 1
+      ? "You hold the one scope this resource publishes."
+      : `You hold all ${total} scopes this resource publishes.`;
+  }
+  if (held === 0) return `You hold none of the ${total} ${noun} this resource publishes.`;
+  return `You hold ${held} of ${total} ${noun} this resource publishes.`;
 }
 
 const cellClassName = "border-b border-[color:var(--color-border)] px-3 py-2 align-middle";
@@ -87,6 +124,8 @@ async function loadResourceRows(email: string): Promise<ResourceRow[]> {
       description: scopes.map((scope) => scope.description).join(" "),
       available: missingScopes.length < scopes.length,
       missingScopes,
+      totalScopes: scopes.length,
+      heldCount: scopes.length - missingScopes.length,
       resourceIdentifier: resource.resourceIdentifier,
     };
   });
@@ -142,8 +181,9 @@ export default async function ResourcesPage({
           </Heading>
           <Card>
             <p className="directory-table-empty">
-              Your access answers for you: Available to you means you hold at least one of the
-              scopes this resource supports, and Locked means you hold none.
+              {holdingsNote(
+                "Available to you means you hold at least one of them, and Locked means you hold none.",
+              )}
               {isAdmin
                 ? " You administer this marks a resource whose access you can change."
                 : null}
@@ -187,7 +227,7 @@ export default async function ResourcesPage({
                     </td>
                     <td className={cellClassName}>{row.description}</td>
                     <td className={cellClassName}>
-                      <span className="inline-flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {row.available ? (
                           <StatusBadge label="Available to you" state="enabled" />
                         ) : canGrant ? (
@@ -198,16 +238,17 @@ export default async function ResourcesPage({
                         {/* The admin fact is its own marker, so the availability words keep
                             meaning exactly what the legend says they mean. */}
                         {isAdmin ? <Badge label="You administer this" variant="info" /> : null}
-                        {canGrant && !row.available ? (
-                          <a
-                            aria-label={`Grant the scopes ${row.name} requires`}
-                            className="underline"
-                            href={grantScopeHref(row.missingScopes)}
-                          >
-                            Grant
-                          </a>
+                        {/* Every scope the reader is missing, not only the whole resource: a
+                            resource held in part still needs the rest of its scopes. */}
+                        {canGrant && row.missingScopes.length > 0 ? (
+                          <GrantScopeLink scopes={row.missingScopes} />
                         ) : null}
-                      </span>
+                      </div>
+                      {/* The fraction qualifies the availability word above it, so a reader
+                          holding four of six scopes does not read it as full access. */}
+                      <p className="m-0 max-w-prose text-sm leading-relaxed">
+                        {holdingsCountText(row.heldCount, row.totalScopes)}
+                      </p>
                     </td>
                   </tr>
                 ))}
