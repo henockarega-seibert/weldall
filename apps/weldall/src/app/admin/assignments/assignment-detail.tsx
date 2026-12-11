@@ -14,10 +14,12 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ManagementBadge } from "@/components/admin/management-badge";
+import type { LoginProviderDto } from "@/server/admin/login-providers";
 import { useTRPC } from "@/trpc/react";
 import { ScopeKey, groupScopesByResource } from "../../_components/scope-key";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
+import { api } from "../login-providers/oidc-admin-api";
 
 export function AssignmentDetail({ assignmentId }: { assignmentId: string | null }) {
   const trpc = useTRPC();
@@ -40,6 +42,14 @@ export function AssignmentDetail({ assignmentId }: { assignmentId: string | null
   const resourcesQuery = useQuery(
     trpc.admin.resources.list.queryOptions({ page: 1, pageSize: 200, sort: "name.asc" }),
   );
+  // The address this grant names has to be one a login provider can assert, so the field states the
+  // binding the providers page holds. It reads the same admin endpoint that page renders, and the
+  // same cache key, so both surfaces answer from one load.
+  const providersQuery = useQuery({
+    queryKey: ["admin", "login-providers"],
+    queryFn: async () => (await api("admin-providers")).providers as LoginProviderDto[],
+  });
+  const signIn = signInBinding(providersQuery.data ?? []);
   const operationToast = useOperationToast();
   const deleteMutation = useMutation(
     trpc.admin.assignments.delete.mutationOptions({
@@ -143,9 +153,9 @@ export function AssignmentDetail({ assignmentId }: { assignmentId: string | null
           </h2>
           {assignment ? <ManagementBadge management={assignment.management} /> : null}
           <Text color="secondary">
-            Email assignments may be created before a user signs in. The weldall:login system scope,
-            assigned here or through a provider group, is required to authenticate the CLI with this
-            server. Saving replaces this email assignment’s complete scope set.
+            A scope assignment may be created before the user signs in. The weldall:login system
+            scope, assigned here or through a provider group, is required to authenticate the CLI
+            with this server. Saving replaces this scope assignment’s complete scope set.
           </Text>
         </div>
 
@@ -177,20 +187,32 @@ export function AssignmentDetail({ assignmentId }: { assignmentId: string | null
                   onSubmit: ({ value }) => validateEmail(value),
                 }}
               >
-                {(field) => (
-                  <TextInput
-                    isDisabled={!isNew}
-                    isRequired
-                    label="Email address"
-                    onBlur={field.handleBlur}
-                    onChange={field.handleChange}
-                    placeholder="person@example.com"
-                    {...fieldStatusProps(field)}
-                    type="email"
-                    value={String(field.state.value)}
-                    width="100%"
-                  />
-                )}
+                {(field) => {
+                  const error = fieldError(field);
+                  const mismatch = error
+                    ? undefined
+                    : signInMismatch(String(field.state.value), signIn);
+                  const status = error
+                    ? { type: "error" as const, message: error }
+                    : mismatch
+                      ? { type: "warning" as const, message: mismatch }
+                      : undefined;
+                  return (
+                    <TextInput
+                      {...(providersQuery.data ? { description: signInDomainNotice(signIn) } : {})}
+                      isDisabled={!isNew}
+                      isRequired
+                      label="Email address"
+                      onBlur={field.handleBlur}
+                      onChange={field.handleChange}
+                      placeholder="person@example.com"
+                      {...(status ? { status } : {})}
+                      type="email"
+                      value={String(field.state.value)}
+                      width="100%"
+                    />
+                  );
+                }}
               </form.Field>
 
               <form.Field
@@ -257,6 +279,56 @@ export function AssignmentDetail({ assignmentId }: { assignmentId: string | null
       />
     </>
   );
+}
+
+/** The address domains this deployment's login providers accept, read as the sign-in route reads them. */
+export type SignInBinding =
+  | { kind: "none" }
+  | { kind: "open" }
+  | { kind: "domains"; domains: string[] };
+
+/**
+ * The domains a sign-in can arrive from. A provider serves one only while it is switched on, holds a
+ * secret and has been validated, and a provider that lists no domain trusts every verified address,
+ * so a single open provider opens the whole deployment.
+ */
+export function signInBinding(providers: readonly LoginProviderDto[]): SignInBinding {
+  const serving = providers.filter(
+    (provider) => provider.enabled && provider.hasClientSecret && provider.validatedAt !== null,
+  );
+  if (serving.length === 0) return { kind: "none" };
+  if (serving.some((provider) => provider.allowedEmailDomains.length === 0)) return { kind: "open" };
+  return {
+    kind: "domains",
+    domains: [...new Set(serving.flatMap((provider) => provider.allowedEmailDomains))].sort(),
+  };
+}
+
+/** The sentence beside the email field: which addresses this deployment's sign-in will accept. */
+export function signInDomainNotice(binding: SignInBinding): string {
+  if (binding.kind === "none")
+    return "No login provider can serve a sign-in yet, so this grant cannot resolve until one is configured.";
+  if (binding.kind === "open")
+    return "Sign-in accepts every verified address, so this grant resolves for any address.";
+  return `Sign-in accepts ${listDomains(binding.domains)}, so an address outside ${
+    binding.domains.length === 1 ? "that domain" : "those domains"
+  } cannot sign in.`;
+}
+
+/** The mark under the field when the typed address is one no provider may assert. */
+export function signInMismatch(email: string, binding: SignInBinding): string | undefined {
+  if (binding.kind !== "domains") return undefined;
+  const domain = (email.trim().toLowerCase().split("@")[1] ?? "").trim();
+  if (!domain || binding.domains.includes(domain)) return undefined;
+  return `${domain} is outside the sign-in ${
+    binding.domains.length === 1 ? "domain" : "domains"
+  } ${listDomains(binding.domains)}, so this address cannot sign in.`;
+}
+
+/** "a", "a and b", "a, b and c": the last two joined the way a sentence joins them. */
+function listDomains(domains: readonly string[]): string {
+  if (domains.length <= 1) return domains[0] ?? "";
+  return `${domains.slice(0, -1).join(", ")} and ${domains.at(-1)}`;
 }
 
 /** The keys a grant link preselected, in the order it named them, without blanks or repeats. */
@@ -384,11 +456,6 @@ function validateEmail(value: unknown): string | undefined {
   const email = String(value).trim();
   if (!email) return "Email address is required.";
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? undefined : "Enter a valid email address.";
-}
-
-function fieldStatusProps(field: AnyFieldApi) {
-  const error = fieldError(field);
-  return error ? { status: { type: "error" as const, message: error } } : {};
 }
 
 function fieldError(field: AnyFieldApi): string | undefined {
