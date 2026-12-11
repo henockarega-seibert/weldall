@@ -134,7 +134,12 @@ export function ResizableTable({ children, name, status, ...props }: ResizableTa
           />
         </div>
       </div>
-      <div aria-label={name} className="directory-table-viewport" role="region" tabIndex={0}>
+      <div
+        aria-label={`${name}, scrollable`}
+        className="directory-table-viewport"
+        role="region"
+        tabIndex={0}
+      >
         <table aria-label={name} {...props}>
           {children}
         </table>

@@ -69,10 +69,10 @@ describe("404 page", () => {
   it("keeps the search trigger, the browse nav and the account menu in the shell", async () => {
     const html = await render();
 
-    expect(html).toContain('aria-label="Search skills, resources, and scopes"');
+    expect(html).toContain('aria-label="Search skills, resources, scopes"');
     expect(html).toContain('aria-label="Browse"');
     expect(html).toContain('href="/skills"');
-    expect(html).toContain('aria-label="Account"');
+    expect(html).toContain('aria-label="Account: sam@example.com"');
     expect(html).toContain("Skip to content");
   });
 
