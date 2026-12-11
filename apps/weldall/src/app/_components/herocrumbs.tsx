@@ -116,6 +116,13 @@ export function unifyCreateVerb(node: ReactNode): ReactNode {
   if (Array.isArray(node)) return node.map(unifyCreateVerb);
   if (!isValidElement<{ label?: unknown; children?: ReactNode }>(node)) return node;
   const { label, children } = node.props;
+  // A render-prop child is a function, not a node: wrap it so the tree it returns is
+  // rewritten too, because cloning it into an array drops the control it renders.
+  if (typeof children === "function") {
+    const render = children as (...args: unknown[]) => ReactNode;
+    const wrapped = (...args: unknown[]) => unifyCreateVerb(render(...args));
+    return cloneElement(node, {}, wrapped as unknown as ReactNode);
+  }
   const verbLabel = typeof label === "string" ? addVerbLabel(label) : label;
   const verbChildren = children == null ? children : Children.map(children, unifyCreateVerb);
   if (verbLabel === label && verbChildren === children) return node;

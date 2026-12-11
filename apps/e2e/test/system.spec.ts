@@ -119,6 +119,17 @@ const prewarmWeldallRoutes = async (request: APIRequestContext, paths: string[])
   ).toEqual([]);
 };
 
+// A pooled keep-alive connection the server has just closed fails once; the route is
+// fine, so one retry separates a stale socket from a real transport failure.
+const retryRequest = async <T>(call: () => Promise<T>): Promise<T> => {
+  try {
+    return await call();
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    return await call();
+  }
+};
+
 const describeCliResult = ({ code, stdout, stderr }: CliResult) =>
   [`exit code: ${code}`, `stdout:\n${stdout || "(empty)"}`, `stderr:\n${stderr || "(empty)"}`].join(
     "\n",
@@ -291,9 +302,9 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   await expect(page.getByRole("heading", { name: "Edit assignment" })).toBeVisible();
   await page.getByLabel("Find scopes").fill("expenses:");
   for (const scope of ["expenses:create", "expenses:delete", "expenses:read", "expenses:write"]) {
-    await page.getByRole("checkbox", { name: new RegExp(`^${scope}`) }).check();
+    await page.getByRole("checkbox", { name: new RegExp(`^Grant ${scope}`) }).check();
   }
-  await page.getByRole("button", { name: "Save assignment" }).click();
+  await page.getByRole("button", { name: "Add assignment" }).click();
   await expect(page).toHaveURL("https://weldall.seibert.localdev/admin/assignments");
   await expect(
     page
@@ -605,15 +616,23 @@ test("publishes metadata and rejects unauthenticated or unsupported requests", a
 }) => {
   const [weldallMetadata, expensesMetadata, unauthenticated, bearer, unsupportedGrant] =
     await Promise.all([
-      request.get("https://weldall.seibert.localdev/.well-known/oauth-authorization-server"),
-      request.get("https://expenses.seibert.localdev/.well-known/oauth-authorization-server"),
-      request.get("https://expenses.seibert.localdev/api/expenses"),
-      request.get("https://expenses.seibert.localdev/api/expenses", {
-        headers: { authorization: "Bearer stolen-token" },
-      }),
-      request.post("https://expenses.seibert.localdev/oauth/token", {
-        form: { grant_type: "urn:example:unsupported" },
-      }),
+      retryRequest(() =>
+        request.get("https://weldall.seibert.localdev/.well-known/oauth-authorization-server"),
+      ),
+      retryRequest(() =>
+        request.get("https://expenses.seibert.localdev/.well-known/oauth-authorization-server"),
+      ),
+      retryRequest(() => request.get("https://expenses.seibert.localdev/api/expenses")),
+      retryRequest(() =>
+        request.get("https://expenses.seibert.localdev/api/expenses", {
+          headers: { authorization: "Bearer stolen-token" },
+        }),
+      ),
+      retryRequest(() =>
+        request.post("https://expenses.seibert.localdev/oauth/token", {
+          form: { grant_type: "urn:example:unsupported" },
+        }),
+      ),
     ]);
   expect(weldallMetadata.ok()).toBe(true);
   expect(await weldallMetadata.json()).toMatchObject({
