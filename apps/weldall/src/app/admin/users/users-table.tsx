@@ -286,7 +286,9 @@ export function UsersTable() {
 
 function UsersOnboarding() {
   return (
-    <details className="admin-explainer-disclosure">
+    // Open by default: the column answers for direct scopes alone, so the sentence saying group
+    // assignments grant access too has to be readable without a click.
+    <details className="admin-explainer-disclosure" open>
       <summary className="cursor-pointer text-sm">Where accounts and access come from</summary>
       <div className="flex flex-col gap-1 pt-2">
         <Text color="secondary">
