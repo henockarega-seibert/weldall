@@ -86,6 +86,22 @@ export function applyDocumentTitle(title: string | null) {
 }
 
 /**
+ * The collection names a public page also carries. The admin renders the nav's name as its heading,
+ * so the tab alone says which side of the product the reader is on: these collections read
+ * "Admin Connectors" in the tab and "Connectors" in the heading.
+ */
+const NAMES_A_PUBLIC_PAGE_SHARES = new Set(["Connectors", "Resources", "Scopes"]);
+
+/**
+ * The tab's name for an admin page. Only a collection's name is qualified, and only where a public
+ * page answers to it; a page that names its own object already has a name no other page carries.
+ */
+export function adminDocumentTitle(routeTitle: string | null, title: string | null): string | null {
+  if (!title || title !== routeTitle) return title;
+  return NAMES_A_PUBLIC_PAGE_SHARES.has(title) ? `Admin ${title}` : title;
+}
+
+/**
  * The name a page renders. A page may name itself, but it may not qualify a name
  * the nav already gives: the page that said "Admin connectors" reads "Connectors".
  * The qualifier strip applies to the nav's own name only, so detail pages keep theirs.
@@ -142,8 +158,8 @@ export function AdminPageChrome({ children }: { children: ReactNode }) {
   // Admin titles resolve in the client, so the root layout's %s template never
   // sees them; set the same title here. Without one, leave it to the next route.
   useEffect(() => {
-    applyDocumentTitle(title);
-  }, [title]);
+    applyDocumentTitle(adminDocumentTitle(routeTitle, title));
+  }, [routeTitle, title]);
 
   return (
     <TitleContext value={setTitleOverride}>
