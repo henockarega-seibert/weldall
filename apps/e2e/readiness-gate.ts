@@ -230,23 +230,23 @@ const warmWeldallRoutes = async (context: APIRequestContext) => {
         await response.dispose();
         return status;
       };
-      try {
-        return { path, status: await probe(), durationMs: Date.now() - startedAt };
-      } catch (error) {
-        // A pooled keep-alive connection the server has just closed fails once; the
-        // route itself is fine, so one retry separates a stale socket from a dead route.
+      // A cold server closes a pooled keep-alive socket while the first page compiles;
+      // the route is fine, so a short ladder separates a stale socket from a dead route.
+      let lastError: unknown = null;
+      for (let attempt = 0; attempt < 4; attempt += 1) {
         try {
-          await new Promise((resolve) => setTimeout(resolve, 250));
           return { path, status: await probe(), durationMs: Date.now() - startedAt };
-        } catch (retryError) {
-          return {
-            path,
-            status: 0,
-            durationMs: Date.now() - startedAt,
-            error: classifyFailure(retryError),
-          };
+        } catch (error) {
+          lastError = error;
+          if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
         }
       }
+      return {
+        path,
+        status: 0,
+        durationMs: Date.now() - startedAt,
+        error: classifyFailure(lastError),
+      };
     }),
   );
   for (const result of results) {

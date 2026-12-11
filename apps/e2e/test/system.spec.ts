@@ -81,33 +81,28 @@ const runCli = async (...args: string[]) => {
 const prewarmWeldallRoutes = async (request: APIRequestContext, paths: string[]) => {
   const warmOne = async (path: string) => {
     const startedAt = Date.now();
-    try {
-      const response = await request.get(`https://weldall.seibert.localdev${path}`, {
-        failOnStatusCode: false,
-      });
-      const status = response.status();
-      await response.dispose();
-      return { path, status, durationMs: Date.now() - startedAt };
-    } catch (error) {
-      // A pooled keep-alive connection the server has just closed fails once; the
-      // route itself is fine, so one retry separates a stale socket from a dead route.
+    let lastError: unknown = null;
+    // A cold server closes a pooled keep-alive socket while the first page compiles;
+    // the route is fine, so a short ladder separates a stale socket from a dead route.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
       try {
-        await new Promise((resolve) => setTimeout(resolve, 250));
         const response = await request.get(`https://weldall.seibert.localdev${path}`, {
           failOnStatusCode: false,
         });
         const status = response.status();
         await response.dispose();
         return { path, status, durationMs: Date.now() - startedAt };
-      } catch (retryError) {
-        return {
-          path,
-          status: 0,
-          durationMs: Date.now() - startedAt,
-          failure: retryError instanceof Error ? retryError.message : String(retryError),
-        };
+      } catch (error) {
+        lastError = error;
+        if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
       }
     }
+    return {
+      path,
+      status: 0,
+      durationMs: Date.now() - startedAt,
+      failure: lastError instanceof Error ? lastError.message : String(lastError),
+    };
   };
   const results = await Promise.all(paths.map(warmOne));
   // 4xx is expected on authenticated and parameterised routes and still proves the
@@ -304,7 +299,7 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   for (const scope of ["expenses:create", "expenses:delete", "expenses:read", "expenses:write"]) {
     await page.getByRole("checkbox", { name: new RegExp(`^Grant ${scope}`) }).check();
   }
-  await page.getByRole("button", { name: "Add assignment" }).click();
+  await page.getByRole("button", { name: "Save assignment" }).click();
   await expect(page).toHaveURL("https://weldall.seibert.localdev/admin/assignments");
   await expect(
     page
@@ -314,9 +309,9 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   ).toBeVisible();
 
   await page.getByRole("link", { name: "Group providers" }).click();
-  await expect(page.getByRole("heading", { name: "Group providers" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Group providers", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Group assignments" }).click();
-  await expect(page.getByRole("heading", { name: "Group assignments" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Group assignments", exact: true })).toBeVisible({
     timeout: 30_000,
   });
   // The list page gates the create link until a group provider exists (a deployment
@@ -347,7 +342,7 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
     );
   await Promise.all([
     page.waitForURL("https://weldall.seibert.localdev/admin/skills"),
-    page.getByRole("button", { name: "Create skill" }).click(),
+    page.getByRole("button", { name: "Add skill" }).click(),
   ]);
   await page.goto("https://weldall.seibert.localdev/skills?q=expenses.list");
   await expect(page.getByRole("link", { name: "View List expenses" })).toHaveAttribute(
@@ -493,7 +488,9 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   await expectNoCapturedRequests();
 
   await page.goto("https://weldall.seibert.localdev/admin/resources");
-  const reportsRow = page.getByRole("row").filter({ hasText: "reports" });
+  const reportsRow = page
+    .getByRole("row")
+    .filter({ has: page.getByText("reports", { exact: true }) });
   await reportsRow.click();
   await page.getByLabel("Enabled").click();
   await page.getByRole("button", { name: "Save resource" }).click();
@@ -508,7 +505,9 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   expect(disabledRequest.stderr).toContain("No registered resource accepts");
 
   await page.goto("https://weldall.seibert.localdev/admin/resources");
-  const disabledReportsRow = page.getByRole("row").filter({ hasText: "reports" });
+  const disabledReportsRow = page
+    .getByRole("row")
+    .filter({ has: page.getByText("reports", { exact: true }) });
   await disabledReportsRow.click();
   await expect(page.getByRole("link", { name: "View skills (0)" })).toBeVisible();
   await page.getByRole("button", { name: "Delete resource" }).click();
@@ -516,7 +515,9 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   await expect(deleteResourceDialog).toContainText("Reports");
   await deleteResourceDialog.getByRole("button", { name: "Delete resource" }).click();
   await expect(page).toHaveURL("https://weldall.seibert.localdev/admin/resources");
-  await expect(page.getByRole("row").filter({ hasText: "reports" })).toHaveCount(0);
+  await expect(
+    page.getByRole("row").filter({ has: page.getByText("reports", { exact: true }) }),
+  ).toHaveCount(0);
 
   await page.getByRole("link", { name: "CLI", exact: true }).click();
   await expect(page.getByRole("heading", { name: "CLI", exact: true })).toBeVisible({
