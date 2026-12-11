@@ -273,6 +273,17 @@ const MACHINE_USAGE: readonly { clientId: string; agesInDays: readonly number[] 
 ];
 
 /**
+ * Kid of the key the development machine registers. seed.dev.ts writes its MachineClientKey row
+ * from DEV_M2M_SIGNING_KID, so a token event names the key the machine page prints.
+ */
+export const DEVELOPMENT_MACHINE_KID = "dev-m2m-e2e";
+
+/** The registered machine key id, read the way seed.dev.ts reads it for the key row. */
+function developmentMachineKid(): string {
+  return process.env.DEV_M2M_SIGNING_KID ?? DEVELOPMENT_MACHINE_KID;
+}
+
+/**
  * Records token exchanges by the development users and machine token requests, the audit
  * events the statistics page counts. Each resource gets a different share of the exchanges.
  */
@@ -351,7 +362,7 @@ export async function seedDevelopmentUsageEvents(db: PrismaClient): Promise<void
         subjectId: id,
         metadata: {
           clientId: machine.clientId,
-          kid: "dev-seed",
+          kid: developmentMachineKid(),
           audience: expenses?.resourceIdentifier ?? "https://expenses.seibert.localdev/api",
           requestedScopes: ["expenses:read"],
           grantedScopes: ["expenses:read"],

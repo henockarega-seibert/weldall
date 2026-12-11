@@ -374,13 +374,13 @@ describe("machine key detail", () => {
     expect(html.match(/>Revoke</g)).toHaveLength(1);
   });
 
-  it("leaves last use, owner and lifetime off the page", () => {
+  it("shows last use and keeps owner and lifetime off the page", () => {
     mocks.machine = machineFixture();
 
     const html = renderToStaticMarkup(<MachineDetail machineId="machine-1" />);
 
-    expect(html).not.toContain("Last use");
-    expect(html).not.toContain("No recorded use");
+    expect(html).toContain("Last used");
+    expect(html).toContain("Never");
     expect(html).not.toContain("Expires");
     expect(html).not.toContain("No expiry");
     expect(html).not.toContain("Owner");
