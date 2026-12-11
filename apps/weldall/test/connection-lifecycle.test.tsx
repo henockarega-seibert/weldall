@@ -128,23 +128,21 @@ function reconnectAction(html: string): string | undefined {
 }
 
 describe("the words the connection columns print", () => {
-  it("defines Personal, Owner only and the Audience sentence where a reader meets them", () => {
+  it("defines Personal and Shared where a reader meets them", () => {
     mocks.connections = [personal];
     const html = renderToStaticMarkup(<ConnectionsTable />);
-    const summary = textOf(html.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/)?.[1] ?? "");
 
-    // The definitions sit in the line the reader sees without opening the disclosure.
-    expect(summary).toContain("Personal is a connection only its owner can use from Weldall");
-    expect(summary).toContain("Owner only is the Use scopes cell of such a connection");
-    expect(summary).toContain(
-      "the Audience cell names the owner as the only person who can use it",
-    );
+    // The definitions sit in the legend the reader opens from the table.
+    expect(html).toContain("Personal is a connection only its owner can use from Weldall");
+    expect(html).toContain("Shared is one anyone holding its Weldall use scopes can use");
 
-    // And the words the definitions name are the words the cells print.
+    // And the words the definitions name are the words the Type cell prints.
     const cells = html.match(/<td\b[^>]*>[\s\S]*?<\/td>/g) ?? [];
-    expect(textOf(cells[1] ?? "")).toBe("Personal");
-    expect(textOf(cells[4] ?? "")).toBe("Only Alice can use it.");
-    expect(textOf(cells[5] ?? "")).toBe("Owner only");
+    expect(textOf(cells[1] ?? "")).toContain("Personal");
+    expect(textOf(cells[1] ?? "")).toContain("Only Alice can use it.");
+    expect(html.includes("Audience cell")).toBe(false);
+    expect(html.includes("Use scopes cell")).toBe(false);
+    expect(html).toContain("What the columns mean");
   });
 });
 

@@ -100,11 +100,12 @@ const storageSentence =
   "Weldall encrypts every connection credential at rest and keeps the wrapping key outside the database: Local environment key wraps it with the deployment's WELDALL_CONNECTOR_KEK variable, OpenBao wraps it with one Transit key per connector, and Weldall rotates neither.";
 
 describe("connections table", () => {
-  it("names the owner column and explains every status and access type", () => {
+  it("names the Type column and explains every status and access type", () => {
     mocks.connections = [connection];
     const html = renderToStaticMarkup(<ConnectionsTable />);
     const headers = [...html.matchAll(/<th\b[\s\S]*?<\/th>/g)].map((match) => match[0]);
-    expect(headers.some((header) => header.includes("Owner"))).toBe(true);
+    expect(headers.some((header) => header.includes("Type"))).toBe(true);
+    expect(headers.some((header) => header.includes("Owner"))).toBe(false);
     expect(headers.some((header) => header.includes("Credential manager"))).toBe(false);
     expect(html).toContain("Connection status legend");
     expect(html).toContain("Connection type legend");
@@ -182,7 +183,8 @@ describe("connections table", () => {
     const html = renderToStaticMarkup(<ConnectionsTable />);
     const headers = [...html.matchAll(/<th\b[\s\S]*?<\/th>/g)].map((match) => match[0]);
     expect(headers.some((header) => header.includes("Granted scopes"))).toBe(true);
-    expect(headers.some((header) => header.includes("Audience"))).toBe(true);
+    expect(headers.some((header) => header.includes("Type"))).toBe(true);
+    expect(headers.some((header) => header.includes("Audience"))).toBe(false);
     const text = readableText(html);
     expect(text).toContain("support@example.com");
     expect(text).toContain("Identify your account, Read team mail, Send mail as you");

@@ -53,6 +53,11 @@ import {
   tableResultCountText,
   TableRowAction,
 } from "../resizable-table";
+import {
+  ColumnLegend,
+  connectorAndConnection,
+  type ColumnLegendEntry,
+} from "../connections/connections-table";
 
 type Configuration = Awaited<ReturnType<typeof listManagedConnectorConfiguration>>;
 /** `audienceHolders` is stated only when the configuration payload counts the holders. */
@@ -63,6 +68,30 @@ const emptyConnectors: ConnectorRow[] = [];
 /** Stated once here and once on /admin/connections; keep both pages in step. */
 const storageModel =
   "Weldall encrypts every connection credential at rest and keeps the wrapping key outside the database: Local environment key wraps it with the deployment's WELDALL_CONNECTOR_KEK variable, OpenBao wraps it with one Transit key per connector, and Weldall rotates neither.";
+
+/** One sentence per column, in the order the columns print. */
+const connectorColumnLegend: readonly ColumnLegendEntry[] = [
+  ["Connector", "names the provider integration and the name an administrator gave it."],
+  ["ID", "names the stable key that URLs, IaC and the CLI select the connector by."],
+  ["Capabilities", "names what the integration can do."],
+  [
+    "Scopes it can request",
+    "names what this connector may ask the provider for; /admin/connections names what each account requested beside what the provider granted, and marks the difference.",
+  ],
+  [
+    "Audience",
+    "names who may create a connection through it: everyone signed in, or anyone holding every scope it requires, in the same words /connectors prints.",
+  ],
+  [
+    "Envelope provider",
+    "names the key that wraps the credentials its connections store: the local environment key or OpenBao.",
+  ],
+  [
+    "Client secret",
+    "names whether one is stored; a client secret is write-only and is never shown again.",
+  ],
+  ["Status", "names whether the connector is switched on, and why not when it is off."],
+];
 
 /** What a connector that stores no client secret is short of, and the step that fills it. */
 const missingSecretRemedy = "No client secret is stored. Add it in Edit connector.";
@@ -388,16 +417,9 @@ export function ManagedConfiguration() {
           />
         </div>
       </HerocrumbsActions>
-      <Text color="secondary">
-        A connector is one provider integration; each connection under it is one account's stored
-        credential. Configure provider clients and the scopes users may grant. The Scopes it can
-        request column names what this connector may ask the provider for; the connections page
-        names what each account requested beside what the provider granted, and marks the
-        difference. The Audience column names who may create a connection through it: everyone
-        signed in, or anyone holding every scope it requires, in the same words /connectors prints.
-        Client secrets are write-only.
-      </Text>
-      <Text color="secondary">{storageModel}</Text>
+      <ColumnLegend entries={connectorColumnLegend} summary={`: ${connectorAndConnection}`}>
+        <Text color="secondary">{storageModel}</Text>
+      </ColumnLegend>
       {configurationQuery.error ? (
         <Banner
           container="card"
