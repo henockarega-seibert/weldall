@@ -268,14 +268,21 @@ export function ConnectionsTable() {
         size: 200,
         minSize: 160,
         maxSize: 270,
-        cell: ({ row }) => (
-          <div className="flex flex-wrap gap-1">
-            <Badge {...connectionStatusBadge(row.original)} />
-            {!row.original.connectorEnabled ? (
-              <Badge label="Connector disabled" variant="warning" />
-            ) : null}
-          </div>
-        ),
+        cell: ({ row }) => {
+          const badge = connectionStatusBadge(row.original);
+          return (
+            <div className="flex flex-wrap items-center gap-1">
+              <Badge {...badge} />
+              {!row.original.connectorEnabled ? (
+                <Badge label="Connector disabled" variant="warning" />
+              ) : null}
+              {/* Only the state whose badge says so offers the repair; every other state has none. */}
+              {badge.label === "Reconnect required" ? (
+                <ReconnectButton connectionId={row.original.id} />
+              ) : null}
+            </div>
+          );
+        },
       },
       {
         id: "lastUsedAt",
@@ -340,7 +347,13 @@ export function ConnectionsTable() {
         </div>
       </HerocrumbsActions>
       <details className="admin-explainer-disclosure">
-        <summary className="cursor-pointer text-sm">What the columns mean</summary>
+        {/* The three words the columns print are defined in the line a reader sees without opening
+            the disclosure; the longer explanations stay below it. */}
+        <summary className="cursor-pointer text-sm">
+          What the columns mean: Personal is a connection only its owner can use from Weldall, Owner
+          only is the Use scopes cell of such a connection, and the Audience cell names the owner as
+          the only person who can use it.
+        </summary>
         <div className="flex flex-col gap-1 pt-2">
           <Text color="secondary">
             Each row is one connection: a stored credential for one provider account. The Connector
@@ -489,6 +502,63 @@ export function ConnectionsTable() {
           </ResizableTable>
         </Card>
       </TableContext.Provider>
+    </>
+  );
+}
+
+/**
+ * The call the row action makes: it hands the row to the browser-session action that already exists
+ * and sends the reader to the provider's setup page. Exported so the test drives the same function
+ * the button calls, including which id it passes and what happens to a sentence instead of a URL.
+ *
+ * The action is loaded on the click, not with the module: its own module pulls the auth stack, and
+ * the admin list has no reason to pay for that on every render.
+ */
+export async function startReconnect(
+  connectionId: string,
+  assign: (setupUrl: string) => void,
+): Promise<{ setupUrl: string } | { error: string }> {
+  const { reconnectConnection } = await import("./reconnect-action");
+  const result = await reconnectConnection(connectionId);
+  if (!("error" in result)) assign(result.setupUrl);
+  return result;
+}
+
+/** The one control that repairs a rejected credential; the API and its audit operation exist. */
+function ReconnectButton({ connectionId }: { connectionId: string }) {
+  const [isReconnecting, setIsReconnecting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function reconnect() {
+    setIsReconnecting(true);
+    setError(null);
+    try {
+      const result = await startReconnect(connectionId, (setupUrl) =>
+        window.location.assign(setupUrl),
+      );
+      if ("error" in result) {
+        setError(result.error);
+        setIsReconnecting(false);
+      }
+    } catch {
+      // A failed call sent nothing, so the reader can try again instead of seeing a stale spinner.
+      setError("The connection could not be reconnected. Reload the page and try again.");
+      setIsReconnecting(false);
+    }
+  }
+  return (
+    <>
+      <Button
+        type="button"
+        label="Reconnect"
+        size="sm"
+        variant="secondary"
+        isLoading={isReconnecting}
+        isDisabled={isReconnecting}
+        onClick={() => void reconnect()}
+      />
+      <span aria-live="polite" className="text-sm" role="status">
+        {error}
+      </span>
     </>
   );
 }
