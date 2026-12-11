@@ -13,6 +13,7 @@ import { auth } from "@/server/auth/auth";
 import { getEffectiveCliLogoUrls } from "@/server/branding";
 import { effectiveScopesFor } from "@/server/policy/resources";
 import { canViewStatistics } from "@/server/statistics/access";
+import { ColumnLegend, type ColumnLegendEntry } from "../admin/connections/connections-table";
 import { ResizableTable } from "../admin/resizable-table";
 import { StatusBadge } from "../admin/status-badge";
 import { statusBadge } from "../admin/status-badge-state";
@@ -22,6 +23,15 @@ import { DirectoryUserMenu } from "../_components/directory-user-menu";
 import { GrantScopeLink } from "../_components/request-access";
 
 export const dynamic = "force-dynamic";
+
+const resourcesColumnLegend: readonly ColumnLegendEntry[] = [
+  ["Name", "is the resource's own name; it opens the resource's detail."],
+  ["Description", "is the sentence the resource publishes about the scopes it supports."],
+  [
+    "Your access",
+    "answers for you: Available to you when you hold at least one of the resource's scopes, and Locked when you hold none.",
+  ],
+];
 
 /**
  * The granter check `/statistics` runs, asked through the guard that produces a denial rather than
@@ -188,6 +198,7 @@ export default async function ResourcesPage({
                 ? " You administer this marks a resource whose access you can change."
                 : null}
             </p>
+            <ColumnLegend entries={resourcesColumnLegend} />
             <ResizableTable
               className="directory-table"
               name="Resources table"

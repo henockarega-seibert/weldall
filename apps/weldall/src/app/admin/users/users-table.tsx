@@ -17,6 +17,7 @@ import type { UserDto } from "@/server/admin/service";
 import { useTRPC } from "@/trpc/react";
 import { formatTimestamp, timestampDateTime } from "../../_components/format-timestamp";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
+import { ColumnLegend, type ColumnLegendEntry } from "../connections/connections-table";
 import {
   isInteractiveTableTarget,
   OverflowFade,
@@ -37,6 +38,23 @@ const emptyUsers: UserDto[] = [];
 
 const emailKey = (email: string) => email.trim().toLowerCase();
 const isTestAccount = (email: string) => emailKey(email).endsWith(`@${TEST_EMAIL_DOMAIN}`);
+
+const usersColumnLegend: readonly ColumnLegendEntry[] = [
+  ["Name", "names the person as the login provider reports them."],
+  ["Email", "names the address a scope assignment grants scopes to."],
+  [
+    "Direct scopes",
+    "names what this person's own email scope assignment grants; the group assignments that add to it are listed on the person's page.",
+  ],
+  [
+    "Identity",
+    "says whether the address is confirmed, Verified or Unverified, and marks a fixture account with Test.",
+  ],
+  [
+    "First signed in",
+    "names when the first successful sign-in happened, which is the only sign-in Weldall records.",
+  ],
+];
 
 /**
  * A filter's accessible name: the field it searches plus the value it holds, so the field and its
@@ -81,6 +99,7 @@ export function UsersTable() {
   const scopesCoverEveryAssignment =
     (assignmentsQuery.data?.items.length ?? 0) >= (assignmentsQuery.data?.total ?? 0);
   const users = usersQuery.data?.items ?? emptyUsers;
+  const hasFixtureRows = users.some((user) => isTestAccount(user.email));
   const status = usersQuery.isPending
     ? "Loading people…"
     : usersQuery.error
@@ -189,6 +208,15 @@ export function UsersTable() {
         />
       </HerocrumbsActions>
       <UsersOnboarding />
+      {/* The marker's definition is readable text on the page that prints it, so the badge needs
+          no tooltip to say what it means. */}
+      {hasFixtureRows ? (
+        <Text color="secondary" type="supporting">
+          A row marked Test is a fixture account: the development stack seeds it under example.com
+          and signs it in through the development login provider.
+        </Text>
+      ) : null}
+      <ColumnLegend entries={usersColumnLegend} />
       {usersQuery.error ? (
         <Banner
           container="card"
@@ -318,8 +346,7 @@ function UsersOnboarding() {
         </Text>
         <Text color="secondary">
           Weldall records the first successful sign-in and not the latest, so there is no last
-          sign-in to show. A row marked Test is a fixture account: the development stack seeds it
-          under <code>example.com</code> and signs it in through the development login provider.
+          sign-in to show.
         </Text>
       </div>
     </details>
