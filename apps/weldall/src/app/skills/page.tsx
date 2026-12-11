@@ -16,8 +16,14 @@ import { appsOffered } from "@/server/apps/service";
 import { canViewStatistics } from "@/server/statistics/access";
 import { DirectoryHeader } from "../_components/directory-header";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
-import { SkillDirectory, type SkillScopeMeanings } from "../_components/skill-directory";
-import { SkillDirectoryOrientation } from "../_components/skill-directory-orientation";
+import {
+  SkillDirectory,
+  SkillDirectoryRecent,
+  SkillDirectorySearch,
+  type RecentSkill,
+  type SkillScopeMeanings,
+} from "../_components/skill-directory";
+import { SKILLS_TITLE_ID } from "../_components/skill-directory-orientation";
 
 export const dynamic = "force-dynamic";
 
@@ -107,6 +113,20 @@ export default async function SkillsPage() {
     }),
   );
 
+  // The band's rail reads the directory query in the browser, so it gets the fields it filters on
+  // and nothing else: the whole list and its icon nodes are not serialized a second time.
+  const recentSkills: RecentSkill[] = directorySkills.map((skill) => ({
+    slug: skill.slug,
+    title: skill.title,
+    preview: skill.preview,
+    requiredScopes: skill.requiredScopes,
+    available: skill.available,
+    missingScopes: skill.missingScopes,
+    updatedAt: skill.updatedAt,
+    ...(skill.meta ? { meta: skill.meta } : {}),
+    source: skill.source,
+  }));
+
   return (
     <div className="skill-directory-page">
       <DirectoryHeader logoUrls={logoUrls}>
@@ -125,7 +145,31 @@ export default async function SkillsPage() {
           the skills those agents can use and decides which scopes each person, group and machine
           holds.
         </p>
-        <SkillDirectoryOrientation skills={directorySkills} />
+        {/* The band the skills page has always had, with its rail passed in as the one client
+            piece: the rail reads the directory query, and the rest is static on the server. */}
+        <section className="skill-directory-intro">
+          <div>
+            <div aria-labelledby={SKILLS_TITLE_ID} role="region">
+              <h1 id={SKILLS_TITLE_ID}>Skills</h1>
+              <p>
+                This directory lists the agent skills this deployment publishes, with a lock on the
+                ones your scopes do not unlock yet.
+              </p>
+            </div>
+            <SkillDirectorySearch />
+            {directorySkills.some((skill) => skill.available) ? null : (
+              <p>
+                No skill is available to you yet: an administrator grants the scopes a skill
+                requires. See{" "}
+                <a className="underline" href="/scopes">
+                  your scopes
+                </a>{" "}
+                for what you hold.
+              </p>
+            )}
+            <SkillDirectoryRecent skills={recentSkills} />
+          </div>
+        </section>
         <SkillDirectory
           canGrant={canGrant}
           counts={counts}

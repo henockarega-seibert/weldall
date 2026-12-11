@@ -104,6 +104,118 @@ export function SkillDirectorySearch() {
   );
 }
 
+/** The band's rail names three skills, not the whole registry. */
+const RECENT_SKILL_LIMIT = 3;
+
+/** The fields the directory's search reads, so the rail can run the grid's own predicate. */
+type SearchableSkill = Pick<
+  VisibleSkill,
+  "slug" | "title" | "preview" | "requiredScopes" | "meta" | "source"
+>;
+
+/** What the rail needs from a skill: the searchable fields plus the state it shows. */
+export type RecentSkill = SearchableSkill &
+  Pick<VisibleSkill, "available" | "missingScopes" | "updatedAt">;
+
+/**
+ * The "Recently updated" rail in the band above the grid. It reads the same directory query the
+ * grid reads and applies the same filter in the same order, so a search that narrows the grid can
+ * never leave three unrelated skills above it. No match means no rail, not an unrelated one.
+ */
+export function SkillDirectoryRecent({ skills }: { skills: readonly RecentSkill[] }) {
+  const [{ availability, q: query, resource: resourceFilter, tag: tagFilter }] = useQueryStates(
+    {
+      availability: parseAsStringEnum<SkillAvailability>([
+        "all",
+        "available",
+        "locked",
+      ]).withDefault("all"),
+      q: parseAsString.withDefault(""),
+      resource: parseAsString.withDefault(""),
+      tag: parseAsString.withDefault(""),
+    },
+    { history: "replace", shallow: true },
+  );
+  const searchTerms = useMemo(
+    () => query.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean),
+    [query],
+  );
+  const recent = useMemo(() => {
+    const resourceKey = skills.some(
+      (skill) => skill.source.type === "resource" && skill.source.key === resourceFilter,
+    )
+      ? resourceFilter
+      : "";
+    const searchMatched = skills.filter(
+      (skill) =>
+        skillMatchesSearch(skill, searchTerms) &&
+        (!resourceKey || (skill.source.type === "resource" && skill.source.key === resourceKey)),
+    );
+    const tagKey = searchMatched.some((skill) =>
+      (skill.meta?.tags ?? []).some((tag) => normalizeTag(tag) === tagFilter),
+    )
+      ? tagFilter
+      : "";
+    return searchMatched
+      .filter(
+        (skill) =>
+          (tagKey ? (skill.meta?.tags ?? []).some((tag) => normalizeTag(tag) === tagKey) : true) &&
+          (availability === "all" || skill.available === (availability === "available")),
+      )
+      .sort(
+        (left, right) =>
+          Number(right.available) - Number(left.available) ||
+          Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
+          left.slug.localeCompare(right.slug),
+      )
+      .slice(0, RECENT_SKILL_LIMIT);
+  }, [availability, resourceFilter, searchTerms, skills, tagFilter]);
+
+  if (recent.length === 0) {
+    return null;
+  }
+
+  return (
+    <div>
+      <h2 className="astryx-heading level-2">Recently updated</h2>
+      <ul className="skill-retriever-list">
+        {recent.map((skill) => (
+          <li key={skill.slug}>
+            <a
+              aria-label={formatRecentLinkLabel(skill)}
+              className="skill-retriever-name underline"
+              href={skillRoute(skill.slug)}
+            >
+              {skill.title}
+            </a>
+            {skill.available ? null : (
+              <span className="skill-card-lock">{formatRecentLockState(skill)}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The rail's link name: the title, and why a locked skill stays closed. */
+function formatRecentLinkLabel(skill: RecentSkill): string {
+  const missing = skill.missingScopes.length;
+  if (skill.available) {
+    return skill.title;
+  }
+  return missing === 0
+    ? `${skill.title}, locked`
+    : `${skill.title}, locked, missing ${missing} ${missing === 1 ? "scope" : "scopes"}`;
+}
+
+function formatRecentLockState(skill: RecentSkill): string {
+  const missing = skill.missingScopes.length;
+  return missing === 0
+    ? "Locked"
+    : `Locked · missing ${missing} ${missing === 1 ? "scope" : "scopes"}`;
+}
+
 export function SkillDirectory({
   canGrant = false,
   counts,
@@ -225,17 +337,21 @@ export function SkillDirectory({
   const shownCount = pageSkills.length;
   const availableCount = pageSkills.filter((skill) => skill.available).length;
   const lockedCount = shownCount - availableCount;
-  // The inventory total, so the denominator matches /admin/skills instead of the visible list.
+  // The inventory total, so an unfiltered page still says what the whole deployment holds.
   const totalCount = counts?.total ?? skills.length;
+  // The pager divides the filtered population, so wherever both numbers are on screen they count
+  // the same set: a query or a second page narrows the denominator to the list the pager pages,
+  // and a single-page list keeps the inventory it was narrowed from.
+  const isNarrowed = searchTerms.length > 0 || pageCount > 1;
+  const populationCount = isNarrowed && sortedSkills.length > 0 ? sortedSkills.length : totalCount;
   // The registry counts skills the service cannot list: their connector is out of reach for this
   // account, so they are withheld rather than shown as locked.
   const withheldCount = Math.max(0, totalCount - skills.length);
-  const countSentence = `${shownCount} of ${totalCount} skills shown, ${availableCount} available, ${lockedCount} locked`;
-  // Every scope this page's locked cards are missing, so one grant covers the page it sits on.
+  const countSentence = `${shownCount} of ${populationCount} skills shown, ${availableCount} available, ${lockedCount} locked`;
+  // Every scope the locked skills are missing, taken from the whole list rather than the page so a
+  // filter cannot change what the grant control means.
   const grantableScopes = [
-    ...new Set(
-      pageSkills.filter((skill) => !skill.available).flatMap((skill) => skill.missingScopes),
-    ),
+    ...new Set(skills.filter((skill) => !skill.available).flatMap((skill) => skill.missingScopes)),
   ];
   const tagOptions = useMemo(() => {
     const tagSourceSkills = searchTerms.length > 0 ? filteredSkills : resourceMatchedSkills;
@@ -292,21 +408,36 @@ export function SkillDirectory({
             <p className="m-0 text-sm text-[var(--color-text-secondary)]" role="status">
               {countSentence}
             </p>
+            {/* The flame on every card is the directory's usage number, and its compact label
+                has no room for the sentence, so the count's meaning is stated once here. */}
+            <p className="mt-1 mb-0 max-w-prose text-sm leading-relaxed">
+              The flame counts the people who retrieved a skill in the last 7 days.
+            </p>
             {withheldCount > 0 ? (
               <p className="mt-1 mb-0 max-w-prose text-sm leading-relaxed">
                 {withheldCount === 1
-                  ? "1 skill is withheld from this directory because it needs a connector this account cannot reach. The total above still counts it."
-                  : `${withheldCount} skills are withheld from this directory because they need a connector this account cannot reach. The total above still counts them.`}
+                  ? "1 skill is withheld from this directory because it needs a connector this account cannot reach."
+                  : `${withheldCount} skills are withheld from this directory because they need a connector this account cannot reach.`}{" "}
+                {isNarrowed
+                  ? `The deployment publishes ${totalCount} in total.`
+                  : `The total above still counts ${withheldCount === 1 ? "it" : "them"}.`}
               </p>
             ) : null}
             {/* The grant is one action for the page, beside the count it acts on: a reader who can
-                grant sees it once instead of on all 73 locked cards. */}
+                grant sees it once instead of on all 73 locked cards. Its text names the action the
+                way the resources page does; the keys it carries live in the destination. */}
             {lockedCount > 0 && canGrant ? (
               <div className="mt-1">
                 <p className="m-0 max-w-prose text-sm leading-relaxed">
                   You hold the administrator scope, so you can grant the missing scopes yourself.
                 </p>
-                <GrantScopeLink scopes={grantableScopes} />
+                <p className="m-0 max-w-prose text-sm leading-relaxed">
+                  <a className="underline" href={grantScopeHref(grantableScopes)}>
+                    {grantableScopes.length === 0
+                      ? "Open scope assignments"
+                      : "Grant the missing scopes in scope assignments"}
+                  </a>
+                </p>
               </div>
             ) : null}
           </div>
@@ -500,6 +631,11 @@ export function SkillCard({
                   without a second tab stop. */}
               <span aria-hidden="true" className="skill-card-link" />
             </a>
+            {/* The identifier the CLI and the API address the skill by, so a reader who found the
+                skill here can copy the value the command needs. */}
+            <code className="text-xs text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
+              {skill.slug}
+            </code>
           </div>
           <div className="skill-card-status">
             {!skill.available ? (
@@ -668,7 +804,7 @@ function formatCardPreview(skill: DirectorySkill): string {
   return tail === -1 ? rest : rest.slice(0, tail).trim();
 }
 
-function skillMatchesSearch(skill: VisibleSkill, terms: readonly string[]): boolean {
+function skillMatchesSearch(skill: SearchableSkill, terms: readonly string[]): boolean {
   if (terms.length === 0) return true;
 
   const searchableText = [
@@ -687,7 +823,7 @@ function skillMatchesSearch(skill: VisibleSkill, terms: readonly string[]): bool
 }
 
 /** The resource name as a slug, so a search for "contract-service" still matches. */
-function getResourceSearchSlug(skill: VisibleSkill): string {
+function getResourceSearchSlug(skill: Pick<VisibleSkill, "source">): string {
   return getSkillSourceLabel(skill)
     .trim()
     .toLocaleLowerCase()
@@ -695,7 +831,7 @@ function getResourceSearchSlug(skill: VisibleSkill): string {
     .replace(/^-+|-+$/gu, "");
 }
 
-function getSkillSourceLabel(skill: VisibleSkill): string {
+function getSkillSourceLabel(skill: Pick<VisibleSkill, "source">): string {
   return skill.source.type === "resource" ? skill.source.name : "Weldall";
 }
 
