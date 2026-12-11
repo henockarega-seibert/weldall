@@ -340,11 +340,14 @@ test("skills-pager: the grid pages and prints the grant notice once", async ({ p
     `skills-pager: /skills holds ${cards} cards in the DOM instead of one page`,
   ).toBeLessThanOrEqual(50);
 
+  // The sentence, not the action link: the link repeats the words "grant the missing scopes" and
+  // would count as a second notice while being the one action the sentence introduces.
+  const noticeSentence = /so you can grant the missing scopes yourself/i;
   await expect(
-    page.getByText(/grant the missing scope/i).first(),
+    page.getByText(noticeSentence).first(),
     "skills-grant-notice: /skills prints no grant notice",
   ).toBeVisible();
-  const notices = (await bodyText(page)).match(/grant the missing scope/gi) ?? [];
+  const notices = (await bodyText(page)).match(noticeSentence) ?? [];
   expect(
     notices.length,
     `skills-grant-notice: /skills prints the grant notice ${notices.length} times`,
