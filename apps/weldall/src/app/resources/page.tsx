@@ -1,6 +1,7 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -14,6 +15,7 @@ import { effectiveScopesFor } from "@/server/policy/resources";
 import { canViewStatistics } from "@/server/statistics/access";
 import { ResizableTable } from "../admin/resizable-table";
 import { StatusBadge } from "../admin/status-badge";
+import { statusBadge } from "../admin/status-badge-state";
 import { tableResultCountText } from "../admin/table-count";
 import { DirectoryHeader } from "../_components/directory-header";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
@@ -36,6 +38,12 @@ async function canGrantFor(user: { id: string }): Promise<boolean> {
 }
 
 export const metadata: Metadata = { title: "Resources" };
+
+/**
+ * The lock's own word and tone, read from the one status vocabulary. A reader who can grant gets
+ * this marker without the badge's "ask an administrator" sentence: that reader is the administrator.
+ */
+const lockedState = statusBadge({ cause: "missing-permission", state: "disabled" });
 
 interface ResourceRow {
   key: string;
@@ -144,9 +152,9 @@ export default async function ResourcesPage({
               className="directory-table"
               name="Resources table"
               status={
-                <p className="directory-table-empty">
+                <Text color="secondary" type="supporting">
                   {tableResultCountText(rows.length, false, { one: "resource", many: "resources" })}
-                </p>
+                </Text>
               }
             >
               <thead>
@@ -182,6 +190,8 @@ export default async function ResourcesPage({
                       <span className="inline-flex flex-wrap items-center gap-2">
                         {row.available ? (
                           <StatusBadge label="Available to you" state="enabled" />
+                        ) : canGrant ? (
+                          <Badge label={lockedState.label} variant={lockedState.tone} />
                         ) : (
                           <StatusBadge cause="missing-permission" state="disabled" />
                         )}
