@@ -36,6 +36,12 @@ const UNRECORDED_NEXT_STEP: Record<string, string> = {
     "The directory at your login provider records accounts being created and removed, and /admin/users shows who currently exists.",
   "Consent grants":
     "The connections page lists each account a person connected and the scopes they approved.",
+  "Skill retrievals":
+    "The skill's page counts those retrievals, and no login provider or connections page shows which person retrieved a skill.",
+  "Machine lifecycle":
+    "The machine page lists the clients, keys and grants that exist, and no login provider or connections page records a machine client's lifecycle.",
+  "Connection credential rejection":
+    "The connections page marks a connection whose credential needs renewing as needing a reconnect.",
 };
 
 /** The gap the shared list states, followed by the surface that answers it. */
