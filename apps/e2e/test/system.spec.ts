@@ -568,9 +568,7 @@ test("denies CLI login without weldall:login while preserving browser authentica
 
   // The denial redirects the browser to the CLI's loopback callback; let that land
   // before navigating again, or the goto is interrupted by the in-flight redirect.
-  await page
-    .waitForURL(/127\.0\.0\.1:\d+\/callback/, { timeout: 30_000 })
-    .catch(() => undefined);
+  await page.waitForURL(/127\.0\.0\.1:\d+\/callback/, { timeout: 30_000 }).catch(() => undefined);
   await page.waitForLoadState("load").catch(() => undefined);
 
   await page.goto("https://weldall.seibert.localdev/");

@@ -61,7 +61,10 @@ vi.mock("@/trpc/react", () => {
     }),
   };
 });
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin", useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/admin",
+  useRouter: () => ({ push: vi.fn() }),
+}));
 // The page shell owns the action slot and the filters portal into it, so the portal target is what
 // this harness cannot provide: render the slot's children in place instead.
 vi.mock("../src/app/_components/herocrumbs", async (importOriginal) => {

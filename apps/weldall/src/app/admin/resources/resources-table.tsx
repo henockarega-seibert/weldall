@@ -72,7 +72,8 @@ function DiscoveryStatus({
   );
 }
 
-export function ResourcesTable() {  const router = useRouter();
+export function ResourcesTable() {
+  const router = useRouter();
   const trpc = useTRPC();
   const [{ q, page, sort: sorting }, setTableQuery] = useQueryStates(
     {

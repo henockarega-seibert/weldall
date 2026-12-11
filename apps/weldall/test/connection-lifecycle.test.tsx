@@ -136,7 +136,9 @@ describe("the words the connection columns print", () => {
     // The definitions sit in the line the reader sees without opening the disclosure.
     expect(summary).toContain("Personal is a connection only its owner can use from Weldall");
     expect(summary).toContain("Owner only is the Use scopes cell of such a connection");
-    expect(summary).toContain("the Audience cell names the owner as the only person who can use it");
+    expect(summary).toContain(
+      "the Audience cell names the owner as the only person who can use it",
+    );
 
     // And the words the definitions name are the words the cells print.
     const cells = html.match(/<td\b[^>]*>[\s\S]*?<\/td>/g) ?? [];

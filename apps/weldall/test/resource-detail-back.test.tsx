@@ -55,7 +55,9 @@ vi.mock("nuqs", async (importOriginal) => ({
 }));
 // The page's actions and title are portalled into the chrome, which no static render has.
 vi.mock("../src/app/_components/herocrumbs", () => ({
-  HerocrumbsActions: ({ children }: { children: ReactNode }) => <div data-page-actions>{children}</div>,
+  HerocrumbsActions: ({ children }: { children: ReactNode }) => (
+    <div data-page-actions>{children}</div>
+  ),
   HerocrumbsTitle: ({ title }: { title: string }) => <span data-page-title={title} />,
 }));
 vi.mock("../src/app/_components/use-operation-toast", () => ({
@@ -162,7 +164,8 @@ beforeEach(() => {
     vi.fn(),
   ]);
   mocks.useQuery.mockImplementation((options: { key: string; enabled?: boolean }) => {
-    if (options.key === "resource") return options.enabled === false ? query(undefined) : query(detail);
+    if (options.key === "resource")
+      return options.enabled === false ? query(undefined) : query(detail);
     if (options.key === "resources") {
       return query({ items: [contractService, expenses], total: 2 });
     }

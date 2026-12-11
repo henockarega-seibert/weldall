@@ -123,7 +123,11 @@ const welddall = {
   scopeIds: ["scope-3"],
   scopeKeys: ["weldall:login"],
 } as ResourceDto;
-const resources = { data: { items: [expenseService, welddall], total: 2 }, error: null, isPending: false };
+const resources = {
+  data: { items: [expenseService, welddall], total: 2 },
+  error: null,
+  isPending: false,
+};
 const scopeOptions = { data: catalogue, error: null, isPending: false };
 // The administrator holds one of the two scopes Expense Service publishes.
 const viewer = {
@@ -135,7 +139,9 @@ const noAssignment = { data: undefined, error: null, isPending: false };
 
 /** The keys a surface marked held, in the order it printed them. */
 function heldKeys(html: string): string[] {
-  return [...html.matchAll(/data-held="true" data-scope-key="([^"]+)"/g)].map((match) => match[1] ?? "");
+  return [...html.matchAll(/data-held="true" data-scope-key="([^"]+)"/g)].map(
+    (match) => match[1] ?? "",
+  );
 }
 
 beforeEach(() => {
@@ -170,7 +176,12 @@ describe("scope key presentation", () => {
     expect(held).toContain('data-held="true"');
 
     const notHeld = renderToStaticMarkup(
-      <ScopeKey description="Approve contracts." held={false} resource={null} scopeKey="contracts:approve" />,
+      <ScopeKey
+        description="Approve contracts."
+        held={false}
+        resource={null}
+        scopeKey="contracts:approve"
+      />,
     );
     expect(notHeld).toContain("contracts:approve");
     expect(notHeld).toContain("Approve contracts.");

@@ -52,7 +52,9 @@ export function groupScopesByResource<T extends { key: string }>(
   resources: readonly { name: string; scopeKeys: readonly string[] }[],
 ): ScopeKeyGroup<T>[] {
   const publishers = new Map<string, string>();
-  for (const resource of [...resources].sort((left, right) => left.name.localeCompare(right.name))) {
+  for (const resource of [...resources].sort((left, right) =>
+    left.name.localeCompare(right.name),
+  )) {
     for (const key of resource.scopeKeys) {
       if (!publishers.has(key)) publishers.set(key, resource.name);
     }
