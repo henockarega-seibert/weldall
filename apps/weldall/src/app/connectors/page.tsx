@@ -181,9 +181,8 @@ export function ConnectorsNotice({
     <VStack gap={4} hAlign="start">
       <Heading level={1}>Connectors</Heading>
       <Text color="secondary">
-        Connectors let you call a service on behalf of your own account. Weldall keeps the
-        credentials encrypted on the server and makes the calls, so provider tokens never reach the
-        CLI.
+        You connect your own account to a connector, and Weldall then calls that service as you,
+        with the credential kept encrypted on the server.
       </Text>
       <dl className="flex flex-col gap-2">
         {definitions.map(({ term, definition }) => (
@@ -195,9 +194,7 @@ export function ConnectorsNotice({
       </dl>
       <Text color="secondary">
         Everyone signed in here can use a connector. One that requires permissions is available only
-        to people holding all of them, and a connection you create is yours alone. An administrator
-        can also create a shared connection: from MCP, weldall:mcp together with all of its Weldall
-        use scopes is the scope set that grants use.
+        to people holding all of them, and a connection you create is yours alone.
       </Text>
       <VStack gap={2} hAlign="start">
         <Heading level={2}>Connector list</Heading>
@@ -212,8 +209,10 @@ export function ConnectorsNotice({
             ) : null}
             <Text color="secondary">
               Connecting opens the consent screen of the provider itself and links your own account
-              there to that connector. What it creates is a personal connection: it is yours alone,
-              and it does not connect the connector for anyone else.
+              there to that connector. It lets Weldall reach that service as you, for the
+              permissions you approve on that screen, until you disconnect. What it creates is a
+              personal connection: it is yours alone, and it does not connect the connector for
+              anyone else.
             </Text>
             <ul className="flex flex-col gap-2">
               {connectors.map((connector) => (
@@ -241,26 +240,36 @@ export function ConnectorsNotice({
           </>
         )}
       </VStack>
-      <VStack gap={2} hAlign="start">
-        <Heading level={2}>Connect from a terminal</Heading>
-        <Text color="secondary">
-          The CLI starts the same authorization flow. Use it to script a connection, or to give one
-          a name of your own.
-        </Text>
-        {commands.map(({ purpose, command }) => (
-          <div key={command}>
-            <Text color="secondary">{purpose}</Text>
-            <code className="block select-all whitespace-pre-wrap font-mono">{command}</code>
-          </div>
-        ))}
-        <Text color="secondary">
-          If the Weldall CLI is not installed yet, the{" "}
-          <Link href="/install.md" className="underline">
-            CLI install guide
-          </Link>{" "}
-          has the install and login steps.
-        </Text>
-      </VStack>
+      <details>
+        <summary className="cursor-pointer text-sm">For integrators</summary>
+        <div className="flex flex-col gap-2 pt-2">
+          <Text color="secondary">
+            An administrator can also create a shared connection that several people use. From MCP,
+            weldall:mcp together with all of its Weldall use scopes is the scope set that grants
+            use, and every shared connection prints that set.
+          </Text>
+          <VStack gap={2} hAlign="start">
+            <Heading level={2}>Connect from a terminal</Heading>
+            <Text color="secondary">
+              The CLI starts the same authorization flow. Use it to script a connection, or to give
+              one a name of your own.
+            </Text>
+            {commands.map(({ purpose, command }) => (
+              <div key={command}>
+                <Text color="secondary">{purpose}</Text>
+                <code className="block select-all whitespace-pre-wrap font-mono">{command}</code>
+              </div>
+            ))}
+            <Text color="secondary">
+              If the Weldall CLI is not installed yet, the{" "}
+              <Link href="/install.md" className="underline">
+                CLI install guide
+              </Link>{" "}
+              has the install and login steps.
+            </Text>
+          </VStack>
+        </div>
+      </details>
       {isAdmin ? (
         <Link href="/admin/connectors" className="underline">
           Manage connectors in administration
