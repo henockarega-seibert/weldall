@@ -200,7 +200,7 @@ describe("resizable table name", () => {
     const region = regionAttributes(html);
 
     expect(region("role")).toBe("region");
-    expect(region("aria-label")).toBe("People");
+    expect(region("aria-label")).toBe("People, scrollable");
     expect(region("tabindex")).toBe("0");
     expect(region("class")).toBe("directory-table-viewport");
     expect(html.match(/role="region"/g)).toHaveLength(1);
@@ -248,7 +248,7 @@ describe("audit table name and count announcement", () => {
     const region = regionAttributes(html);
 
     expect(region("role")).toBe("region");
-    expect(region("aria-label")).toBe("Audit events");
+    expect(region("aria-label")).toBe("Audit events, scrollable");
     expect(region("tabindex")).toBe("0");
     expect(html.match(/role="region"/g)).toHaveLength(1);
   });
@@ -257,7 +257,7 @@ describe("audit table name and count announcement", () => {
     const html = renderToStaticMarkup(<AuditEventsTable userId="user-1" />);
 
     expect(html).toMatch(/<table[^>]*aria-label="User audit events"/);
-    expect(regionAttributes(html)("aria-label")).toBe("User audit events");
+    expect(regionAttributes(html)("aria-label")).toBe("User audit events, scrollable");
   });
 
   it("announces the result count in a polite live region", () => {
@@ -315,7 +315,7 @@ describe("scopes table name and count announcement", () => {
 
     expect(html).toMatch(/<table[^>]*aria-label="Admin scopes"/);
     expect(region("role")).toBe("region");
-    expect(region("aria-label")).toBe("Admin scopes");
+    expect(region("aria-label")).toBe("Admin scopes, scrollable");
     expect(region("tabindex")).toBe("0");
     expect(region("class")).toBe("directory-table-viewport");
     expect(html.match(/role="region"/g)).toHaveLength(1);
@@ -352,7 +352,7 @@ describe("users table name and count announcement", () => {
 
     expect(html).toMatch(/<table[^>]*aria-label="Users"/);
     expect(region("role")).toBe("region");
-    expect(region("aria-label")).toBe("Users");
+    expect(region("aria-label")).toBe("Users, scrollable");
     expect(region("tabindex")).toBe("0");
     expect(region("class")).toBe("directory-table-viewport");
     expect(html.match(/role="region"/g)).toHaveLength(1);
@@ -485,7 +485,7 @@ describe("connections table name and count announcement", () => {
 
     expect(html).toMatch(/<table[^>]*aria-label="User connections table"/);
     expect(region("role")).toBe("region");
-    expect(region("aria-label")).toBe("User connections table");
+    expect(region("aria-label")).toBe("User connections table, scrollable");
     expect(region("tabindex")).toBe("0");
     expect(region("class")).toBe("directory-table-viewport");
     expect(html.match(/role="region"/g)).toHaveLength(1);
@@ -525,7 +525,7 @@ describe("skills table name and count announcement", () => {
 
     expect(html).toMatch(/<table[^>]*aria-label="Skills table"/);
     expect(region("role")).toBe("region");
-    expect(region("aria-label")).toBe("Skills table");
+    expect(region("aria-label")).toBe("Skills table, scrollable");
     expect(region("tabindex")).toBe("0");
     expect(region("class")).toBe("directory-table-viewport");
     expect(html.match(/role="region"/g)).toHaveLength(1);
@@ -566,7 +566,7 @@ describe("resources table name and count announcement", () => {
 
     expect(html).toMatch(/<table[^>]*aria-label="Resources table"/);
     expect(region("role")).toBe("region");
-    expect(region("aria-label")).toBe("Resources table");
+    expect(region("aria-label")).toBe("Resources table, scrollable");
     expect(region("tabindex")).toBe("0");
     expect(region("class")).toBe("directory-table-viewport");
     expect(html.match(/role="region"/g)).toHaveLength(1);
