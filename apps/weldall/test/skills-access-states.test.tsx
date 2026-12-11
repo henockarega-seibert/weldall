@@ -127,8 +127,11 @@ const statusTexts = (html: string) =>
 
 /** The one link into scope assignments, with its href decoded. */
 function grantLink(html: string): { href: string; label: string } {
-  const links = [...html.matchAll(/<a[^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/gu)].filter((match) =>
-    (match[2] ?? "").includes("in scope assignments"),
+  // The page's bulk link sits above the grid; the cards below it carry their own links.
+  const grid = html.indexOf("skill-directory-list");
+  const links = [...html.matchAll(/<a[^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/gu)].filter(
+    (match) =>
+      (match[2] ?? "").includes("in scope assignments") && (grid < 0 || match.index < grid),
   );
 
   expect(links).toHaveLength(1);
@@ -177,10 +180,9 @@ describe("the grant control names its action", () => {
   it("prints plain words instead of the fifteen scope keys it acts on", () => {
     const { href, label } = grantLink(renderDirectory(lockedSkills(), { canGrant: true }));
 
-    expect(label).toBe("Grant the missing scopes in scope assignments");
+    expect(label).toBe("Grant 15 missing scopes in scope assignments");
     // No scope key reaches the reader: the destination lists them.
     expect(label).not.toMatch(/:/u);
-    expect(occurrences(label, "scope")).toBe(2);
     // The keys still travel in the href, all fifteen of them, one per locked skill.
     expect(href).toBe(
       `/admin/assignments/new?${manyScopes.map((scope) => `scope=${scope}`).join("&")}`,

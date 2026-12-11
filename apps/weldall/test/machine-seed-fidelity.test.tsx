@@ -296,10 +296,15 @@ describe("seeded machine token row", () => {
     const event = machineEvents(await seed(new Date(Date.now() - 60_000)))[0]!;
     const cell = subjectCell(renderTable([auditRow(event)]));
 
+    expect(cell).toContain("Object");
     expect(cell).toContain("dev-expenses-reader");
+    expect(cell).toContain("Resource");
     expect(cell).toContain(resource.resourceIdentifier);
-    expect(cell).not.toContain("dev-usage-");
-    expect(cell).toContain(`<code>${machineKid}</code>`);
+    // The token id is the row's own object, labelled as such; the key that signed it is not the
+    // credential the row is about, so no key line prints here (cycle-13 M1).
+    expect(cell).toContain("Token");
+    expect(cell).toContain(event.id);
+    expect(cell).not.toContain("Key ");
   });
 
   it("names the registered key on every seeded row, so the printed id resolves", async () => {
@@ -308,7 +313,13 @@ describe("seeded machine token row", () => {
       const cell = subjectCell(renderTable([auditRow(event)]));
       const printed = [...cell.matchAll(/<code>([^<]+)<\/code>/g)].map(([, id]) => id);
 
-      expect(printed, event.id).toContain(machineKid);
+      // Only a key row prints a key id; token rows carry the key that signed them, which is not
+      // what the row is about and need not have existed when the event happened (cycle-13 M1).
+      if (event.subjectType === "machine_key") {
+        expect(printed, event.id).toContain(machineKid);
+      } else {
+        expect(printed, event.id).not.toContain(machineKid);
+      }
       expect(printed, event.id).not.toContain("dev-seed");
     }
   });

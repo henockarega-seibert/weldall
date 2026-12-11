@@ -103,7 +103,7 @@ describe("locked skill card request branch", () => {
     const html = lockedCard(true);
 
     expect(html).toContain('href="/admin/assignments/new?scope=expenses:read"');
-    expect(html).toContain(">Grant it<");
+    expect(html).toContain(">Grant expenses:read in scope assignments<");
     expect(html).not.toContain("Request access");
     // The reader can grant, so nothing tells them an administrator has to.
     expect(html).not.toContain("An administrator must grant");

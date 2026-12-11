@@ -9,13 +9,8 @@ import type { CliLogoUrls } from "@/server/branding";
 import { ThemeLogo } from "./theme-logo";
 import { WeldallLogo, WeldallMark } from "./weldall-logo";
 
-export const MAIN_CONTENT_ID = "main-content";
-
-/**
- * What a `<main>` needs to be the skip link's target: the id the link points at, and the focus
- * stop the link needs because a landmark on its own takes no focus.
- */
-export const mainContentProps = { id: MAIN_CONTENT_ID, tabIndex: -1 } as const;
+import { MAIN_CONTENT_ID } from "@/lib/skip-link";
+export { MAIN_CONTENT_ID, mainContentProps } from "@/lib/skip-link";
 
 /** The id the list's heading and its table both point at, so one name covers the region and the table. */
 export const DIRECTORY_TITLE_ID = "directory-table-title";

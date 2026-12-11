@@ -166,12 +166,15 @@ describe("the grant is one action for the page", () => {
       ),
     ).toBe(1);
     expect(occurrences(html, ">Grant it<")).toBe(0);
-    // One link, carrying every scope the page's locked cards are missing.
-    const grantHref = html.match(/href="(\/admin\/assignments\/new\?[^"]+)"/u)?.[1] ?? "";
-    expect(grantHref).toContain("scope=expenses:read");
-    expect(grantHref).toContain("scope=expenses:approve");
-    expect(occurrences(grantHref, "scope=")).toBe(2);
-    expect(occurrences(html, "in scope assignments")).toBe(1);
+    // The page carries one bulk link with every locked scope, and each card names its own keys.
+    const grantHrefs = [...html.matchAll(/href="(\/admin\/assignments\/new\?[^"]+)"/gu)].map(
+      (match) => (match[1] ?? "").replace(/&amp;/g, "&"),
+    );
+    expect(grantHrefs[0]).toBe(
+      "/admin/assignments/new?scope=expenses:read&scope=expenses:approve",
+    );
+    expect(grantHrefs).toContain("/admin/assignments/new?scope=expenses:read");
+    expect(grantHrefs).toContain("/admin/assignments/new?scope=expenses:approve");
     // A reader who can grant is never offered the request instead.
     expect(html).not.toContain("Copy request");
   });

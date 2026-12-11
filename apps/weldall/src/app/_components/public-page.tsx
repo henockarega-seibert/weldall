@@ -7,7 +7,8 @@ import { getEffectiveCliLogoUrls } from "@/server/branding";
 import { agentsOffered } from "@/server/agents/service";
 import { appsOffered } from "@/server/apps/service";
 import { canViewStatistics } from "@/server/statistics/access";
-import { DirectoryHeader, mainContentProps } from "./directory-header";
+import { mainContentProps } from "@/lib/skip-link";
+import { DirectoryHeader } from "./directory-header";
 import { DirectoryUserMenu } from "./directory-user-menu";
 
 /**

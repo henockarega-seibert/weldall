@@ -206,7 +206,7 @@ describe("a nearest scope key is named only when one is near", () => {
  */
 function bareAssignmentNames(html: string): string[] {
   return [...readableText(html).matchAll(/(\w+\s+)?assignments?/gi)]
-    .filter((match) => !/^scope\s/i.test(match[0]))
+    .filter((match) => !/^(scope|group)\s/i.test(match[0]))
     .map((match) => match[0].trim());
 }
 

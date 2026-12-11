@@ -616,7 +616,7 @@ describe("the grant branch", () => {
     expect(html).toContain(
       `href="${NEW_ASSIGNMENT_ROUTE}?scope=expenses:read&amp;scope=expenses:approve"`,
     );
-    expect(html).toContain(">Grant it<");
+    expect(html).toContain(">Grant expenses:read, expenses:approve in scope assignments<");
     expect(html).not.toContain("Copy request");
     // The reader can grant, so nothing tells them an administrator has to.
     expect(html).not.toContain("An administrator must grant");

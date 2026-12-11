@@ -384,7 +384,7 @@ describe("audit row timestamp", () => {
     const shown = html.match(/<time[^>]*datetime="([^"]+)"[^>]*>([^<]*)<\/time>/i);
 
     expect(shown?.[1]).toBe(event.occurredAt);
-    expect(shown?.[2]).not.toBe(formatAuditTimestamp(event.occurredAt));
+    expect(shown?.[2]).toBe(formatAuditTimestamp(event.occurredAt));
     const zone = new Intl.DateTimeFormat(undefined, { timeZoneName: "short" })
       .formatToParts(new Date(event.occurredAt))
       .find((part) => part.type === "timeZoneName")?.value;

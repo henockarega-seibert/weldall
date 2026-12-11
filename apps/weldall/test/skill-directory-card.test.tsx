@@ -177,7 +177,7 @@ describe("skill directory card", () => {
   it("labels the flame with the count and window and keeps its accessible name", () => {
     const card = firstCard(renderDirectory([createSkill({ slug: "popular" })], { popular: 64 }));
 
-    expect(card).toContain(">64 uses · 7 days<");
+    expect(card).toContain(">64 people · 7 days<");
     expect(card).toContain('aria-label="64 users retrieved this skill in the last 7 days"');
   });
 
