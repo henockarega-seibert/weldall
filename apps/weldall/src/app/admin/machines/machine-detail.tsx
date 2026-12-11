@@ -35,6 +35,9 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 
+/** The audit page size, the newest token events the key table reads for its last-used column. */
+const TOKEN_EVENT_WINDOW = 200;
+
 /**
  * What a revocation takes away, in one sentence: the key and the machine that holds it by name,
  * what stops working, and that nothing brings it back. The resource delete dialog states the same
@@ -105,6 +108,25 @@ export function MachineDetail({
     ...(loadedMachine ? { initialData: loadedMachine } : {}),
   });
   const accessOptionsQuery = useQuery(trpc.admin.machineClients.accessOptions.queryOptions());
+  const machineClientId = machineQuery.data?.clientId ?? "";
+  // Read when the query runs rather than while rendering, so the key table paints before the audit
+  // log answers. Newest first, because only the newest event per key is printed.
+  // shortcut: the last-used column sees the newest 200 events of this client; a key idle for longer
+  // than 200 token requests reads as Never. Raise the window if a machine ever issues more.
+  const tokenEventsQuery = useQuery({
+    queryKey: ["machine-token-events", machineClientId],
+    queryFn: () =>
+      queryClient.fetchQuery(
+        trpc.admin.auditEvents.list.queryOptions({
+          page: 1,
+          pageSize: TOKEN_EVENT_WINDOW,
+          eventType: "machine_token.issued",
+          subject: machineClientId,
+          sort: "occurredAt.desc",
+        }),
+      ),
+    enabled: machineClientId !== "",
+  });
 
   const syncMachine = async (machine: MachineClientDto) => {
     queryClient.setQueryData(trpc.admin.machineClients.get.queryKey({ id: machine.id }), machine);
@@ -271,6 +293,7 @@ export function MachineDetail({
   }
 
   const accessOptions = accessOptionsQuery.data;
+  const lastUsedByKid = lastUsedByKeyId(tokenEventsQuery.data?.items ?? []);
   const resourceOptions = (accessOptions?.resources ?? []).map((resource) => ({
     value: resource.id,
     label: `${resource.name} — ${resource.resourceIdentifier}${resource.enabled ? "" : " (disabled)"}`,
@@ -507,6 +530,7 @@ export function MachineDetail({
                 access={machine.access}
                 isRevoking={revokeKeyMutation.isPending}
                 keys={machine.keys}
+                lastUsedByKid={lastUsedByKid}
                 onRevoke={setKeyToRevoke}
               />
               <Card padding={6}>
@@ -723,15 +747,44 @@ function AccessOptionsError({ query }: { query: { error: { message: string } | n
   ) : null;
 }
 
+/**
+ * The newest token each key signed, from the `machine_token.issued` events the audit log holds. A
+ * key that signed no token in the window has no entry, which the row prints as Never.
+ */
+function lastUsedByKeyId(events: ReadonlyArray<{ occurredAt: string; metadata?: unknown }>) {
+  const lastUsed = new Map<string, string>();
+  for (const event of events) {
+    const metadata = event.metadata as { kid?: unknown } | null;
+    const kid = metadata?.kid;
+    if (typeof kid !== "string") continue;
+    const current = lastUsed.get(kid);
+    if (!current || event.occurredAt > current) lastUsed.set(kid, event.occurredAt);
+  }
+  return lastUsed;
+}
+
+/** The newest token a key signed, or Never when the audit log holds none for it. */
+function LastUsedValue({ occurredAt }: { occurredAt: string | undefined }) {
+  return occurredAt ? (
+    <time dateTime={occurredAt}>{dateFormatter.format(new Date(occurredAt))}</time>
+  ) : (
+    <Text color="secondary" type="supporting">
+      Never
+    </Text>
+  );
+}
+
 function RegisteredKeysTable({
   keys,
   access,
   isRevoking,
+  lastUsedByKid,
   onRevoke,
 }: {
   keys: MachineClientDto["keys"];
   access: MachineClientDto["access"];
   isRevoking: boolean;
+  lastUsedByKid: Map<string, string>;
   onRevoke: (key: MachineClientDto["keys"][number]) => void;
 }) {
   const resourceNames = access.resources.map(({ name }) => name);
@@ -748,15 +801,16 @@ function RegisteredKeysTable({
     >
       <Card>
         <div className="w-full overflow-x-auto" role="group" aria-label="Registered public keys">
-          <table className="w-full min-w-[1080px] border-collapse text-left">
+          <table className="w-full min-w-[1220px] border-collapse text-left">
             <TableHeader>
               <TableRow isHeaderRow>
                 <TableHeaderCell scope="col">Key ID</TableHeaderCell>
                 <TableHeaderCell scope="col">Status</TableHeaderCell>
                 <TableHeaderCell scope="col">Created</TableHeaderCell>
+                <TableHeaderCell scope="col">Last used</TableHeaderCell>
                 <TableHeaderCell scope="col">Access</TableHeaderCell>
                 <TableHeaderCell scope="col">Thumbprint</TableHeaderCell>
-                <TableHeaderCell scope="col" />
+                <TableHeaderCell scope="col">Actions</TableHeaderCell>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -784,6 +838,9 @@ function RegisteredKeysTable({
                     <time dateTime={key.createdAt}>
                       {dateFormatter.format(new Date(key.createdAt))}
                     </time>
+                  </TableCell>
+                  <TableCell>
+                    <LastUsedValue occurredAt={lastUsedByKid.get(key.kid)} />
                   </TableCell>
                   <TableCell>
                     <div className="grid gap-1">
