@@ -83,6 +83,9 @@ const ACTOR_TYPE_LABELS: Record<string, string> = {
 /** One sentence, printed once above the rows, that defines the acronym their labels lead with. */
 const ID_JAG_DEFINITION =
   "An ID-JAG is the short-lived signed grant Weldall gives a desktop client so it can obtain access to one downstream service, and one row means one client received one.";
+/** What "routine" stands for, in the codes a reader can match against the server source. */
+const ROUTINE_TOKEN_DEFINITION =
+  "Routine token rows are id_jag.issued, one per desktop client grant, and machine_token.issued, one per CLI token.";
 const eventTypeOptions = AUDIT_EVENT_TYPES.map((value) => ({
   value,
   label: `${auditEventCopy(value).label} (${value})`,
@@ -228,6 +231,15 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
   const rowCount = total + 1;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const visibleEvents = events;
+  // What this view leaves on screen and what it hides on the same page, so one sentence can
+  // account for both against the number of rows the file will hold.
+  const hiddenRowCount = showRoutine ? 0 : routineRows.length;
+  const shownRowCount = visibleEvents.length - hiddenRowCount;
+  // A page past the last one would print a range whose start is beyond its end, so the pager
+  // never leaves the last page and the body says where the log actually ends.
+  const pagerPage = Math.min(currentPage, totalPages);
+  const pagePastEnd =
+    !auditQuery.isPending && visibleEvents.length === 0 && total > 0 && currentPage > totalPages;
   // The marker repeats on every fixture row, so its meaning is stated once here instead.
   const hasFixtureRows = visibleEvents.some(isFixtureRow);
   const status = auditQuery.isPending
@@ -235,7 +247,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
     : auditQuery.error
       ? "Audit events could not be loaded."
       : subject
-        ? `${auditQuery.data?.total ?? 0} events in the log match “${subject}”. The saved file holds the same rows.`
+        ? `${auditQuery.data?.total ?? 0} events in the log match “${subject}”.`
         : auditResultCountText(auditQuery.data?.total ?? 0, hasFilters);
   const exportHref = auditExportHref(listFilters, subject, sortingToAuditSort(sorting));
   const hasIdJagRows = visibleEvents.some((event) => event.eventType.startsWith("id_jag."));
@@ -246,7 +258,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
     <Pagination
       label={label}
       onChange={(nextPage) => table.setPageIndex(nextPage - 1)}
-      page={pagination.pageIndex + 1}
+      page={pagerPage}
       pageSize={pagination.pageSize}
       totalItems={total}
       variant="count"
@@ -467,15 +479,21 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           width={260}
         />
         {routineRows.length ? (
-          <Button
-            label={
-              showRoutine
-                ? `Hide ${routineRowText(routineRows.length)}`
-                : `Show ${routineRowText(routineRows.length)}`
-            }
-            onClick={() => void setTableQuery({ routine: showRoutine ? null : "all" })}
-            variant="secondary"
-          />
+          <div className="grid gap-0.5">
+            <Button
+              aria-pressed={showRoutine}
+              label={
+                showRoutine
+                  ? `Hide ${routineRowText(routineRows.length)}`
+                  : `Show ${routineRowText(routineRows.length)}`
+              }
+              onClick={() => void setTableQuery({ routine: showRoutine ? null : "all" })}
+              variant="secondary"
+            />
+            <Text color="secondary" type="supporting">
+              {ROUTINE_TOKEN_DEFINITION}
+            </Text>
+          </div>
         ) : null}
         {/*
           A native anchor, not the router's link: Next prefetches a link as soon as it is on screen,
@@ -490,11 +508,11 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         >
           Save CSV
         </Link>
-        <Text color="secondary" type="supporting">
-          {`${(auditQuery.data?.total ?? 0).toLocaleString("en-US")} ${
-            auditQuery.data?.total === 1 ? "row" : "rows"
-          } will be saved`}
-        </Text>
+        {!auditQuery.isPending && !auditQuery.error && !pagePastEnd ? (
+          <Text color="secondary" type="supporting">
+            {auditReconciledText(shownRowCount, hiddenRowCount, total)}
+          </Text>
+        ) : null}
       </div>
       {auditQuery.error ? (
         <Banner
@@ -607,11 +625,46 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
                 {!auditQuery.isPending && table.getRowModel().rows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={columns.length}>
-                      <Text color="secondary">
-                        {userId
-                          ? "No audit events for this user match these filters."
-                          : "No audit events match these filters."}
-                      </Text>
+                      {pagePastEnd ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Text color="secondary">
+                            {`This page is past the end of the log, which holds ${total} audit ${
+                              total === 1 ? "event" : "events"
+                            } on ${totalPages} ${totalPages === 1 ? "page" : "pages"}.`}
+                          </Text>
+                          <Button
+                            label={`Go to page ${totalPages}`}
+                            onClick={() => void setTableQuery({ page: totalPages })}
+                            variant="secondary"
+                          />
+                        </div>
+                      ) : (
+                        <Text color="secondary">
+                          {userId
+                            ? "No audit events for this user match these filters."
+                            : "No audit events match these filters."}
+                        </Text>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+                {/* Every row on this page is one the default view hides, so the body names the
+                    count and offers the switch here rather than reading as a blank table. */}
+                {!auditQuery.isPending &&
+                table.getRowModel().rows.length > 0 &&
+                shownRowCount === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={columns.length}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Text>
+                          {`All ${visibleEvents.length} ${visibleEvents.length === 1 ? "row" : "rows"} on this page are routine token rows, hidden by this view.`}
+                        </Text>
+                        <Button
+                          label={`Show ${routineRowText(visibleEvents.length)}`}
+                          onClick={() => void setTableQuery({ routine: "all" })}
+                          variant="secondary"
+                        />
+                      </div>
                     </TableCell>
                   </TableRow>
                 ) : null}
@@ -742,6 +795,24 @@ function isRoutineTokenRow(event: AuditRow): boolean {
 /** "1 routine token row" reads as a count, so the switch says one row where there is one. */
 function routineRowText(count: number): string {
   return `${count} routine token ${count === 1 ? "row" : "rows"}`;
+}
+
+/**
+ * One sentence that accounts for every count a reader would otherwise have to compare across the
+ * page: the rows this view shows, the rows it hides, and the audit events the file will hold. The
+ * file is built from the filters, not from the view switch, so its count is the whole match.
+ */
+export function auditReconciledText(shown: number, hidden: number, saved: number): string {
+  const savedNoun = saved === 1 ? "audit event" : "audit events";
+  if (shown + hidden === 0) {
+    return saved === 0
+      ? "No rows on this page; the CSV holds no matching audit events."
+      : `No rows on this page; the CSV holds all ${saved} matching ${savedNoun}.`;
+  }
+  if (hidden === 0) {
+    return `All ${shown} rows on this page are shown; the CSV holds all ${saved} matching ${savedNoun}.`;
+  }
+  return `${shown} of ${shown + hidden} rows on this page are shown and ${hidden} are hidden as routine token rows; the CSV holds all ${saved} matching ${savedNoun}.`;
 }
 
 function sortingToAuditSort(sorting: SortingState) {

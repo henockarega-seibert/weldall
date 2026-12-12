@@ -135,6 +135,13 @@ function columnLabels(html: string): string[] {
   return [...head.matchAll(/<th[^>]*aria-label="([^"]*)"/g)].map((match) => match[1]);
 }
 
+/** The route's own request, so a test can name the query the browser would send. */
+function exportRequest(query = ""): Request {
+  return new Request(`http://localhost/admin/audit/export${query}`, {
+    headers: { "x-request-id": "request-export-1" },
+  });
+}
+
 beforeEach(() => {
   mocks.useQueryStates.mockReturnValue([noQueryState, vi.fn()]);
   mocks.useQuery.mockReturnValue({
@@ -238,13 +245,51 @@ describe("audit export link", () => {
   });
 });
 
-describe("audit export record", () => {
-  function exportRequest(query = ""): Request {
-    return new Request(`http://localhost/admin/audit/export${query}`, {
-      headers: { "x-request-id": "request-export-1" },
+describe("audit export file", () => {
+  it("names its row count, period and filters above the header", async () => {
+    mocks.listAuditEvents.mockResolvedValue({
+      items: [auditEvent(), auditEvent({ id: "audit-2" })],
+      total: 2,
     });
-  }
 
+    const response = await exportAuditCsv(
+      exportRequest(
+        "?from=2026-12-01T00:00:00.000Z&to=2026-12-09T23:59:59.999Z&eventType=id_jag.issued&subject=weldall-cli",
+      ),
+    );
+    const csv = await response.text();
+    const lines = csv.split("\r\n");
+
+    expect(lines).toContain("# rows: 2");
+    expect(lines).toContain(
+      "# period: 2026-12-01T00:00:00.000Z to 2026-12-09T23:59:59.999Z, both UTC",
+    );
+    expect(lines).toContain("# filters: eventType=id_jag.issued, subject=weldall-cli");
+    expect(lines).toContainEqual(expect.stringMatching(/^# exported by: alice@example\.com at /));
+    // The comment lines sit above the header, which stays the first line of data.
+    expect(lines.find((line) => !line.startsWith("#"))).toBe(
+      "occurred_at,event_type,event,actor_type,actor,actor_email,client_id,outcome,reason,object,object_type,request_id,correlation_id,details",
+    );
+  });
+
+  it("says so when no filter and no period narrowed the file", async () => {
+    const csv = await (await exportAuditCsv(exportRequest())).text();
+
+    expect(csv).toContain("# period: all time, no date filter");
+    expect(csv).toContain("# filters: none");
+  });
+
+  it("keeps a filter value on one line", async () => {
+    const csv = await (
+      await exportAuditCsv(exportRequest(`?subject=${encodeURIComponent("a\nb")}`))
+    ).text();
+
+    expect(csv).toContain("# filters: subject=a b");
+    expect(csv.split("\r\n").filter((line) => line.startsWith("#"))).toHaveLength(5);
+  });
+});
+
+describe("audit export record", () => {
   it("records the actor, the filter set and the row count", async () => {
     mocks.listAuditEvents.mockResolvedValue({
       items: [auditEvent(), auditEvent({ id: "audit-2" })],
