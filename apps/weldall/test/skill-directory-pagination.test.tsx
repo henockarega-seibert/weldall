@@ -215,7 +215,7 @@ describe("a card is one tab stop", () => {
     expect(card).not.toMatch(/tabindex="0"/iu);
     // Both tooltips still name themselves for a reader who reaches them with a pointer.
     expect(card).toContain('aria-label="Missing 2 scopes"');
-    expect(card).toContain('aria-label="0 users retrieved this skill in the last 7 days"');
+    expect(card).toContain('aria-label="0 people retrieved this skill in the last 7 days"');
   });
 
   it("keeps the lock state in the card link's own name", () => {
