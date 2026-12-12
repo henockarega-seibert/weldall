@@ -260,9 +260,10 @@ describe("user access discovery", () => {
       access: {
         effectiveScopes: [],
         resources: [],
-        unavailableGroupProviders: [],
       },
     });
+    // The database is shared with other test files, whose enabled providers are reported too.
+    expect(unavailableProvidersOf(user.access)).toEqual([]);
     expect(user.access.skills.filter((skill) => skill.slug.startsWith(namespace))).toEqual([]);
   });
 
@@ -374,7 +375,7 @@ describe("user access discovery", () => {
       `${namespace}-resource-group-only`,
     );
     expect(user.access.skills.map((skill) => skill.slug)).not.toContain(`${namespace}.group-only`);
-    expect(user.access.unavailableGroupProviders).toEqual([
+    expect(unavailableProvidersOf(user.access)).toEqual([
       {
         id: expect.any(String),
         key: `${namespace}-provider`,
@@ -383,3 +384,10 @@ describe("user access discovery", () => {
     ]);
   });
 });
+
+/** The unavailable providers this fixture owns; other test files leave their own in the database. */
+function unavailableProvidersOf(access: { unavailableGroupProviders: UnavailableProvider[] }) {
+  return access.unavailableGroupProviders.filter(({ key }) => key.startsWith(namespace));
+}
+
+type UnavailableProvider = { id: string; key: string; name: string };
