@@ -26,19 +26,30 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ManagementBadge } from "@/components/admin/management-badge";
 import { auditEventCopy } from "@/lib/audit-event-labels";
+import { dateTimeAttribute, formatDateTime } from "@/lib/format-date";
 import type { MachineClientDto } from "@/server/machines/service";
 import { useTRPC } from "@/trpc/react";
-import { HerocrumbsActions, HerocrumbsTitle } from "../../_components/herocrumbs";
+import { HerocrumbsTitle } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
 import { machineAuditHref } from "./machine-audit";
 
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-
 /** The audit page size, the newest token events the key table reads for its last-used column. */
 const TOKEN_EVENT_WINDOW = 200;
+
+/**
+ * What the key table's Access cell records: the machine's live grant, which the key does not carry.
+ * The cell prints beside the machine access editor, so the reader is told which of the two is the
+ * stored grant and what revoking a key leaves alone.
+ */
+export const MACHINE_KEY_ACCESS_NOTE =
+  "The machine's grant as it stands now: the machine holds it, not this key, so revoking the key leaves it unchanged.";
+
+/**
+ * How long the access grant lasts. Nothing on this page or in the policy layer bounds it, so the
+ * absence is stated rather than left to be inferred from a save button.
+ */
+export const MACHINE_ACCESS_LIFETIME =
+  "The grant has no end date, no review date and no policy ceiling: it stays as saved until an administrator saves a different selection.";
 
 /**
  * How a machine turns a registered key into a token, in one paragraph. The page lists keys and
@@ -369,29 +380,6 @@ export function MachineDetail({
   return (
     <>
       <HerocrumbsTitle title={title} />
-      <HerocrumbsActions>
-        <Button href="/admin/machines" label="Cancel" variant="secondary" />
-        <machineForm.Subscribe
-          selector={(state) => [state.canSubmit, state.isDefaultValue] as const}
-        >
-          {([canSubmit, isDefaultValue]) => (
-            <Button
-              form={formId}
-              isDisabled={machineSaveIsDisabled({
-                accessOptionsFailed: Boolean(accessOptionsQuery.error),
-                accessOptionsPending: accessOptionsQuery.isPending,
-                canSubmit,
-                isDefaultValue,
-                isNew,
-              })}
-              isLoading={createMutation.isPending || updateMutation.isPending}
-              label={isNew ? "Register machine" : "Save machine"}
-              type="submit"
-              variant="primary"
-            />
-          )}
-        </machineForm.Subscribe>
-      </HerocrumbsActions>
 
       <div className="skill-detail-surface">
         <form
@@ -411,7 +399,7 @@ export function MachineDetail({
               {machine ? <ManagementBadge management={machine.management} /> : null}
               <Text color="secondary">
                 {machine
-                  ? `Version ${machine.version} · Updated ${dateFormatter.format(new Date(machine.updatedAt))}`
+                  ? `Version ${machine.version} · Updated ${formatDateTime(machine.updatedAt)}`
                   : "Register a machine client with its initial public key and allowed access."}
               </Text>
               <Text color="secondary">
@@ -442,8 +430,8 @@ export function MachineDetail({
                     <div>
                       <dt className="font-semibold">Created</dt>
                       <dd className="m-0">
-                        <time dateTime={machine.createdAt}>
-                          {dateFormatter.format(new Date(machine.createdAt))}
+                        <time dateTime={dateTimeAttribute(machine.createdAt)}>
+                          {formatDateTime(machine.createdAt)}
                         </time>
                         {machine.evidence?.createdBy ? (
                           <Text color="secondary" type="supporting">
@@ -642,6 +630,29 @@ export function MachineDetail({
               </section>
             </>
           ) : null}
+          <div className="flex justify-end gap-2">
+            <Button href="/admin/machines" label="Cancel" variant="secondary" />
+            <machineForm.Subscribe
+              selector={(state) => [state.canSubmit, state.isDefaultValue] as const}
+            >
+              {([canSubmit, isDefaultValue]) => (
+                <Button
+                  form={formId}
+                  isDisabled={machineSaveIsDisabled({
+                    accessOptionsFailed: Boolean(accessOptionsQuery.error),
+                    accessOptionsPending: accessOptionsQuery.isPending,
+                    canSubmit,
+                    isDefaultValue,
+                    isNew,
+                  })}
+                  isLoading={createMutation.isPending || updateMutation.isPending}
+                  label={isNew ? "Register machine" : "Save machine"}
+                  type="submit"
+                  variant="primary"
+                />
+              )}
+            </machineForm.Subscribe>
+          </div>
         </form>
 
         {!isNew && machine ? (
@@ -660,6 +671,25 @@ export function MachineDetail({
                 onRevoke={setKeyToRevoke}
                 registeredBy={machine.evidence?.registeredBy}
               />
+              {machine.keys.length ? (
+                <div className="grid gap-1">
+                  <Text color="secondary" type="supporting">
+                    Each key&apos;s record id, which the audit log prints as the row&apos;s Object
+                    ID:
+                  </Text>
+                  <ul className="m-0 grid gap-1 pl-5">
+                    {machine.keys.map((key) => (
+                      <li key={key.id}>
+                        <Text type="supporting">
+                          <code className="text-xs">{key.kid}</code>
+                          {` is Object ID `}
+                          <code className="text-xs">{key.id}</code>
+                        </Text>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
               <Card padding={6}>
                 <form
                   className="admin-dialog-form"
@@ -739,6 +769,9 @@ export function MachineDetail({
               />
               <Text color="secondary" type="supporting">
                 {machineAccessSummary(machine.access)}
+              </Text>
+              <Text color="secondary" type="supporting">
+                {MACHINE_ACCESS_LIFETIME}
               </Text>
               <AccessOptionsError query={accessOptionsQuery} />
               <Card padding={6}>
@@ -929,7 +962,7 @@ function lastUsedByKeyId(
 /** The newest token a key signed, or Never when the audit log holds none for it. */
 function LastUsedValue({ occurredAt }: { occurredAt: string | undefined }) {
   return occurredAt ? (
-    <time dateTime={occurredAt}>{dateFormatter.format(new Date(occurredAt))}</time>
+    <time dateTime={dateTimeAttribute(occurredAt)}>{formatDateTime(occurredAt)}</time>
   ) : (
     <Text color="secondary" type="supporting">
       Never
@@ -992,17 +1025,17 @@ function RegisteredKeysTable({
                         variant={key.revokedAt ? "purple" : "success"}
                       />
                       {key.revokedAt ? (
-                        <time dateTime={key.revokedAt}>
+                        <time dateTime={dateTimeAttribute(key.revokedAt)}>
                           <Text color="secondary" type="supporting">
-                            {dateFormatter.format(new Date(key.revokedAt))}
+                            {formatDateTime(key.revokedAt)}
                           </Text>
                         </time>
                       ) : null}
                     </div>
                   </TableCell>
                   <TableCell>
-                    <time dateTime={key.createdAt}>
-                      {dateFormatter.format(new Date(key.createdAt))}
+                    <time dateTime={dateTimeAttribute(key.createdAt)}>
+                      {formatDateTime(key.createdAt)}
                     </time>
                     {registeredBy?.[key.id] ? (
                       <Text color="secondary" type="supporting">
@@ -1020,6 +1053,9 @@ function RegisteredKeysTable({
                       </Text>
                       <Text color="secondary" type="supporting">
                         {`Scopes: ${access.scopeKeys.length ? access.scopeKeys.join(", ") : "none"}`}
+                      </Text>
+                      <Text color="secondary" type="supporting">
+                        {MACHINE_KEY_ACCESS_NOTE}
                       </Text>
                     </div>
                   </TableCell>
