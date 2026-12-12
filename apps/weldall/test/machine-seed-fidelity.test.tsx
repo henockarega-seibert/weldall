@@ -175,9 +175,13 @@ function renderTable(rows: AuditEventRecord[]): string {
   return renderToStaticMarkup(<AuditEventsTable />);
 }
 
-/** The subject is the last column, so its cell is the last one in the last row of the table. */
-function subjectCell(html: string): string {
-  return html.split("<tr").at(-1)?.split("<td").at(-1) ?? "";
+/**
+ * The subject is the last column, so its cell is the last one of its row. The header row comes
+ * first, and a page whose rows are all routine token rows adds a notice row after the data rows.
+ */
+function subjectCell(html: string, rowIndex = 0): string {
+  const row = html.split("</tr>").slice(1)[rowIndex] ?? "";
+  return row.split("<td").at(-1) ?? "";
 }
 
 function stripTags(html: string): string {
@@ -307,16 +311,18 @@ describe("seeded machine token row", () => {
     expect(cell).not.toContain("Key ");
   });
 
-  it("names the registered key on every seeded row, so the printed id resolves", async () => {
+  it("names the registered key on the rows that carry one, so the printed id resolves", async () => {
     const events = await seed(new Date(Date.now() - 60_000));
     for (const event of events) {
       const cell = subjectCell(renderTable([auditRow(event)]));
       const printed = [...cell.matchAll(/<code>([^<]+)<\/code>/g)].map(([, id]) => id);
 
-      // Only a key row prints a key id; token rows carry the key that signed them, which is not
-      // what the row is about and need not have existed when the event happened (cycle-13 M1).
-      if (event.subjectType === "machine_key") {
+      // A token row prints the key that signed it under its own label, so the id resolves without
+      // reading as the credential the row is about (cycle-14b). A row that records no key prints
+      // none: the grant rows name the resource they reached, not the key behind it.
+      if (event.subjectType === "machine_access_token") {
         expect(printed, event.id).toContain(machineKid);
+        expect(stripTags(cell), event.id).toContain(`Signing key ${machineKid}`);
       } else {
         expect(printed, event.id).not.toContain(machineKid);
       }

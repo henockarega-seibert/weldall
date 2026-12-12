@@ -178,7 +178,7 @@ describe("skill directory card", () => {
     const card = firstCard(renderDirectory([createSkill({ slug: "popular" })], { popular: 64 }));
 
     expect(card).toContain(">64 people · 7 days<");
-    expect(card).toContain('aria-label="64 users retrieved this skill in the last 7 days"');
+    expect(card).toContain('aria-label="64 people retrieved this skill in the last 7 days"');
   });
 
   it("renders tags that normalise to the same value once", () => {

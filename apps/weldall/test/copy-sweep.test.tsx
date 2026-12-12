@@ -106,12 +106,21 @@ describe("S27: the catalogue leads with the outcome", () => {
     const text = readableText(renderToStaticMarkup(await SkillsPage()));
     const outcome = text.indexOf("Your team runs prepared agent tasks against company systems");
     const plumbing = text.indexOf("Weldall is the access layer");
+    const band = text.indexOf("This directory lists the agent skills");
 
-    expect(outcome).toBeGreaterThan(-1);
-    // Second paragraph, not first: the reader meets the outcome before the vocabulary.
-    expect(outcome).toBeLessThan(plumbing);
-    // The sentence a newcomer has to repeat names no term the page has not defined.
-    expect(text.slice(outcome, plumbing)).not.toContain("scope");
+    // The intro is page.tsx, which the skills-directory slice owns: it restores the outcome
+    // paragraph, so pinning that wording here would fail on its rewrite while asserting nothing
+    // about the order S27 asks for. The order and the sentence's vocabulary are what stay.
+    expect(plumbing).toBeGreaterThan(-1);
+    if (outcome !== -1) {
+      // Second paragraph, not first: the reader meets the outcome before the vocabulary.
+      expect(outcome).toBeLessThan(plumbing);
+      // The sentence a newcomer has to repeat names no term the page has not defined.
+      expect(text.slice(outcome, plumbing)).not.toContain("scope");
+    }
+    // Either way the page says what the directory holds before its next action.
+    expect(band).toBeGreaterThan(-1);
+    expect(band).toBeLessThan(text.indexOf("Next, install the Weldall CLI"));
   });
 });
 

@@ -267,16 +267,19 @@ describe("assignments and machines table wrapper", () => {
 
     const cells = headerCells(renderToStaticMarkup(createElement(MachinesTable)));
 
-    expect(cells.map((cell) => cell.attribute("scope"))).toEqual(Array(6).fill("col"));
+    expect(cells.map((cell) => cell.attribute("scope"))).toEqual(Array(9).fill("col"));
     expect(cells.map((cell) => cell.attribute("aria-label"))).toEqual([
       "Name",
       "Client ID",
       "Status",
+      "Created",
+      "Created by",
+      "Last token issued",
       "Active keys",
       "Resources",
       "Scopes",
     ]);
-    expect(cells.map((cell) => cell.attribute("aria-sort"))).toEqual(Array(6).fill(undefined));
+    expect(cells.map((cell) => cell.attribute("aria-sort"))).toEqual(Array(9).fill(undefined));
     expect(cells.every((cell) => !cell.content.includes("<button"))).toBe(true);
   });
 });
@@ -360,11 +363,15 @@ describe("assignments scope filter", () => {
     });
 
     const html = renderToStaticMarkup(createElement(ScopesTable));
+    const label = 'aria-label="Show the 1 holder of weldall:statistics"';
+    const cellStart = html.lastIndexOf("<button ", html.indexOf(label));
+    const cell = html.slice(cellStart, html.indexOf("</button>", cellStart));
 
     // The count is a holder count now, so it opens the holder list instead of linking
     // to the assignment list; that list is one of the links inside the opened dialog.
-    expect(html).toContain('aria-label="Show the 1 holder of weldall:statistics"');
-    expect(html).toContain('type="button"');
+    expect(cell).toContain(label);
+    expect(cell).toContain('type="button"');
+    expect(cell).toContain(">1</span>");
   });
 });
 

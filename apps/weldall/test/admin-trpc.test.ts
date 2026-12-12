@@ -12,6 +12,8 @@ const adminUserId = `trpc-admin-${runId}`;
 const normalUserId = `trpc-normal-${runId}`;
 const adminEmail = `trpc-admin-${runId}@example.com`;
 const normalEmail = `trpc-normal-${runId}@example.com`;
+const safetyAdminUserId = `trpc-safety-admin-${runId}`;
+const safetyAdminEmail = `trpc-safety-admin-${runId}@example.com`;
 const affectedEmail = `trpc-affected-${runId}@example.com`;
 let assignmentId: string;
 let adminScopeId: string;
@@ -58,7 +60,25 @@ describe("admin tRPC middleware", () => {
           email: normalEmail,
           emailVerified: true,
         },
+        {
+          id: safetyAdminUserId,
+          name: "tRPC Safety Admin",
+          email: safetyAdminEmail,
+          emailVerified: true,
+        },
       ],
+    });
+    // Disabling a provider that carries weldall:administer is refused unless the
+    // installation keeps a verified direct administrator; this is that administrator.
+    await db.emailScopeAssignment.create({
+      data: {
+        normalizedEmail: safetyAdminEmail,
+        createdBy: "admin-trpc-test",
+        updatedBy: "admin-trpc-test",
+        grants: {
+          create: { id: randomUUID(), scopeId: adminScopeId, createdBy: "admin-trpc-test" },
+        },
+      },
     });
     const assignment = await db.emailScopeAssignment.create({
       data: {
@@ -126,11 +146,16 @@ describe("admin tRPC middleware", () => {
   afterAll(async () => {
     vi.unstubAllGlobals();
     await db.emailScopeAssignment.deleteMany({
-      where: { normalizedEmail: { in: [adminEmail, normalEmail] } },
+      where: { normalizedEmail: { in: [adminEmail, normalEmail, safetyAdminEmail] } },
+    });
+    await db.groupScopeAssignment.deleteMany({
+      where: { provider: { key: { startsWith: `trpc-${runId}` } } },
     });
     await db.groupProvider.deleteMany({ where: { key: { startsWith: `trpc-${runId}` } } });
     await db.auditEvent.deleteMany({ where: { actorId: adminUserId } });
-    await db.user.deleteMany({ where: { id: { in: [adminUserId, normalUserId] } } });
+    await db.user.deleteMany({
+      where: { id: { in: [adminUserId, normalUserId, safetyAdminUserId] } },
+    });
   });
 
   it("rejects anonymous and non-admin callers", async () => {

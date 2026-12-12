@@ -217,6 +217,8 @@ describe("the usage number", () => {
     const html = renderDirectory([createSkill({ slug: "popular" })]);
 
     expect(html).toMatch(/<span[^>]*class="skill-retrieval-flame"[^>]*role="img"/u);
-    expect(html).toContain('aria-label="0 users retrieved this skill in the last 7 days"');
+    // The same noun the visible line prints: one figure, one word (S21).
+    expect(html).toContain('aria-label="0 people retrieved this skill in the last 7 days"');
+    expect(html).toContain(">0 people · 7 days<");
   });
 });
