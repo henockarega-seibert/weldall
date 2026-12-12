@@ -4,7 +4,7 @@ import "./styles.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: "Weldall Skills",
+  title: { default: "Weldall", template: "%s: Weldall" },
   description: "Browse the agent skills available through Weldall.",
 };
 

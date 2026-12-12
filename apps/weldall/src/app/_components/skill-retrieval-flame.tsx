@@ -37,9 +37,15 @@ export function skillRetrievalTooltip(count: number, days: number): string {
   }`;
 }
 
+/** The visible flame label, compact enough to sit beside a skill title. */
+function skillRetrievalFlameLabel(count: number, days: number): string {
+  return `${count} ${count === 1 ? "use" : "uses"} · ${days} ${days === 1 ? "day" : "days"}`;
+}
+
 /**
- * Colored flame plus count, with a glow from the third tier up and a flicker at the top.
- * Renders inside the skill title, so sizes are in `em` and the number inherits the heading color.
+ * Colored flame plus count and window, with a glow from the third tier up and a flicker at the
+ * top. Renders inside the skill title, so sizes are in `em` and the label inherits the heading
+ * color.
  */
 export function SkillRetrievalFlame({
   count,
@@ -62,7 +68,7 @@ export function SkillRetrievalFlame({
         tabIndex={0}
       >
         <FlameIcon aria-hidden="true" />
-        <span>{count}</span>
+        <span>{skillRetrievalFlameLabel(count, days)}</span>
       </span>
     </Tooltip>
   );

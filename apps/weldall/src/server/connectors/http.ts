@@ -10,7 +10,9 @@ import { WELDALL_ISSUER } from "../oauth/constants";
 import { auditRequestIdentifiers } from "../audit/service";
 import { effectiveScopesRequiringSystemScopeFor } from "../policy/resources";
 import { ConnectorError, type AuthorizedConnectorActor } from "./contracts";
+import { isPrismaError } from "./errors";
 import { readBoundedBody } from "./core/transport";
+import { errorForLog, logger } from "../observability/logger";
 
 export const privateHeaders = {
   "cache-control": "no-store",
@@ -133,6 +135,16 @@ export function createConnectorErrorResponse(error: unknown) {
       { error: error.code, error_description: "Weldall authentication failed." },
       { status: error.status, headers: privateHeaders },
     );
+  // A row the caller named but that no longer exists is a permanent 404, not a retryable outage.
+  if (isPrismaError(error, "P2025"))
+    return Response.json(
+      { error: "not_found", error_description: "Connector resource not found." },
+      { status: 404, headers: privateHeaders },
+    );
+  logger.error(
+    { event: "connector.request.failed", error: errorForLog(error) },
+    "Connector request failed unexpectedly",
+  );
   return Response.json(
     {
       error: "connector_unavailable",

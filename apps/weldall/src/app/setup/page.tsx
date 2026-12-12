@@ -15,7 +15,9 @@ export default async function Setup({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  if (await installationCompleted()) redirect("/login");
+  // A finished install has no setup page: the overview is where the access chain and the state of
+  // each step are printed, and app/admin/layout.tsx keeps it signed-in and administrator-gated.
+  if (await installationCompleted()) redirect("/admin");
   const query = await searchParams;
   // Only an allowlisted reason forwarded by /login after a failed first administrator login.
   const failure = query.failed === "1" ? explainedLoginError(query.reason) : undefined;
@@ -25,6 +27,13 @@ export default async function Setup({
       <main className="login-panel setup-panel">
         <VStack gap={5} hAlign="stretch">
           <WeldallLogo className="login-auth-logo" />
+          {/* A reader handed this address by IT lands on a form with no statement of what the
+              product is; the first-run experience itself is a held decision, so this says so. */}
+          <Text className="py-2">
+            Weldall is the access layer between your employees&apos; agents and your company&apos;s
+            APIs and skills: it publishes skills in one catalogue and decides which scopes each
+            person, group and machine holds.
+          </Text>
           {issues.length ? (
             <>
               <Banner
@@ -51,13 +60,14 @@ export default async function Setup({
                 />
               ) : null}
               <Text className="py-2">
-                To use Weldall you need to connect a central OIDC provider. This is probably your
-                companies SSO provider like Entra or Google. Please configure the service
-                accordingly. Refer to the{" "}
+                There is no guided first-run wizard, and this page is not the product: it configures
+                the deployment. Connect a central OIDC provider here, probably your company&apos;s
+                SSO provider like Entra or Google, and Weldall then opens the skills catalogue to
+                everyone who signs in. Refer to the{" "}
                 <Link href="https://docs.weldall.ai" target="blank" className="underline">
                   documentation
                 </Link>{" "}
-                to get more information.
+                for more information.
               </Text>
               <SetupForm callbackUrl={callbackUrl(firstProviderId())} />
             </>

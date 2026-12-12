@@ -379,6 +379,7 @@ export const appRouter = trpc.router({
               outcome: z.enum(["success", "denied", "failed"]).optional(),
               email: z.string().max(320).optional(),
               userId: z.string().min(1).max(191).optional(),
+              subject: z.string().max(320).optional(),
               sort: z.enum(["occurredAt.asc", "occurredAt.desc"]).default("occurredAt.desc"),
             })
             .strict()

@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
+import { Heading } from "@astryxdesign/core/Heading";
 import { isAdminEmail } from "@/server/admin/service";
 import {
   agentContent,
@@ -16,8 +18,14 @@ import { canViewStatistics } from "@/server/statistics/access";
 import { AgentDirectory } from "../_components/agent-directory";
 import { DirectoryHeader } from "../_components/directory-header";
 import { DirectoryUserMenu } from "../_components/directory-user-menu";
+import { RequestAccess } from "../_components/request-access";
+
+/** The list that opens a resource, where an administrator turns discovery on. */
+const RESOURCES_ROUTE = "/admin/resources";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Agents" };
 
 /**
  * The agents shared with the signed-in person: their own, and those shared with a permission they
@@ -52,20 +60,59 @@ export default async function AgentsPage() {
         />
       </DirectoryHeader>
       <main className="skill-directory-main">
-        <AgentDirectory
-          agents={items.map((agent) => ({
-            id: agent.id,
-            name: agent.name,
-            description: agent.description,
-            own: agent.own,
-            sharedBy: sharedByLabel(agent),
-            scopes: agent.scopes,
-            resource: { key: agent.source.key, name: agent.source.name },
-            updatedAt: agent.updatedAt,
-            expired: agent.expired,
-            skills: agentContent(agent.config)?.chosen?.skills ?? [],
-          }))}
-        />
+        {items.length ? (
+          <AgentDirectory
+            agents={items.map((agent) => ({
+              id: agent.id,
+              name: agent.name,
+              description: agent.description,
+              own: agent.own,
+              sharedBy: sharedByLabel(agent),
+              scopes: agent.scopes,
+              resource: { key: agent.source.key, name: agent.source.name },
+              updatedAt: agent.updatedAt,
+              expired: agent.expired,
+              skills: agentContent(agent.config)?.chosen?.skills ?? [],
+            }))}
+          />
+        ) : (
+          // Nothing published yet: say so and name the switch where it actually lives, on the
+          // resource's own page in Resources. The resources list has no such control.
+          <section aria-label="Agents" className="skill-directory-layout">
+            <div className="skill-directory-results">
+              <Heading className="mb-4" level={1}>
+                All agents
+              </Heading>
+              <div className="skill-directory-empty">
+                {/* One heading on the page, the level-1 above: this is the answer, not a section. */}
+                <p className="text-lg font-semibold">No agents are published yet</p>
+                <p>
+                  Agents stay off until an administrator turns on “Discover agents from this
+                  resource” on a resource’s page in{" "}
+                  {isAdmin ? (
+                    <a className="underline" href={RESOURCES_ROUTE}>
+                      Resources
+                    </a>
+                  ) : (
+                    "Resources"
+                  )}
+                  . Agents that resource publishes, and that you own or hold a permission for, then
+                  appear here.
+                </p>
+                {/* A reader who cannot open the switch is given the request instead of a refusal. */}
+                {isAdmin ? null : (
+                  <div className="text-left">
+                    <RequestAccess
+                      ask="enable “Discover agents from this resource” on a resource’s page in Resources so I can see the agents my team publishes"
+                      email={session.user.email}
+                      route="/agents"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
       </main>
     </div>
   );

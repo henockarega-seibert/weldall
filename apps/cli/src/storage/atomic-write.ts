@@ -5,6 +5,8 @@ import { basename, dirname, join } from "node:path";
 export interface AtomicWriteFileOptions {
   /** Path of the temporary file to write then rename over `destination`. */
   temporary?: string;
+  /** Permissions of the temporary file, which the rename carries over. Default 0o600. */
+  mode?: number;
   /** Total rename attempts when the failure is EPERM (initial attempt plus retries). Default 5. */
   attempts?: number;
   /** Initial EPERM-retry backoff in milliseconds; doubles per retry. Default 50. */
@@ -27,8 +29,9 @@ export const isEpermError = (error: unknown): boolean =>
 /**
  * Atomically replace `destination` with `value` via an exclusive sibling temporary
  * file, keeping the existing atomicity contract: the temporary file is written with
- * flag `"wx"` and mode 0o600, then renamed over the destination, with best-effort
- * temporary cleanup that never hides the original write or replacement error.
+ * flag `"wx"` and mode 0o600 unless `mode` says otherwise, then renamed over the
+ * destination, with best-effort temporary cleanup that never hides the original write
+ * or replacement error.
  *
  * Renaming over a file that another process currently has open fails with EPERM on
  * Windows (MoveFileExW + MOVEFILE_REPLACE_EXISTING denies a destination whose open
@@ -44,6 +47,7 @@ export async function atomicWriteFile(
   const temporary =
     options.temporary ??
     join(dirname(destination), `.${basename(destination)}-${randomUUID()}.tmp`);
+  const mode = options.mode ?? 0o600;
   const attempts = options.attempts ?? 5;
   const baseDelayMs = options.baseDelayMs ?? 50;
   const maxDelayMs = options.maxDelayMs ?? 400;
@@ -51,7 +55,7 @@ export async function atomicWriteFile(
   const renameFile = options.rename ?? rename;
   const removeFile = options.rm ?? rm;
   try {
-    await writeTemporary(temporary, value, { flag: "wx", mode: 0o600 });
+    await writeTemporary(temporary, value, { flag: "wx", mode });
     for (let attempt = 1; ; attempt++) {
       try {
         await renameFile(temporary, destination);

@@ -21,11 +21,15 @@ import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import type { SkillDto } from "@/server/admin/service";
 import { useTRPC } from "@/trpc/react";
 import { ManagementBadge } from "@/components/admin/management-badge";
+import { dateTimeAttribute, formatDateTime } from "@/lib/format-date";
+import { ColumnLegend, type ColumnLegendEntry } from "../connections/connections-table";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
   isInteractiveTableTarget,
   OverflowFade,
+  ResizableTable,
   ResizableTableHeader,
+  tableResultCountText,
   TableRowAction,
 } from "../resizable-table";
 import { createSortingParser, resolveUpdater } from "../table-state";
@@ -35,10 +39,6 @@ const sortingParser = createSortingParser(new Set(["title", "updatedAt"]), [
   { id: "title", desc: false },
 ]);
 const emptySkills: SkillDto[] = [];
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 type ResourceSkillSource = Extract<SkillDto["source"], { type: "resource" }>;
 const catalogStatuses: Record<
   ResourceSkillSource["catalogState"],
@@ -55,6 +55,29 @@ const catalogStatuses: Record<
   pending: { icon: "info", color: "accent", label: "Pending" },
   disabled: { icon: "info", color: "accent", label: "Disabled" },
 };
+
+/** One sentence per column, in the order the columns print. */
+const skillsColumnLegend: readonly ColumnLegendEntry[] = [
+  ["Title", "names the skill as its author wrote it; the title opens the skill."],
+  ["Skill ID", "is the identifier Weldall uses for the skill wherever a client refers to it."],
+  [
+    "Source",
+    "says where the skill is defined: Manual for one written here, or the name of the resource whose catalogue publishes it, which opens that resource; Overridden below it means Weldall holds an edit of the resource's copy.",
+  ],
+  [
+    "Catalog status",
+    "says whether the last read of the resource's catalogue left it Fresh, Stale, Failed, Expired, Pending or Disabled, and reads Not applicable on a manual skill.",
+  ],
+  [
+    "Required scopes",
+    "names the scopes a client must hold before it can load the skill, and marks one this deployment does not define.",
+  ],
+  [
+    "Visibility",
+    "says what a client without the required scopes gets: Default lists the skill anyway, Hidden if unallowed leaves it out.",
+  ],
+  ["Updated", "names when the skill last changed."],
+];
 
 export function SkillsTable() {
   const router = useRouter();
@@ -95,6 +118,16 @@ export function SkillsTable() {
     [setTableQuery],
   );
   const skills = skillsQuery.data?.items ?? emptySkills;
+  // listSkills counts every skill row the registry holds, which is the same inventory the /skills
+  // band reports as "N skills"; the band splits that N into available and locked for its viewer.
+  const status = skillsQuery.isPending
+    ? "Loading skills…"
+    : skillsQuery.error
+      ? "Skills could not be loaded."
+      : tableResultCountText(skillsQuery.data?.total ?? 0, Boolean(q || source), {
+          one: "skill",
+          many: "skills",
+        });
   const columns = useMemo<ColumnDef<SkillDto>[]>(
     () => [
       {
@@ -230,11 +263,14 @@ export function SkillsTable() {
         size: 230,
         minSize: 210,
         maxSize: 360,
-        cell: ({ getValue }) => (
-          <time className="whitespace-nowrap">
-            {dateFormatter.format(new Date(getValue<string>()))}
-          </time>
-        ),
+        cell: ({ getValue }) => {
+          const updatedAt = getValue<string>();
+          return (
+            <time className="whitespace-nowrap" dateTime={dateTimeAttribute(updatedAt)}>
+              {formatDateTime(updatedAt)}
+            </time>
+          );
+        },
       },
     ],
     [],
@@ -298,6 +334,8 @@ export function SkillsTable() {
         />
       ) : null}
 
+      <ColumnLegend entries={skillsColumnLegend} />
+
       <div>
         <TableContext.Provider
           value={{
@@ -310,60 +348,64 @@ export function SkillsTable() {
           }}
         >
           <Card>
-            <div className="w-full overflow-x-auto" role="group" aria-label="Skills table">
-              <table
-                className="admin-resizable-table table-fixed border-collapse text-left"
-                style={{ minWidth: "100%", width: table.getTotalSize() }}
-              >
-                <ResizableTableHeader table={table} />
-                <TableBody>
-                  {table.getRowModel().rows.map((row) => {
-                    const href = `/admin/skills/${row.original.id}`;
-                    return (
-                      <TableRow
-                        key={row.id}
-                        aria-label={`Open ${row.original.title}`}
-                        data-clickable="true"
-                        onClick={(event) => {
-                          if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
-                          router.push(href);
-                        }}
-                      >
-                        {row.getVisibleCells().map((cell, index) => (
-                          <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
-                            {index === 0 ? (
-                              <TableRowAction href={href} label={`Open ${row.original.title}`}>
-                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                              </TableRowAction>
-                            ) : (
-                              flexRender(cell.column.columnDef.cell, cell.getContext())
-                            )}
-                          </TableCell>
-                        ))}
-                      </TableRow>
-                    );
-                  })}
-                  {!skillsQuery.isPending && table.getRowModel().rows.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={columns.length}>
-                        <Text color="secondary">
-                          {q || source
-                            ? "No skills match these filters."
-                            : "No skills have been created."}
-                        </Text>
-                      </TableCell>
+            <ResizableTable
+              className="admin-resizable-table table-fixed border-collapse text-left"
+              name="Skills table"
+              status={
+                <Text color="secondary" type="supporting">
+                  {status}
+                </Text>
+              }
+              style={{ minWidth: "100%", width: table.getTotalSize() }}
+            >
+              <ResizableTableHeader table={table} />
+              <TableBody>
+                {table.getRowModel().rows.map((row) => {
+                  const href = `/admin/skills/${row.original.id}`;
+                  return (
+                    <TableRow
+                      key={row.id}
+                      aria-label={`Open ${row.original.title}`}
+                      data-clickable="true"
+                      onClick={(event) => {
+                        if (isInteractiveTableTarget(event.target, event.currentTarget)) return;
+                        router.push(href);
+                      }}
+                    >
+                      {row.getVisibleCells().map((cell, index) => (
+                        <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
+                          {index === 0 ? (
+                            <TableRowAction href={href} label={`Open ${row.original.title}`}>
+                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            </TableRowAction>
+                          ) : (
+                            flexRender(cell.column.columnDef.cell, cell.getContext())
+                          )}
+                        </TableCell>
+                      ))}
                     </TableRow>
-                  ) : null}
-                  {skillsQuery.isPending ? (
-                    <TableRow>
-                      <TableCell colSpan={columns.length}>
-                        <Text color="secondary">Loading skills…</Text>
-                      </TableCell>
-                    </TableRow>
-                  ) : null}
-                </TableBody>
-              </table>
-            </div>
+                  );
+                })}
+                {!skillsQuery.isPending && table.getRowModel().rows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={columns.length}>
+                      <Text color="secondary">
+                        {q || source
+                          ? "No skills match these filters."
+                          : "No skills have been created."}
+                      </Text>
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+                {skillsQuery.isPending ? (
+                  <TableRow>
+                    <TableCell colSpan={columns.length}>
+                      <Text color="secondary">Loading skills…</Text>
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </TableBody>
+            </ResizableTable>
           </Card>
         </TableContext.Provider>
         <div className="admin-table-footer">

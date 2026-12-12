@@ -96,7 +96,7 @@ describe("installer configuration gate", () => {
     vi.stubEnv("WELDALL_SETUP_TOKEN", undefined);
     vi.stubEnv("WELDALL_CREDENTIAL_ENCRYPTION_KEY", undefined);
     await expect(renderSetup()).rejects.toThrow("redirect");
-    expect(mocks.redirect).toHaveBeenCalledWith("/login");
+    expect(mocks.redirect).toHaveBeenCalledWith("/admin");
   });
   it("does not turn database failures into an open installer", async () => {
     mocks.installationCompleted.mockRejectedValue(new Error("database unavailable"));

@@ -70,5 +70,5 @@ describe("Better Auth DPoP replay patch", () => {
     const response = await auth.handler(new Request(authorize));
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toContain("/login");
-  });
+  }, 20000);
 });

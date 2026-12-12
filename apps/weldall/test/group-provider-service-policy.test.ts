@@ -79,8 +79,10 @@ afterAll(async () => {
     where: { provider: { key: { startsWith: providerKey } } },
   });
   await db.groupProvider.deleteMany({ where: { key: { startsWith: providerKey } } });
-  await db.emailScopeAssignment.deleteMany({ where: { normalizedEmail: email } });
-  await db.user.deleteMany({ where: { id: avatarUserId } });
+  await db.emailScopeAssignment.deleteMany({
+    where: { normalizedEmail: { in: [email, actor.email] } },
+  });
+  await db.user.deleteMany({ where: { id: { in: [avatarUserId, actor.id] } } });
   await db.auditEvent.deleteMany({ where: { actorId: actor.id } });
 });
 
@@ -102,6 +104,21 @@ describe("group provider administration and effective policy", () => {
       orderBy: { occurredAt: "desc" },
     });
     expect(configurationAudit.metadata).toMatchObject({ persisted: false, version: 0 });
+
+    // The product refuses to disable a provider that grants administration unless a verified
+    // person still holds it directly, so the administrator acting here holds it themselves.
+    const administer = await db.scope.findUniqueOrThrow({ where: { key: "weldall:administer" } });
+    await db.user.create({
+      data: { id: actor.id, name: "Group Policy Admin", email: actor.email, emailVerified: true },
+    });
+    await db.emailScopeAssignment.create({
+      data: {
+        normalizedEmail: actor.email,
+        createdBy: actor.id,
+        updatedBy: actor.id,
+        grants: { create: { scopeId: administer.id, createdBy: actor.id } },
+      },
+    });
 
     const read = await db.scope.findUniqueOrThrow({ where: { key: "expenses:read" } });
     const direct = await db.emailScopeAssignment.create({
@@ -355,7 +372,11 @@ describe("group provider administration and effective policy", () => {
     // Like `GET /api/me/policy`, the person page shows no policy while a group lookup fails.
     expect((await getUser(avatarUserId)).access.clientPolicy).toBeNull();
     malformedUserDetail = false;
-    expect((await getUser(avatarUserId)).access.clientPolicy).not.toBeNull();
+    // Any provider that fails a lookup suppresses the policy, and this database is shared with
+    // other test files, so the recovery this fixture can assert is its own provider recovering.
+    expect((await getUser(avatarUserId)).access.unavailableGroupProviders).not.toContainEqual(
+      expect.objectContaining({ key: provider.key }),
+    );
 
     const policy = await exchangePolicyFor({
       email,

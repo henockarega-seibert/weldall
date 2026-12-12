@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
 import { explainedLoginError, loginErrorMessage } from "../src/lib/login-error-messages";
+
+// The confirmation is built from a session this static import has none for.
+vi.mock("@/lib/auth-client", () => ({ authClient: { useSession: () => ({ data: null }) } }));
+
+import { loginConfirmation } from "../src/app/login/login-options";
 
 const generic = "Login failed. Please retry or contact your administrator.";
 
@@ -36,6 +42,29 @@ describe("login error message", () => {
     " entra_guest_denied",
   ])("keeps the generic message for %j", (code) => {
     expect(loginErrorMessage(code)).toBe(generic);
+  });
+});
+
+/** S39: the confirmation names the account and states one next step. */
+describe("login confirmation", () => {
+  it("names the account", () => {
+    expect(loginConfirmation("alice@example.com")).toContain("Logged in as alice@example.com.");
+  });
+
+  it("states exactly one next step", () => {
+    const sentences = loginConfirmation("alice@example.com").split(/(?<=\.)\s+/);
+    expect(sentences).toHaveLength(2);
+    expect(sentences[1]).toMatch(/^Next, \S.*\.$/);
+  });
+
+  it("names the account the session belongs to", () => {
+    const source = readFileSync(
+      new URL("../src/app/login/login-options.tsx", import.meta.url),
+      "utf8",
+    ).replace(/\s+/g, " ");
+    expect(source).toContain(
+      'queueOperationSuccess(loginConfirmation(session.data.user.email), "auth-login")',
+    );
   });
 });
 

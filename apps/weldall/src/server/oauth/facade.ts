@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { db, LOGIN_SCOPE_KEY, type OAuthDeviceRefreshBinding } from "@weldall/db";
+import { db, LOGIN_SCOPE_KEY, Prisma, type OAuthDeviceRefreshBinding } from "@weldall/db";
 import { decodeJwt } from "jose";
 import {
   ID_JAG_TOKEN_TYPE,
@@ -114,6 +114,75 @@ async function oauthForm(request: Request): Promise<FormData> {
 
 const findBinding = (token: string) =>
   db.oAuthDeviceRefreshBinding.findUnique({ where: { tokenHash: hash(token) } });
+
+/** Raised inside the rotation transaction when another request already revoked the family. */
+class RefreshFamilyRevoked extends Error {}
+
+/**
+ * Claims the presented binding with a compare-and-set before minting its replacement, so two
+ * concurrent exchanges of one token cannot both produce a live child. The claim, the family
+ * revocation check and the insert share one serializable transaction; a serialization conflict
+ * is retried a bounded number of times, and the retry then loses the claim if a peer won it.
+ */
+async function rotateRefreshToken(previous: OAuthDeviceRefreshBinding, tokenHash: string) {
+  const rotate = () =>
+    db.$transaction(
+      async (tx) => {
+        const claimed = await tx.oAuthDeviceRefreshBinding.updateMany({
+          where: { id: previous.id, rotatedAt: null, revokedAt: null },
+          data: { rotatedAt: new Date(), replacementHash: tokenHash },
+        });
+        if (claimed.count !== 1)
+          throw new WeldallAuthError(
+            "invalid_grant",
+            "refresh token reuse detected",
+            400,
+            [],
+            "replay_detected",
+          );
+        const familyRevoked = await tx.oAuthDeviceRefreshBinding.findFirst({
+          where: { familyId: previous.familyId, revokedAt: { not: null } },
+          select: { id: true },
+        });
+        if (familyRevoked) throw new RefreshFamilyRevoked();
+        await tx.oAuthDeviceRefreshBinding.create({
+          data: {
+            tokenHash,
+            familyId: previous.familyId,
+            clientId: previous.clientId,
+            userId: previous.userId,
+            dpopJkt: previous.dpopJkt,
+            expiresAt: new Date(Date.now() + 30 * 86_400_000),
+          },
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15_000 },
+    );
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await rotate();
+    } catch (error) {
+      if (error instanceof RefreshFamilyRevoked) {
+        await db.oAuthDeviceRefreshBinding.updateMany({
+          where: { familyId: previous.familyId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+        throw new WeldallAuthError(
+          "invalid_grant",
+          "refresh token reuse detected",
+          400,
+          [],
+          "replay_detected",
+        );
+      }
+      if (
+        attempt >= 2 ||
+        !(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034")
+      )
+        throw error;
+    }
+  }
+}
 
 async function validateBoundProof(
   request: Request,
@@ -478,31 +547,7 @@ export async function tokenFacadeWithAuditWriter(request: Request, auditWriter: 
 
     const tokenHash = hash(data.refresh_token);
     if (previous) {
-      await db.$transaction([
-        db.oAuthDeviceRefreshBinding.update({
-          where: { id: previous.id },
-          data: { rotatedAt: new Date(), replacementHash: tokenHash },
-        }),
-        db.oAuthDeviceRefreshBinding.create({
-          data: {
-            tokenHash,
-            familyId: previous.familyId,
-            clientId: previous.clientId,
-            userId: previous.userId,
-            dpopJkt: previous.dpopJkt,
-            expiresAt: new Date(Date.now() + 30 * 86_400_000),
-          },
-        }),
-      ]);
-      const familyWasRevoked = await db.oAuthDeviceRefreshBinding.findFirst({
-        where: { familyId: previous.familyId, revokedAt: { not: null } },
-        select: { id: true },
-      });
-      if (familyWasRevoked)
-        await db.oAuthDeviceRefreshBinding.updateMany({
-          where: { familyId: previous.familyId, revokedAt: null },
-          data: { revokedAt: new Date() },
-        });
+      await rotateRefreshToken(previous, tokenHash);
     } else {
       await db.oAuthDeviceRefreshBinding.create({
         data: {

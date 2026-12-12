@@ -59,16 +59,33 @@ export interface MachineClientDto {
     scopeIds: string[];
     scopeKeys: string[];
   };
+  evidence?: MachineClientEvidence;
+}
+
+/**
+ * Who the audit log says stands behind a machine. The log is the only place these are recorded, so
+ * the reads below resolve them once for the whole page instead of leaving the page to ask again.
+ */
+export interface MachineClientEvidence {
+  /** The administrator the creation event names, or null when the log holds no such event. */
+  createdBy: string | null;
+  /** The newest token the log issued for this client, or null when it issued none. */
+  lastTokenIssuedAt: string | null;
+  /** Key record id to the administrator the key's registration event names. */
+  registeredBy: Record<string, string>;
 }
 
 export async function listMachineClients(): Promise<MachineClientDto[]> {
-  return (await db.machineClient.findMany({ orderBy: { name: "asc" }, include })).map(serialize);
+  const clients = await db.machineClient.findMany({ orderBy: { name: "asc" }, include });
+  const evidence = await readMachineEvidence(db, clients);
+  return clients.map((client) => serialize(client, evidence.get(client.id)));
 }
 
 export async function getMachineClient(id: string): Promise<MachineClientDto> {
   const client = await db.machineClient.findUnique({ where: { id }, include });
   if (!client) throw new AdminDomainError("NOT_FOUND", "Machine client not found.");
-  return serialize(client);
+  const evidence = await readMachineEvidence(db, [client]);
+  return serialize(client, evidence.get(client.id));
 }
 
 export async function listMachineAccessOptions(): Promise<{
@@ -108,7 +125,8 @@ export async function createMachineClient(
       await lockConfigurationChanges(tx);
       const access = await validateAccess(input.access, tx);
       try {
-        return serialize(
+        return serializeWithEvidence(
+          tx,
           await reconcileMachine(
             tx,
             {
@@ -144,7 +162,8 @@ export async function updateMachineClient(
     const current = await tx.machineClient.findUnique({ where: { id: input.id }, include });
     if (!current) throw new AdminDomainError("NOT_FOUND", "Machine client not found.");
     try {
-      return serialize(
+      return serializeWithEvidence(
+        tx,
         await reconcileMachine(
           tx,
           {
@@ -195,7 +214,8 @@ export async function registerMachineKey(
       const client = await tx.machineClient.findUnique({ where: { id: input.clientId }, include });
       if (!client) throw new AdminDomainError("NOT_FOUND", "Machine client not found.");
       try {
-        return serialize(
+        return serializeWithEvidence(
+          tx,
           await reconcileMachine(
             tx,
             {
@@ -238,9 +258,10 @@ export async function revokeMachineKey(
     const client = await tx.machineClient.findUnique({ where: { id: input.clientId }, include });
     const key = client?.keys.find(({ id }) => id === input.keyId);
     if (!client || !key) throw new AdminDomainError("NOT_FOUND", "Machine key not found.");
-    if (key.revokedAt) return serialize(client);
+    if (key.revokedAt) return serializeWithEvidence(tx, client);
     try {
-      return serialize(
+      return serializeWithEvidence(
+        tx,
         await reconcileMachine(
           tx,
           {
@@ -281,7 +302,8 @@ export async function replaceMachineAccess(
       new Set(current.allowedResources.map(({ resourceId }) => resourceId)),
     );
     try {
-      return serialize(
+      return serializeWithEvidence(
+        tx,
         await reconcileMachine(
           tx,
           {
@@ -413,7 +435,92 @@ function parseName(value: string): string {
   return name;
 }
 
-function serialize(client: MachineWithRelations): MachineClientDto {
+/**
+ * The events that name who created a machine, who registered each of its keys and when it last
+ * signed in. Creation and key rows are stored under the record id, a token row under the client id,
+ * so each query filters the column its writer filled.
+ */
+async function readMachineEvidence(
+  client: Prisma.TransactionClient,
+  machines: readonly MachineWithRelations[],
+): Promise<Map<string, MachineClientEvidence>> {
+  const evidence = new Map<string, MachineClientEvidence>(
+    machines.map((machine) => [
+      machine.id,
+      { createdBy: null, lastTokenIssuedAt: null, registeredBy: {} },
+    ]),
+  );
+  if (machines.length === 0) return evidence;
+  const [created, registered, tokens] = await Promise.all([
+    client.auditEvent.findMany({
+      where: {
+        eventType: "machine_client.created",
+        subjectType: "machine_client",
+        subjectId: { in: machines.map((machine) => machine.id) },
+      },
+      select: { subjectId: true, actorId: true, actorEmail: true },
+      orderBy: { occurredAt: "desc" },
+    }),
+    client.auditEvent.findMany({
+      where: {
+        eventType: "machine_key.registered",
+        subjectType: "machine_key",
+        subjectId: { in: machines.flatMap((machine) => machine.keys.map((key) => key.id)) },
+      },
+      select: { subjectId: true, actorId: true, actorEmail: true },
+      orderBy: { occurredAt: "desc" },
+    }),
+    client.auditEvent.groupBy({
+      by: ["clientId"],
+      where: {
+        eventType: "machine_token.issued",
+        clientId: { in: machines.map((machine) => machine.clientId) },
+      },
+      _max: { occurredAt: true },
+    }),
+  ]);
+  const machineByKeyId = new Map(
+    machines.flatMap((machine) => machine.keys.map((key) => [key.id, machine.id] as const)),
+  );
+  const machineByClientId = new Map(machines.map((machine) => [machine.clientId, machine.id]));
+  for (const event of created) {
+    const entry = event.subjectId ? evidence.get(event.subjectId) : undefined;
+    // Newest first, so the first event wins if a record ever carries more than one creation row.
+    if (entry && !entry.createdBy) entry.createdBy = eventActor(event);
+  }
+  for (const event of registered) {
+    const actor = eventActor(event);
+    const machineId = event.subjectId ? machineByKeyId.get(event.subjectId) : undefined;
+    const entry = machineId ? evidence.get(machineId) : undefined;
+    if (entry && event.subjectId && actor && !entry.registeredBy[event.subjectId])
+      entry.registeredBy[event.subjectId] = actor;
+  }
+  for (const row of tokens) {
+    const machineId = row.clientId ? machineByClientId.get(row.clientId) : undefined;
+    const entry = machineId ? evidence.get(machineId) : undefined;
+    if (entry) entry.lastTokenIssuedAt = row._max.occurredAt?.toISOString() ?? null;
+  }
+  return evidence;
+}
+
+/** The name a reader can act on: the email the writer recorded, or the actor id when it recorded none. */
+function eventActor(event: { actorId: string | null; actorEmail: string | null }): string | null {
+  return event.actorEmail ?? event.actorId;
+}
+
+/** The record plus its audit evidence, for a mutation that has to answer with a complete machine. */
+async function serializeWithEvidence(
+  tx: Prisma.TransactionClient,
+  client: MachineWithRelations,
+): Promise<MachineClientDto> {
+  const evidence = await readMachineEvidence(tx, [client]);
+  return serialize(client, evidence.get(client.id));
+}
+
+function serialize(
+  client: MachineWithRelations,
+  evidence?: MachineClientEvidence,
+): MachineClientDto {
   const resources = client.allowedResources
     .map(({ resource }) => resource)
     .sort((left, right) => left.name.localeCompare(right.name));
@@ -444,6 +551,7 @@ function serialize(client: MachineWithRelations): MachineClientDto {
       scopeIds: scopes.map(({ id }) => id),
       scopeKeys: scopes.map(({ key }) => key),
     },
+    ...(evidence ? { evidence } : {}),
   };
 }
 

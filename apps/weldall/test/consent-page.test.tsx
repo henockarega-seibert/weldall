@@ -5,8 +5,11 @@ vi.mock("../src/app/consent/consent-options", () => ({ ConsentOptions: () => nul
 import Consent from "../src/app/consent/page";
 
 describe("Consent page", () => {
-  it("keeps a visible login heading, its accessible panel label and the anti-phishing warning", () => {
-    const html = renderToStaticMarkup(<Consent />);
+  it("keeps a visible login heading, its accessible panel label and the anti-phishing warning", async () => {
+    const page = await Consent({
+      searchParams: Promise.resolve({ client_id: "weldall-cli", scope: "openid profile email" }),
+    });
+    const html = renderToStaticMarkup(page);
     expect(html).toMatch(/<h1\b[^>]*id="consent-heading"[^>]*>Sign in to Weldall<\/h1>/);
     expect(html).toContain('aria-labelledby="consent-heading"');
     expect(html).toContain(

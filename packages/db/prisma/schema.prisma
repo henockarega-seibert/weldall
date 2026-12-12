@@ -446,6 +446,9 @@ model InstallationIdentity {
   createdAt      DateTime @default(now())
 }
 
+/// An IaC workspace. Reads are unscoped because there is no owner column: per-workspace
+/// authorization needs an `ownerId` here (and a scoped `weldall:iac` grant) before any scoped
+/// token may rely on this table.
 model IacWorkspace {
   id               String             @id @db.Uuid
   name             String

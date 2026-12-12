@@ -1,6 +1,6 @@
 import { define } from "gunshi";
+import { parseToolArguments, withAbortSignal } from "./command-execution.js";
 import { resolveWeldallConfig } from "./config.js";
-import { CliError } from "./errors.js";
 import { terminalDocument } from "./output.js";
 import { requestNativeMcp } from "./services/native-mcp.js";
 
@@ -38,23 +38,12 @@ async function execute(
   input: Parameters<typeof requestNativeMcp>[2],
   json: boolean | undefined,
 ) {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  process.once("SIGINT", abort);
-  process.once("SIGTERM", abort);
-  try {
-    const value = await requestNativeMcp(
-      await resolveWeldallConfig(),
-      operation,
-      input,
-      controller.signal,
-    );
-    const output = JSON.stringify(value, null, 2);
-    console.log(json ? output : terminalDocument(output));
-  } finally {
-    process.removeListener("SIGINT", abort);
-    process.removeListener("SIGTERM", abort);
-  }
+  const value = await withAbortSignal(async (signal) => {
+    const config = await resolveWeldallConfig();
+    return requestNativeMcp(config, operation, input, signal);
+  });
+  const output = JSON.stringify(value, null, 2);
+  console.log(json ? output : terminalDocument(output));
 }
 export const nativeMcpCommand = define({
   name: "native",
@@ -86,24 +75,17 @@ export const nativeMcpCommand = define({
         tool: { type: "positional", required: true },
         arguments: { type: "string", default: "{}", description: "JSON object of tool arguments" },
       },
-      run: (c) => {
-        let args: unknown;
-        try {
-          args = JSON.parse(c.values.arguments);
-        } catch {
-          throw new CliError("--arguments must be a JSON object");
-        }
-        return execute(
+      run: (c) =>
+        execute(
           "call",
           {
             resourceKey: c.values.resource,
             name: c.values.tool,
-            arguments: args,
+            arguments: parseToolArguments(c.values.arguments),
             ...guards(c.values),
           },
           c.values.json,
-        );
-      },
+        ),
     }),
     "read-resource": define({
       name: "read-resource",

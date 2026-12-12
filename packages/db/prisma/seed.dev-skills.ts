@@ -53,7 +53,8 @@ const domains: DevelopmentSkillDomain[] = [
       {
         key: "expense-review",
         title: "Review employee expenses",
-        purpose: "check expense submissions for completeness, policy fit, and unusual items",
+        purpose:
+          "audit a batch of employee expense submissions for completeness and policy fit, and flag the unusual ones for a human decision",
         tags: ["expenses", "review"],
       },
       {
@@ -181,7 +182,7 @@ const domains: DevelopmentSkillDomain[] = [
     key: "contract-management",
     label: "Contract Management",
     owner: "dev-contract-management-owner",
-    involvedScopes: ["contracts:approve", "crm:read", "licenses:read"],
+    involvedScopes: ["contracts:read", "crm:read", "licenses:read"],
     skills: [
       {
         key: "renewal-calendar",
@@ -399,7 +400,7 @@ const domains: DevelopmentSkillDomain[] = [
     key: "procurement",
     label: "Procurement",
     owner: "dev-procurement-owner",
-    involvedScopes: ["contracts:approve", "expenses:approve", "licenses:manage"],
+    involvedScopes: ["contracts:read", "expenses:approve", "licenses:manage"],
     skills: [
       {
         key: "purchase-request",

@@ -3,6 +3,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Card } from "@astryxdesign/core/Card";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { useQuery } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
@@ -92,7 +93,12 @@ export function StatisticsDashboard({
 export function StatisticsAccessDenied() {
   return (
     <EmptyState
-      description="Your verified email does not have the weldall:statistics scope. Ask an administrator to assign it."
+      actions={
+        <Link href="/skills" className="underline">
+          Back to skills
+        </Link>
+      }
+      description="Your verified email does not have the weldall:statistics scope. An administrator must grant it before you can see statistics."
       headingLevel={1}
       title="Statistics access required"
     />

@@ -44,77 +44,17 @@ export const DEVELOPMENT_USERS: readonly DevelopmentUser[] = [
 ];
 
 /**
- * Retriever ids without a `User` row. Their names live on the event only, which is how a
- * skill page reports people who retrieved a skill and later left the company.
+ * Everybody a skill can credit with a retrieval: the accounts this seed creates and nothing
+ * else. A retriever with no `User` row would make the directory's 7 day figure name more people
+ * than /admin/users lists.
  */
-const FORMER_DEVELOPMENT_USER_NAMES = [
-  "Nina Roberts",
-  "Ada Baker",
-  "Ben Okoro",
-  "Carla Viet",
-  "Derek Lam",
-  "Elin Sandberg",
-  "Farid Nazari",
-  "Gretl Braun",
-  "Hassan Yildiz",
-  "Ida Kowalski",
-  "Jonas Berg",
-  "Kavya Menon",
-  "Lars Holt",
-  "Mara Duarte",
-  "Nils Haugen",
-  "Olga Mirzoyan",
-  "Pablo Serrano",
-  "Quinn Fuller",
-  "Riya Bose",
-  "Stefan Popov",
-  "Tara Oyelaran",
-  "Ulf Lindqvist",
-  "Vera Ndiaye",
-  "Wen Zhao",
-  "Xavier Engel",
-  "Yara Haddad",
-  "Zack Abramov",
-  "Anke Drews",
-  "Bruno Costa",
-  "Cleo Marchand",
-  "Dario Voss",
-  "Esme Whitlock",
-  "Fumi Sato",
-  "Gabe Medina",
-  "Hana Novotna",
-  "Ines Rocha",
-  "Joris Peeters",
-  "Kai Estrup",
-  "Lena Brandt",
-  "Milo Graber",
-  "Nadia Selim",
-  "Oskar Wenzel",
-  "Petra Ivanova",
-  "Rafael Duarte",
-  "Sanna Koskinen",
-  "Tarek Aziz",
-  "Ursula Behr",
-  "Viktor Lund",
-  "Xia Chen",
-  "Yossi Klein",
-  "Arjun Rao",
-  "Marta Silva",
-] as const;
-
-const formerDevelopmentUsers: readonly Retriever[] = FORMER_DEVELOPMENT_USER_NAMES.map((name) => ({
-  id: `${USER_ID_PREFIX}former-${name.toLocaleLowerCase().replace(/[^a-z]+/gu, "-")}`,
-  name,
-}));
-
-/** Everybody a skill can credit with a retrieval: current accounts plus alumni. */
-const retrievers: readonly Retriever[] = [...DEVELOPMENT_USERS, ...formerDevelopmentUsers];
+const retrievers: readonly Retriever[] = DEVELOPMENT_USERS;
 
 /**
  * Distinct retrievers per skill, cycled over skill position: [unique retrievers inside the
- * 90 day window, how many of them are also inside the default 7 day window]. The second
- * number spans every retrieval tier, so all five colorful flames show in the directory's
- * default view and the first number keeps the 90 day window hotter.
+ * 90 day window, how many of them are also inside the default 7 day window]. The profiles ask for
+ * more people than a seeded directory has, so `developmentRetrievalPlan` caps them at the accounts
+ * that exist; the second number still spans the tiers the account count can reach.
  */
 const RETRIEVAL_PROFILES: readonly (readonly [total: number, recent: number])[] = [
   [0, 0],
@@ -139,12 +79,18 @@ const RETRIEVAL_PROFILES: readonly (readonly [total: number, recent: number])[] 
   [4, 2],
 ];
 
-for (const [total, recent] of RETRIEVAL_PROFILES) {
-  if (total > retrievers.length || recent > total) {
-    throw new Error(
-      `Development retrieval profile [${total}, ${recent}] needs more retrievers than the seed provides.`,
-    );
-  }
+/**
+ * What one seeded skill credits: distinct accounts only, never more than the seed creates. The
+ * directory prints the 7 day figure beside /admin/users' total, so a seeded count that outran the
+ * accounts would state a number the account list contradicts.
+ */
+export function developmentRetrievalPlan(skillIndex: number): {
+  retrieverCount: number;
+  recentCount: number;
+} {
+  const [total, recent] = RETRIEVAL_PROFILES[skillIndex % RETRIEVAL_PROFILES.length] ?? [0, 0];
+  const retrieverCount = Math.min(total, retrievers.length);
+  return { retrieverCount, recentCount: Math.min(recent, retrieverCount) };
 }
 
 /** Development users that exist today; prefixed users outside this list are removed again. */
@@ -183,9 +129,7 @@ export async function seedDevelopmentSkillRetrievals(db: PrismaClient): Promise<
 
   const events: Prisma.SkillRetrievalEventCreateManyInput[] = [];
   for (const [skillIndex, slug] of slugs.entries()) {
-    const [retrieverCount, recentCount] = RETRIEVAL_PROFILES[
-      skillIndex % RETRIEVAL_PROFILES.length
-    ] ?? [0, 0];
+    const { retrieverCount, recentCount } = developmentRetrievalPlan(skillIndex);
     for (const [position, retriever] of retrieversFor(skillIndex, retrieverCount)) {
       const occurrences = 1 + ((skillIndex * 2 + position) % 3);
       const daysAgo = retrievalDaysAgo(position, retrieverCount, recentCount);
@@ -264,13 +208,27 @@ const USAGE_AGES_IN_DAYS = [0.2, 2, 5, 12, 25, 45, 70, 100, 130, 160];
 
 /**
  * Machine clients and the ages of their token requests. The first is the seeded development
- * client. The others have no MachineClient row, like a client that was deleted since.
+ * client, the one seed.dev.ts registers a key for. The others have no MachineClient row, like a
+ * client that was deleted since, so they keep fixed ages.
  */
+const REGISTERED_MACHINE_CLIENT_ID = "dev-expenses-reader";
+
 const MACHINE_USAGE: readonly { clientId: string; agesInDays: readonly number[] }[] = [
-  { clientId: "dev-expenses-reader", agesInDays: [0.1, 1, 3, 6, 10, 20, 40, 80, 120] },
+  { clientId: REGISTERED_MACHINE_CLIENT_ID, agesInDays: [0.1, 1, 3, 6, 10, 20, 40, 80, 120] },
   { clientId: "dev-invoice-sync", agesInDays: [2, 15, 50, 140] },
   { clientId: "dev-report-builder", agesInDays: [60, 110] },
 ];
+
+/**
+ * Kid of the key the development machine registers. seed.dev.ts writes its MachineClientKey row
+ * from DEV_M2M_SIGNING_KID, so a token event names the key the machine page prints.
+ */
+export const DEVELOPMENT_MACHINE_KID = "dev-m2m-e2e";
+
+/** The registered machine key id, read the way seed.dev.ts reads it for the key row. */
+function developmentMachineKid(): string {
+  return process.env.DEV_M2M_SIGNING_KID ?? DEVELOPMENT_MACHINE_KID;
+}
 
 /**
  * Records token exchanges by the development users and machine token requests, the audit
@@ -326,7 +284,7 @@ export async function seedDevelopmentUsageEvents(db: PrismaClient): Promise<void
             targetClientId: resource.downstreamClientId,
             jti: id,
             ...tokenLifetime(occurredAt),
-            kid: "dev-seed",
+            kid: developmentMachineKid(),
           },
         });
       }
@@ -334,10 +292,12 @@ export async function seedDevelopmentUsageEvents(db: PrismaClient): Promise<void
   }
 
   const expenses = resources.find(({ key }) => key === "expenses");
+  const machineAudience = expenses?.resourceIdentifier ?? "https://expenses.seibert.localdev/api";
+  const registeredKeyCreatedAt = await registeredMachineKeyCreatedAt(db);
   for (const [machineIndex, machine] of MACHINE_USAGE.entries()) {
-    for (const [request, ageInDays] of machine.agesInDays.entries()) {
+    const occurredTimes = machineRequestTimes(machine, registeredKeyCreatedAt, now, machineIndex);
+    for (const [request, occurredAt] of occurredTimes.entries()) {
       const id = `${USAGE_EVENT_ID_PREFIX}${machine.clientId}-${request}`;
-      const occurredAt = usageOccurredAt(now, ageInDays, machineIndex + request);
       events.push({
         id,
         eventType: "machine_token.issued",
@@ -348,11 +308,13 @@ export async function seedDevelopmentUsageEvents(db: PrismaClient): Promise<void
         requestId: id,
         outcome: "success",
         subjectType: "machine_access_token",
-        subjectId: id,
+        // The row prints the subject id under the client, so the token names the resource it was
+        // for instead of an id a reader cannot place.
+        subjectId: machineAudience,
         metadata: {
           clientId: machine.clientId,
-          kid: "dev-seed",
-          audience: expenses?.resourceIdentifier ?? "https://expenses.seibert.localdev/api",
+          kid: developmentMachineKid(),
+          audience: machineAudience,
           requestedScopes: ["expenses:read"],
           grantedScopes: ["expenses:read"],
           jti: id,
@@ -363,6 +325,48 @@ export async function seedDevelopmentUsageEvents(db: PrismaClient): Promise<void
   }
 
   if (events.length) await db.auditEvent.createMany({ data: events });
+}
+
+/**
+ * When each of a machine's token requests happened, oldest first. The registered machine's
+ * requests spread across the lifetime of the key seed.dev.ts writes after this seed runs, so none
+ * of them predates the key that signed them. A database that has not seen that key yet gets no
+ * token history for the machine: a key that does not exist cannot have signed a token.
+ */
+function machineRequestTimes(
+  machine: { clientId: string; agesInDays: readonly number[] },
+  registeredKeyCreatedAt: Date | null,
+  now: number,
+  machineIndex: number,
+): Date[] {
+  if (machine.clientId !== REGISTERED_MACHINE_CLIENT_ID) {
+    return machine.agesInDays.map((ageInDays, request) =>
+      usageOccurredAt(now, ageInDays, machineIndex + request),
+    );
+  }
+  if (!registeredKeyCreatedAt) return [];
+  const createdAt = registeredKeyCreatedAt.getTime();
+  const lifetime = Math.max(now - createdAt, 0);
+  const requestCount = machine.agesInDays.length;
+  return Array.from(
+    { length: requestCount },
+    (_, request) => new Date(createdAt + (lifetime * (request + 1)) / requestCount),
+  );
+}
+
+/**
+ * When the key seed.dev.ts registers was created. The usage seed also runs against a database
+ * client without the key table, which then has no key to bound the events by.
+ */
+async function registeredMachineKeyCreatedAt(db: PrismaClient): Promise<Date | null> {
+  const keys = db.machineClientKey as PrismaClient["machineClientKey"] | undefined;
+  if (!keys) return null;
+  const key = await keys.findFirst({
+    where: { kid: developmentMachineKid() },
+    select: { createdAt: true },
+    orderBy: { createdAt: "asc" },
+  });
+  return key?.createdAt ?? null;
 }
 
 function usageOccurredAt(now: number, ageInDays: number, spread: number): Date {

@@ -325,6 +325,14 @@ export function LoginProviderDetail({ providerId }: { providerId: string | null 
               read-only.
             </Text>
           ) : null}
+          {/* There is no delete action here, so the page says where removal does happen instead of
+              leaving an administrator to look for a button that does not exist. */}
+          {provider && !locked ? (
+            <Text color="secondary">
+              Removal is an infrastructure-as-code change: import this provider, drop its
+              declaration, and the next apply deletes it.
+            </Text>
+          ) : null}
         </div>
         <Card padding={6}>
           <form

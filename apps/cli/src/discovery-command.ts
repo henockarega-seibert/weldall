@@ -1,4 +1,5 @@
 import { define } from "gunshi";
+import { parseJsonFlag, withAbortSignal } from "./command-execution.js";
 import { resolveWeldallConfig } from "./config.js";
 import { terminalDocument } from "./output.js";
 import { discoverNativeResources } from "./services/discovery.js";
@@ -39,35 +40,33 @@ export const discoveryCommand = define({
     json: { type: "boolean", description: "Print the versioned discovery response" },
   },
   run: async (context) => {
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    process.once("SIGINT", abort);
-    process.once("SIGTERM", abort);
-    try {
-      const value = await discoverNativeResources(
-        await resolveWeldallConfig(),
+    const value = await withAbortSignal(async (signal) => {
+      const config = await resolveWeldallConfig();
+      return discoverNativeResources(
+        config,
         {
           resources: context.values.resource ?? [],
           connectorTypes: context.values["connector-type"] ?? [],
           skills: context.values.skill ?? [],
           query: context.values.query,
           cursor: context.values.cursor,
-          ...(context.values.bindings ? { bindings: JSON.parse(context.values.bindings) } : {}),
-          ...(context.values.selection ? { selection: JSON.parse(context.values.selection) } : {}),
+          ...(context.values.bindings
+            ? { bindings: parseJsonFlag("--bindings", context.values.bindings) }
+            : {}),
+          ...(context.values.selection
+            ? { selection: parseJsonFlag("--selection", context.values.selection) }
+            : {}),
           ...(context.values.dependencies
-            ? { dependencies: JSON.parse(context.values.dependencies) }
+            ? { dependencies: parseJsonFlag("--dependencies", context.values.dependencies) }
             : {}),
           expectedIssuer: context.values["expected-issuer"],
           expectedSubject: context.values["expected-subject"],
           catalogOnly: context.values["catalog-only"] ?? false,
         },
-        controller.signal,
+        signal,
       );
-      const output = JSON.stringify(value, null, 2);
-      console.log(context.values.json ? output : terminalDocument(output));
-    } finally {
-      process.removeListener("SIGINT", abort);
-      process.removeListener("SIGTERM", abort);
-    }
+    });
+    const output = JSON.stringify(value, null, 2);
+    console.log(context.values.json ? output : terminalDocument(output));
   },
 });

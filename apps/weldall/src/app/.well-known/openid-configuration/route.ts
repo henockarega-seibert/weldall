@@ -3,7 +3,11 @@ import { auth } from "@/server/auth/auth";
 import { publicDiscoveryMetadata } from "@/server/oauth/metadata";
 import { withRequestLogging } from "@/server/observability/http";
 
-const providerMetadata = oauthProviderOpenIdConfigMetadata(auth as any);
+// Same reason as the authorization-server route: the inferred auth type omits the
+// plugin endpoints the library requires structurally.
+type MetadataAuth = Parameters<typeof oauthProviderOpenIdConfigMetadata>[0];
+
+const providerMetadata = oauthProviderOpenIdConfigMetadata(auth as unknown as MetadataAuth);
 
 async function get(request: Request) {
   const response = await providerMetadata(request);

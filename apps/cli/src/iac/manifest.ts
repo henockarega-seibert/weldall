@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { lstat, readFile, realpath, writeFile } from "node:fs/promises";
+import { lstat, readFile, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createPublicKey } from "node:crypto";
 import { parseDocument } from "yaml";
@@ -13,6 +13,7 @@ import { skillMcpDependenciesSchema, atlassianMcpConfigSchema } from "@weldall/s
 import { CliError } from "../errors.js";
 import { secretSections, secretPrimitiveSchemas } from "./secret-primitives.js";
 import { isRecord } from "../http.js";
+import { atomicWriteFile } from "../storage/atomic-write.js";
 import { validateAtlassianConfiguration, canonicalAtlassianConfiguration } from "./atlassian.js";
 
 export const MANIFEST_VERSION = "weldall.dev/v1";
@@ -74,7 +75,10 @@ export async function loadWorkspace(
   validateRoot(manifest);
   const merged: Manifest = structuredClone(manifest);
   for (const section of objectSections)
-    if (!secretSections.includes(section as any) || merged[section] !== undefined)
+    if (
+      !secretSections.includes(section as (typeof secretSections)[number]) ||
+      merged[section] !== undefined
+    )
       merged[section] = { ...(merged[section] ?? {}) };
   const includes = manifest.include ?? [];
   if (includes.length > MAX_INCLUDES)
@@ -91,7 +95,7 @@ export async function loadWorkspace(
       throw new CliError("Symbolic-link includes are not allowed");
     const fragment = record(parseYaml(await readFile(path, "utf8"), path));
     for (const field of Object.keys(fragment))
-      if (!objectSections.includes(field as any))
+      if (!objectSections.includes(field as (typeof objectSections)[number]))
         throw new CliError(`Unknown fragment field ${field}`);
     for (const section of objectSections) {
       const additions = fragment[section] === undefined ? {} : record(fragment[section]);
@@ -308,7 +312,7 @@ function validatePrimitive({
   section: (typeof objectSections)[number];
   object: Record<string, unknown>;
 }) {
-  if (secretSections.includes(section as any)) {
+  if (secretSections.includes(section as (typeof secretSections)[number])) {
     if (
       !secretPrimitiveSchemas[section as keyof typeof secretPrimitiveSchemas].safeParse(object)
         .success
@@ -637,9 +641,7 @@ export function newLock(manifest: Manifest): Lockfile {
 }
 export async function writeLock(root: string, lock: Lockfile) {
   const { stringify } = await import("yaml");
-  const temporary = join(root, `.weldall.lock.${randomUUID()}.tmp`);
-  await writeFile(temporary, stringify(lock), { mode: 0o644, flag: "wx" });
-  await (await import("node:fs/promises")).rename(temporary, join(root, LOCK_FILE));
+  await atomicWriteFile(join(root, LOCK_FILE), stringify(lock), { mode: 0o644 });
 }
 export function serverManifest(manifest: Manifest, lock: Lockfile) {
   // Re-run local validation immediately before constructing an API payload so

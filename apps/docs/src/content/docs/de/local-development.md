@@ -118,6 +118,10 @@ pnpm test:e2e
 Exportiere eine Wegwerf-Testdatenbank als `POSTGRES_URL` und migriere und seede sie vor `pnpm test`. Die PostgreSQL-OIDC-Suite braucht zusätzlich `psql` und `OIDC_TEST_SERVER_URL`; sie legt eindeutig benannte Datenbanken an, entfernt sie wieder und wird ohne diese Variable übersprungen. Die CI verlangt sie.
 :::
 
+:::note[Live-OpenBao-Suite]
+`openbao-api.test.ts` braucht ein Operator-Token in `WELDALL_OPENBAO_TEST_TOKEN` und eine Wegwerf-Instanz von OpenBao 2.7 auf Loopback mit aktivierter `transit/`-Engine. Ohne diese Variable wird die Suite übersprungen. Für den manuellen Lauf exportierst du das Token und führst `pnpm test` im Repository-Stamm aus, etwa `WELDALL_OPENBAO_TEST_TOKEN=<Operator-Token> pnpm test`. `WELDALL_OPENBAO_TEST_HOST` wählt eine andere Loopback-Adresse; Standard ist `http://127.0.0.1:8200`. `openbao-encryption.test.ts` ist ein Contract-Mock mit gestubbtem `fetch` und braucht keine Instanz.
+:::
+
 `pnpm test:e2e` startet einen eigenen Docker-Stack mit dem Production-Build von Next. Er braucht weder Caddy noch Änderungen am Trust-Store des Hosts.
 
 ## Beenden

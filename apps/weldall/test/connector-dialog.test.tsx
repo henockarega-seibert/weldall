@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectorDialog } from "../src/app/admin/connectors/provider-dialog";
 import { GoogleConnectorDialog } from "../src/app/admin/connectors/configuration-page";
 import { AtlassianConnectorDialog } from "../src/app/admin/connectors/providers/atlassian-dialog";
@@ -45,6 +45,36 @@ const props = {
   onDelete: vi.fn(),
   onSaved: vi.fn(),
 };
+
+const connectMocks = vi.hoisted(() => ({
+  getSession: vi.fn(),
+  effectiveScopes: vi.fn(),
+  startConnection: vi.fn(),
+  headers: { current: new Headers() },
+}));
+vi.mock("next/headers", () => ({ headers: async () => connectMocks.headers.current }));
+vi.mock("next/navigation", () => ({ redirect: vi.fn(), usePathname: () => "/connectors" }));
+vi.mock("@/server/auth/auth", () => ({ auth: { api: { getSession: connectMocks.getSession } } }));
+vi.mock("@/server/policy/resources", () => ({
+  effectiveScopesRequiringSystemScopeFor: connectMocks.effectiveScopes,
+}));
+vi.mock("@/server/connectors/core/connections", () => ({
+  startConnection: connectMocks.startConnection,
+}));
+vi.mock("@/server/connectors/configuration", () => ({
+  listManagedConnectorConfiguration: vi.fn(),
+}));
+vi.mock("@/server/admin/service", () => ({ isAdminEmail: vi.fn() }));
+vi.mock("@/server/audit/service", () => ({
+  auditRequestIdentifiers: () => ({ requestId: "request-1" }),
+}));
+vi.mock("../src/app/_components/public-page", () => ({
+  PublicPage: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+}));
+
+import { ConnectorsNotice, connectConnector } from "../src/app/connectors/page";
+import { ConnectorError } from "../src/server/connectors/contracts";
+import { WELDALL_ISSUER } from "../src/server/oauth/constants";
 
 describe("connector dialog presentation", () => {
   it("includes local brand marks with the provider selection buttons", () => {
@@ -104,5 +134,112 @@ describe("connector dialog presentation", () => {
     expect(html).toContain('data-search-placeholder="Search permissions..."');
     expect(html).toContain('type="button"');
     expect(html).toContain("Select all");
+  });
+});
+
+/** The two connectors a reader may act on, so the control and its absence are both visible. */
+const connectorRows = [
+  {
+    key: "calendar",
+    name: "Calendar sandbox",
+    status: { state: "enabled" as const },
+    audience: "Everyone signed in",
+    permissions: ["Read and edit events"],
+  },
+  {
+    key: "mail",
+    name: "Mail sandbox",
+    status: { state: "disabled" as const, reason: "Switched off by an administrator." },
+    audience: "Everyone signed in",
+    permissions: [],
+  },
+];
+
+const trustedBrowserHeaders = () => {
+  const headers = new Headers();
+  headers.set("origin", WELDALL_ISSUER);
+  headers.set("sec-fetch-site", "same-origin");
+  headers.set("cookie", "signed-session-cookie");
+  return headers;
+};
+
+const session = { user: { id: "owner", email: "owner@example.com", emailVerified: true } };
+
+describe("connector connect control", () => {
+  beforeEach(() => {
+    connectMocks.getSession.mockReset().mockResolvedValue(session);
+    connectMocks.effectiveScopes.mockReset().mockResolvedValue(["weldall:login"]);
+    connectMocks.startConnection.mockReset();
+    connectMocks.headers.current = trustedBrowserHeaders();
+  });
+
+  it("offers Connect on an enabled connector and nowhere else", () => {
+    const html = renderToStaticMarkup(
+      <ConnectorsNotice isAdmin={false} connectors={connectorRows} connect={connectConnector} />,
+    );
+    const rows = html.match(/<li[^>]*>.*?<\/li>/g) ?? [];
+
+    expect(rows).toHaveLength(2);
+    expect(rows[0].match(/<button\b/g)).toHaveLength(1);
+    expect(rows[1]).not.toContain("<button");
+  });
+
+  it("keeps the terminal command as the documented alternative", () => {
+    const html = renderToStaticMarkup(
+      <ConnectorsNotice isAdmin={true} connectors={connectorRows} connect={connectConnector} />,
+    );
+
+    expect(html).toContain("Connect from a terminal");
+    expect(html).toContain("The CLI starts the same authorization flow");
+    expect(html).toContain(
+      "weldall connections connect &lt;connector-key&gt; --name &lt;connection-name&gt;",
+    );
+  });
+
+  it("starts the existing attempt through the browser session", async () => {
+    connectMocks.startConnection.mockResolvedValue({
+      id: "attempt",
+      setupUrl: `${WELDALL_ISSUER}/connections/setup/attempt`,
+    });
+
+    await expect(connectConnector("calendar")).resolves.toEqual({
+      setupUrl: `${WELDALL_ISSUER}/connections/setup/attempt`,
+    });
+    expect(connectMocks.startConnection).toHaveBeenCalledWith({
+      actor: expect.objectContaining({
+        id: "owner",
+        email: "owner@example.com",
+        scopeKeys: ["weldall:login"],
+      }),
+      input: { connector: "calendar", name: "calendar" },
+    });
+  });
+
+  it("refuses a request whose origin is not the issuer", async () => {
+    connectMocks.headers.current.set("origin", "https://evil.example");
+
+    await expect(connectConnector("calendar")).resolves.toEqual({
+      error: "Untrusted browser request.",
+    });
+    expect(connectMocks.startConnection).not.toHaveBeenCalled();
+  });
+
+  it("asks for a signed-in account instead of starting without one", async () => {
+    connectMocks.getSession.mockResolvedValue(null);
+
+    await expect(connectConnector("calendar")).resolves.toEqual({
+      error: "Sign in to Weldall to continue setup.",
+    });
+    expect(connectMocks.startConnection).not.toHaveBeenCalled();
+  });
+
+  it("reports why the attempt did not start", async () => {
+    connectMocks.startConnection.mockRejectedValue(
+      new ConnectorError("name_exists", "Connection name already exists.", 409),
+    );
+
+    await expect(connectConnector("calendar")).resolves.toEqual({
+      error: "Connection name already exists.",
+    });
   });
 });

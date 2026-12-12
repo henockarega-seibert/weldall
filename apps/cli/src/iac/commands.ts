@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { access, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { define } from "gunshi";
 import { stringify } from "yaml";
 import { CliError } from "../errors.js";
+import { atomicWriteFile } from "../storage/atomic-write.js";
 import { IacClient } from "./client.js";
 import { secretSections } from "./secret-primitives.js";
 import {
@@ -136,9 +137,7 @@ export async function ensureImportedFragmentIncluded(root: string, path: string)
   if (included) return;
   const includes = Array.isArray(document.include) ? document.include : [];
   document.include = [...includes, includedPath];
-  const temporary = join(root, `.weldall.manifest.${randomUUID()}.tmp`);
-  await writeFile(temporary, stringify(document), { mode: 0o644, flag: "wx" });
-  await rename(temporary, rootPath);
+  await atomicWriteFile(rootPath, stringify(document), { mode: 0o644 });
 }
 
 export const iacInitCommand = define({

@@ -11,7 +11,7 @@ export const reviewExpensesSkill = (origin: string) =>
     mcpDependencies: [{ kind: "resource", resourceKey: "expenses" }],
     content: `# Review expenses
 
-Use the activated \`list_expenses\` tool or read \`expenses://current\` to inspect expenses visible to the verified caller. Summarize descriptions, amounts and currencies from the returned data.
+Review one submitted expense and prepare an approval decision. Use the activated \`list_expenses\` tool or read \`expenses://current\` to inspect expenses visible to the verified caller. Summarize descriptions, amounts and currencies from the returned data.
 
 This skill selects the whole \`expenses\` resource, not an account or a fixed tool list. Discovery requires \`expenses:read\`; it does not authorize writes. If activation or access is denied, explain the missing access rather than guessing another route.
 

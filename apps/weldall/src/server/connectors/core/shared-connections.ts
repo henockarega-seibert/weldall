@@ -10,6 +10,7 @@ import {
   sharedSelectionSchema,
 } from "../../domain/secret-primitive-contracts";
 import { ConnectorError, type ConnectorActor } from "../contracts";
+import { withConnectionNameGuard } from "../errors";
 import { runConnectorTransaction } from "../configuration";
 import { getConnectorProvider } from "../registry";
 import { prepareSecretEnvelope, persistSecretEnvelope } from "../encryption";
@@ -143,18 +144,20 @@ export async function saveSharedConnectionConfiguration(input: {
           version: { increment: 1 },
         },
       })
-    : await tx.connection.create({
-        data: {
-          ...data,
-          id: input.createId ?? randomUUID(),
-          key: config.key,
-          accessMode: "SCOPED",
-          ownerId: owner.id,
-          connectorId: connector.id,
-          accountId: config.key,
-          providerGrant: {},
-        },
-      });
+    : await withConnectionNameGuard(() =>
+        tx.connection.create({
+          data: {
+            ...data,
+            id: input.createId ?? randomUUID(),
+            key: config.key,
+            accessMode: "SCOPED",
+            ownerId: owner.id,
+            connectorId: connector.id,
+            accountId: config.key,
+            providerGrant: {},
+          },
+        }),
+      );
   await writeConnectorAuditLog({
     tx,
     actor,

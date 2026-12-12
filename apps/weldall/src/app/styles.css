@@ -49,9 +49,15 @@
     --color-background-card: var(--color-background-surface);
     --color-background-inverted: light-dark(#0a1317, #ffffff);
     --color-background-error-inverted: light-dark(#aa071e, #e3193b);
+    /* Astryx's #737373 lands at 4.15:1 on the body wash; #6b6b6b reaches 4.67:1. */
+    --color-text-secondary: light-dark(#6b6b6b, #a3a3a3);
     --radius-container: 1rem;
     --radius-page: 1.5rem;
     --_button-radius: var(--radius-full);
+    /* Page-title roles: heading-1 is the default; compact and hero are the variants. */
+    --text-heading-1-size: 1.5rem;
+    --text-page-title-compact-size: 1.125rem;
+    --text-page-title-hero-size: clamp(1.5rem, 3vw, 2rem);
   }
 
   .astryx-app-shell-sidenav {
@@ -678,7 +684,7 @@
   }
 
   .statistics-heading h1 {
-    font-size: 1.125rem;
+    font-size: var(--text-page-title-compact-size);
   }
 
   .statistics-heading .astryx-segmented-control {
@@ -808,7 +814,7 @@
 
   .directory-table-heading h1 {
     margin: 0;
-    font-size: 1.125rem;
+    font-size: var(--text-page-title-compact-size);
     font-weight: var(--font-weight-semibold);
   }
 
@@ -948,14 +954,14 @@
   .skill-directory-intro h1,
   .skill-detail-hero h1 {
     margin: 0;
-    font-size: clamp(2rem, 5vw, 3.25rem);
+    font-size: var(--text-heading-1-size);
     font-weight: 600;
     letter-spacing: -0.04em;
     line-height: 1.08;
   }
 
   .skill-directory-intro h1 {
-    font-size: clamp(1.5rem, 3vw, 2rem);
+    font-size: var(--text-page-title-hero-size);
     letter-spacing: -0.025em;
   }
 
@@ -999,7 +1005,7 @@
 
   .skill-directory-results-heading h1 {
     margin: 0;
-    font-size: 1.125rem;
+    font-size: var(--text-page-title-compact-size);
     font-weight: var(--font-weight-semibold);
     text-transform: capitalize;
   }
@@ -1621,7 +1627,7 @@
 
   .skill-detail-hero h1 {
     overflow-wrap: anywhere;
-    font-size: clamp(1.5rem, 3vw, 2rem);
+    font-size: var(--text-page-title-hero-size);
     display: flex;
   }
 
