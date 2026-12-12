@@ -333,8 +333,8 @@ export default async function AdminIndex() {
             weldall:administer opens this whole administration area: resources, scopes, both
             assignment lists, group providers and client policies. It also opens users, machine
             clients and login providers, the skill registry, shared agents and apps, connectors and
-            connections, the CLI settings and the audit log. It does not open Statistics, which needs
-            weldall:statistics; that scope opens <Link href="/statistics">Statistics</Link>.
+            connections, the CLI settings and the audit log. It does not open Statistics, which
+            needs weldall:statistics; that scope opens <Link href="/statistics">Statistics</Link>.
           </Text>
           <ul className="flex flex-col gap-2">
             {entries.map(({ id, label, href, supplies, status }) => {

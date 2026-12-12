@@ -242,9 +242,7 @@ describe("scopes page", () => {
     // The two names the sidebar uses are split across links, so each fragment is read whole.
     expect(text).toContain("The Held by column counts scope assignments");
     expect(text).toContain("group assignments and machine clients.");
-    expect(text).toContain(
-      "A machine client holds scopes too, so its grant counts as one holder.",
-    );
+    expect(text).toContain("A machine client holds scopes too, so its grant counts as one holder.");
     expect(text).not.toContain("email assignments");
   });
 

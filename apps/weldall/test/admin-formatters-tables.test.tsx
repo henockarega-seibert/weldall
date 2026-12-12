@@ -133,7 +133,11 @@ beforeEach(() => {
 
 describe("S45B the remaining admin tables print the one timestamp", () => {
   it("renders the agents table's three date columns in the canonical UTC format", () => {
-    mocks.query.mockReturnValue({ data: { items: [agent], total: 1 }, isPending: false, error: null });
+    mocks.query.mockReturnValue({
+      data: { items: [agent], total: 1 },
+      isPending: false,
+      error: null,
+    });
 
     const html = renderToStaticMarkup(<AgentsTable />);
     const cells = timeCells(html);
@@ -148,7 +152,11 @@ describe("S45B the remaining admin tables print the one timestamp", () => {
   });
 
   it("renders the apps table's three date columns in the canonical UTC format", () => {
-    mocks.query.mockReturnValue({ data: { items: [app], total: 1 }, isPending: false, error: null });
+    mocks.query.mockReturnValue({
+      data: { items: [app], total: 1 },
+      isPending: false,
+      error: null,
+    });
 
     const html = renderToStaticMarkup(<AppsTable />);
     const cells = timeCells(html);

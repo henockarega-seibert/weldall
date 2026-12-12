@@ -421,12 +421,7 @@ export function ScopeHoldersDialog({
   };
   const assignments = scope.assignmentCount;
   return (
-    <Dialog
-      isOpen
-      onOpenChange={changeOpen}
-      purpose="info"
-      width="min(560px, calc(100vw - 32px))"
-    >
+    <Dialog isOpen onOpenChange={changeOpen} purpose="info" width="min(560px, calc(100vw - 32px))">
       <Layout
         header={
           <DialogHeader

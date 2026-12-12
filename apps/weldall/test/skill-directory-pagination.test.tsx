@@ -170,9 +170,7 @@ describe("the grant is one action for the page", () => {
     const grantHrefs = [...html.matchAll(/href="(\/admin\/assignments\/new\?[^"]+)"/gu)].map(
       (match) => (match[1] ?? "").replace(/&amp;/g, "&"),
     );
-    expect(grantHrefs[0]).toBe(
-      "/admin/assignments/new?scope=expenses:read&scope=expenses:approve",
-    );
+    expect(grantHrefs[0]).toBe("/admin/assignments/new?scope=expenses:read&scope=expenses:approve");
     expect(grantHrefs).toContain("/admin/assignments/new?scope=expenses:read");
     expect(grantHrefs).toContain("/admin/assignments/new?scope=expenses:approve");
     // A reader who can grant is never offered the request instead.

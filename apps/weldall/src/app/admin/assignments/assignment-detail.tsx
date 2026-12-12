@@ -283,9 +283,7 @@ export function AssignmentDetail({ assignmentId }: { assignmentId: string | null
 
 /** The address domains this deployment's login providers accept, read as the sign-in route reads them. */
 export type SignInBinding =
-  | { kind: "none" }
-  | { kind: "open" }
-  | { kind: "domains"; domains: string[] };
+  { kind: "none" } | { kind: "open" } | { kind: "domains"; domains: string[] };
 
 /**
  * The domains a sign-in can arrive from. A provider serves one only while it is switched on, holds a
@@ -297,7 +295,8 @@ export function signInBinding(providers: readonly LoginProviderDto[]): SignInBin
     (provider) => provider.enabled && provider.hasClientSecret && provider.validatedAt !== null,
   );
   if (serving.length === 0) return { kind: "none" };
-  if (serving.some((provider) => provider.allowedEmailDomains.length === 0)) return { kind: "open" };
+  if (serving.some((provider) => provider.allowedEmailDomains.length === 0))
+    return { kind: "open" };
   return {
     kind: "domains",
     domains: [...new Set(serving.flatMap((provider) => provider.allowedEmailDomains))].sort(),

@@ -3,7 +3,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@weldall/db";
-import { DEVELOPMENT_USERS, developmentRetrievalPlan } from "../../../packages/db/prisma/seed.dev-users";
+import {
+  DEVELOPMENT_USERS,
+  developmentRetrievalPlan,
+} from "../../../packages/db/prisma/seed.dev-users";
 import { SkillDirectory } from "../src/app/_components/skill-directory";
 import { SkillsTable } from "../src/app/admin/skills/skills-table";
 import { listSkills } from "../src/server/admin/service";

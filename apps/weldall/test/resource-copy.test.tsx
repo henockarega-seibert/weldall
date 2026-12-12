@@ -191,9 +191,7 @@ describe("S20: the grant control names its recipient", () => {
     expect(cell.indexOf("viewer@example.com")).toBeGreaterThan(
       cell.indexOf("in scope assignments"),
     );
-    expect(cell.indexOf("viewer@example.com")).toBeLessThan(
-      cell.indexOf("You hold 1 of 2 scopes"),
-    );
+    expect(cell.indexOf("viewer@example.com")).toBeLessThan(cell.indexOf("You hold 1 of 2 scopes"));
   });
 
   it("builds the recipient sentence from the address the grant actually reaches", async () => {

@@ -134,14 +134,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.email = "";
   mocks.providers = { data: [], error: null, isPending: false };
-  mocks.useQuery.mockImplementation(
-    (options: { key?: string; queryKey?: readonly unknown[] }) => {
-      if (options.queryKey) return mocks.providers;
-      if (options.key === "resources") return noResources;
-      if (options.key === "scopes") return noScopes;
-      return noAssignment;
-    },
-  );
+  mocks.useQuery.mockImplementation((options: { key?: string; queryKey?: readonly unknown[] }) => {
+    if (options.queryKey) return mocks.providers;
+    if (options.key === "resources") return noResources;
+    if (options.key === "scopes") return noScopes;
+    return noAssignment;
+  });
 });
 
 describe("the email field states the provider binding", () => {
@@ -232,9 +230,9 @@ describe("the binding rule", () => {
   });
 
   it("opens the deployment when one serving provider lists no domain", () => {
-    expect(
-      signInBinding([provider(), provider({ allowedEmailDomains: [] })]),
-    ).toEqual({ kind: "open" });
+    expect(signInBinding([provider(), provider({ allowedEmailDomains: [] })])).toEqual({
+      kind: "open",
+    });
   });
 
   it("lists each accepted domain once, in order", () => {
@@ -252,9 +250,7 @@ describe("the binding rule", () => {
     expect(signInDomainNotice({ kind: "domains", domains: ["example.com"] })).toBe(
       "Sign-in accepts example.com, so an address outside that domain cannot sign in.",
     );
-    expect(
-      signInDomainNotice({ kind: "domains", domains: ["example.com", "example.org"] }),
-    ).toBe(
+    expect(signInDomainNotice({ kind: "domains", domains: ["example.com", "example.org"] })).toBe(
       "Sign-in accepts example.com and example.org, so an address outside those domains cannot sign in.",
     );
   });
