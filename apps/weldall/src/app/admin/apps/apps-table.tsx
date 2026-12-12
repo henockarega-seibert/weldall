@@ -15,6 +15,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
+import { dateTimeAttribute, formatDateTime } from "@/lib/format-date";
 import type { AdminAppDto, AppCatalogState } from "@/server/apps/service";
 import { httpsHref } from "@/server/apps/href";
 import { useTRPC } from "@/trpc/react";
@@ -22,10 +23,6 @@ import { HerocrumbsActions } from "../../_components/herocrumbs";
 import { OverflowFade, ResizableTableHeader } from "../resizable-table";
 
 const PAGE_SIZE = 200;
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 const emptyApps: AdminAppDto[] = [];
 /** The same states and labels as the catalog status of discovered agents (`agents-table.tsx`). */
 const catalogStatuses: Record<
@@ -55,7 +52,9 @@ const dateColumn = (
   maxSize: 300,
   enableSorting: false,
   cell: ({ getValue }) => (
-    <time className="whitespace-nowrap">{dateFormatter.format(new Date(getValue<string>()))}</time>
+    <time className="whitespace-nowrap" dateTime={dateTimeAttribute(getValue<string>())}>
+      {formatDateTime(getValue<string>())}
+    </time>
   ),
 });
 

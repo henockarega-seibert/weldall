@@ -15,6 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { ManagementBadge } from "@/components/admin/management-badge";
+import { dateTimeAttribute, formatDateTime } from "@/lib/format-date";
 import type { GroupAssignmentDto } from "@/server/group-providers/service";
 import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
@@ -28,10 +29,6 @@ import {
 
 const PAGE_SIZE = 200;
 const emptyGroupAssignments: GroupAssignmentDto[] = [];
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 
 export function GroupAssignmentsPage() {
   const router = useRouter();
@@ -117,8 +114,8 @@ export function GroupAssignmentsPage() {
         minSize: 220,
         maxSize: 400,
         cell: ({ getValue }) => (
-          <time className="whitespace-nowrap">
-            {dateFormatter.format(new Date(getValue<string>()))}
+          <time className="whitespace-nowrap" dateTime={dateTimeAttribute(getValue<string>())}>
+            {formatDateTime(getValue<string>())}
           </time>
         ),
       },
