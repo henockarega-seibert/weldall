@@ -6,6 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   scopes: { items: [] as unknown[], total: 0 },
   query: { q: "", page: 1, sort: [] as { id: string; desc: boolean }[] },
+  // The machine-client read the page makes beside the list query. Each case states its own answer,
+  // so the holders a seeded database happens to carry cannot move the count this page prints.
+  machines: [] as unknown[],
 }));
 
 vi.mock("@tanstack/react-query", () => ({
@@ -51,6 +54,9 @@ vi.mock("nuqs", () => ({
 vi.mock("../src/app/_components/use-operation-toast", () => ({
   useOperationToast: () => ({ error: vi.fn(), success: vi.fn() }),
 }));
+vi.mock("../src/server/machines/service", () => ({
+  listMachineClients: async () => mocks.machines,
+}));
 
 import ScopesPage from "../src/app/admin/scopes/page";
 
@@ -80,9 +86,27 @@ const scope = (key: string, assignmentCount: number) => ({
 
 const renderText = async () => readableText(renderToStaticMarkup(await ScopesPage()));
 
+/** A machine client the page's machine read returns, holding one scope key. */
+const machine = (id: string, name: string, scopeKey: string) => ({
+  access: { scopeKeys: [scopeKey] },
+  id,
+  name,
+});
+
+/**
+ * The Held by control for one scope: the button that opens its holder list, count and label
+ * included. Empty when no such control rendered, so the assertions below fail with a readable diff.
+ */
+function heldByButton(html: string, scopeKey: string): string {
+  const labelEnd = html.indexOf(`holders of ${scopeKey}"`);
+  if (labelEnd < 0) return "";
+  return html.slice(html.lastIndexOf("<button", labelEnd), html.indexOf("</button>", labelEnd));
+}
+
 beforeEach(() => {
   mocks.scopes = { items: [], total: 0 };
   mocks.query = { q: "", page: 1, sort: [] };
+  mocks.machines = [];
 });
 
 describe("/admin/scopes totals", () => {
@@ -118,17 +142,30 @@ describe("/admin/scopes Held by column", () => {
   });
 
   it("prints the count the sentence describes, and opens the list the sentence names", async () => {
+    // The machine read answers with no machine clients, so this row's three holders are its own.
+    mocks.machines = [];
     mocks.scopes = { items: [scope("expenses:read", 3)], total: 1 };
 
-    const html = renderToStaticMarkup(await ScopesPage());
-    const cellStart = html.lastIndexOf(
-      "<button ",
-      html.indexOf('aria-label="Show the 3 holders of expenses:read"'),
-    );
-    const cell = html.slice(cellStart, html.indexOf("</button>", cellStart));
+    const cell = heldByButton(renderToStaticMarkup(await ScopesPage()), "expenses:read");
 
     // The cell is the control that opens the holder list; the list itself carries the links.
+    expect(cell).toContain('aria-label="Show the 3 holders of expenses:read"');
     expect(cell).toContain('type="button"');
     expect(cell).toContain(">3</span>");
+  });
+
+  it("adds a machine client's grant to that count, so one holder reads one higher", async () => {
+    // One machine client holds expenses:read and another holds a scope this row is not, so only the
+    // matching grant may move the count: four holders, not five.
+    mocks.machines = [
+      machine("machine-expenses-reader", "Development expenses reader", "expenses:read"),
+      machine("machine-crm-reader", "CRM reader", "crm:read"),
+    ];
+    mocks.scopes = { items: [scope("expenses:read", 3)], total: 1 };
+
+    const cell = heldByButton(renderToStaticMarkup(await ScopesPage()), "expenses:read");
+
+    expect(cell).toContain('aria-label="Show the 4 holders of expenses:read"');
+    expect(cell).toContain(">4</span>");
   });
 });
