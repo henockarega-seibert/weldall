@@ -186,6 +186,42 @@ describe("overview recent audit events", () => {
   });
 });
 
+describe("overview copy", () => {
+  it("names the installation instead of the bare word deployment", async () => {
+    const html = await renderOverview();
+
+    expect(html).toContain("What this Weldall installation holds and what changed recently.");
+    expect(html).not.toContain("What this deployment holds");
+  });
+
+  it("names both assignment pages where it explains what the two lists grant", async () => {
+    const html = await renderOverview();
+
+    expect(html).toContain(
+      "Group assignments grant scopes to a directory group, and scope assignments grant them to a person.",
+    );
+    expect(html).not.toContain("the two assignment lists grant scopes");
+  });
+
+  it("links the Statistics page from the sentence that names its scope", async () => {
+    const html = await renderOverview();
+
+    expect(html).toContain("which needs weldall:statistics; that scope opens");
+    expect(html).toContain('href="/statistics"');
+    expect(html.match(/>Statistics</g)).toHaveLength(1);
+  });
+
+  it("labels the actor on every recent event and links the log's explanation", async () => {
+    overview.listAuditEvents.mockResolvedValue({ items: newestEvents, total: 5 });
+
+    const html = await renderOverview();
+
+    expect(html.match(/by <span>admin@example\.com<\/span>/g)).toHaveLength(5);
+    // The heading opens the audit page's own statement of what the log records.
+    expect(html).toContain('href="/admin/audit#audit-coverage-title"');
+  });
+});
+
 describe("scopes table copy", () => {
   it("defines the Application and System scope types in one line above the table", () => {
     const html = renderToStaticMarkup(<ScopesTable />);

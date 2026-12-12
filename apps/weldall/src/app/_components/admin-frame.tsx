@@ -192,8 +192,10 @@ export function AdminFrame({
                 />
               </div>
             )}
+            {/* The first item is named Overview, so a heading over it would say the same word
+                twice. The section still needs a title, so it gets an empty one and hides it. */}
             <SideNavSection
-              title="Overview"
+              title=""
               isHeaderHidden
               className={isCollapsed ? undefined : "admin-section-nav"}
             >
@@ -217,7 +219,10 @@ export function AdminFrame({
             {navSections.map((group) => (
               <SideNavSection
                 key={group.title}
-                title={group.title}
+                // A group of one needs no heading: the item's own label names the destination.
+                // The section requires a title, so a group of one gets an empty, hidden one.
+                title={group.items.length === 1 ? "" : group.title}
+                isHeaderHidden={group.items.length === 1}
                 className={isCollapsed ? undefined : "admin-section-nav"}
               >
                 {group.items.map((item) => (
