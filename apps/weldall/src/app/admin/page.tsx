@@ -285,7 +285,9 @@ export default async function AdminIndex() {
     <VStack gap={6} hAlign="stretch">
       <VStack gap={1} hAlign="stretch">
         <Heading level={1}>Overview</Heading>
-        <Text color="secondary">What this deployment holds and what changed recently.</Text>
+        <Text color="secondary">
+          What this Weldall installation holds and what changed recently.
+        </Text>
         {/* /setup sends a finished installation here, so this is where that address learns what the
             chain still holds: a step that needs action, a fixture standing in for production data,
             or an optional step nobody has taken. */}
@@ -320,7 +322,8 @@ export default async function AdminIndex() {
         <VStack gap={3} hAlign="stretch">
           <Heading level={2}>Access chain</Heading>
           <Text color="secondary">
-            Providers supply identities and groups, and the two assignment lists grant scopes.
+            Providers supply identities and groups. Group assignments grant scopes to a directory
+            group, and scope assignments grant them to a person.
           </Text>
           <Text color="secondary">
             A scope is a named permission, such as weldall:administer, that a person or a machine
@@ -328,9 +331,10 @@ export default async function AdminIndex() {
           </Text>
           <Text color="secondary">
             weldall:administer opens this whole administration area: resources, scopes, both
-            assignment lists, group providers and client policies, users and machine clients, login
-            providers, the skill registry, shared agents, apps, connectors, connections, the CLI
-            settings and the audit log. It does not open Statistics, which needs weldall:statistics.
+            assignment lists, group providers and client policies. It also opens users, machine
+            clients and login providers, the skill registry, shared agents and apps, connectors and
+            connections, the CLI settings and the audit log. It does not open Statistics, which needs
+            weldall:statistics; that scope opens <Link href="/statistics">Statistics</Link>.
           </Text>
           <ul className="flex flex-col gap-2">
             {entries.map(({ id, label, href, supplies, status }) => {
@@ -367,7 +371,11 @@ export default async function AdminIndex() {
       </Card>
       <Card padding={5}>
         <VStack gap={3} hAlign="stretch">
-          <Heading level={2}>Recent audit events</Heading>
+          <Heading level={2}>
+            <Link href="/admin/audit#audit-coverage-title" className="underline">
+              Recent audit events
+            </Link>
+          </Heading>
           <Text color="secondary">
             The newest five events, with no date limit. Each link opens the log filtered to that
             row's event type and the object or actor it names.
@@ -392,7 +400,7 @@ export default async function AdminIndex() {
                       <Text size="sm">{event.subjectLabel}</Text>
                     ) : null}
                     <Text color="secondary" size="sm">
-                      {event.actorEmail ?? event.actorId}
+                      by <span>{event.actorEmail ?? event.actorId}</span>
                     </Text>
                     <Text color="secondary" size="sm">
                       {event.outcome}

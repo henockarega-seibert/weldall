@@ -58,6 +58,26 @@ describe("admin navigation", () => {
   });
 });
 
+describe("admin navigation headings", () => {
+  const count = (html: string, needle: string) => html.split(needle).length - 1;
+
+  it("drops a group heading that repeats the one item beneath it", () => {
+    const html = renderFrame();
+
+    // The Audit group holds only "Audit logs", and the Overview group's first item is "Overview".
+    expect(html).not.toContain(">Audit<");
+    expect(count(html, ">Overview<")).toBe(1);
+  });
+
+  it("keeps the heading over a group that holds more than one item", () => {
+    const html = renderFrame();
+
+    for (const group of ["Access", "Identity", "Content", "Integrations"]) {
+      expect(html).toContain(`>${group}<`);
+    }
+  });
+});
+
 describe("admin skip link", () => {
   it("points at the landmark the shell renders", () => {
     const html = renderFrame();
