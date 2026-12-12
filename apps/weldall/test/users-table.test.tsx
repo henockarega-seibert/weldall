@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SYSTEM_SCOPE_DEFINITIONS } from "@weldall/db";
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
@@ -7,13 +8,14 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-query", () => ({ useQuery: mocks.query }));
+// The table reads two requests; the options' `kind` tells the mocked answers apart.
 vi.mock("@/trpc/react", () => {
-  const queryOptions = () => ({});
+  const queryOptions = (kind: string) => ({ kind });
   return {
     useTRPC: () => ({
       admin: {
-        users: { list: { queryOptions } },
-        assignments: { list: { queryOptions } },
+        users: { list: { queryOptions: () => queryOptions("users") } },
+        assignments: { list: { queryOptions: () => queryOptions("assignments") } },
       },
     }),
   };
@@ -32,7 +34,46 @@ import type { VisibleSkill } from "@/server/skills/service";
 import { SkillCard, SkillDirectory } from "../src/app/_components/skill-directory";
 import { UsersTable } from "../src/app/admin/users/users-table";
 
-const emptyPage = { data: { items: [], total: 0 }, isPending: false, error: null };
+type Row = {
+  createdAt: string;
+  email: string;
+  emailVerified: boolean;
+  id: string;
+  name: string;
+};
+type Assignment = { id: string; email: string; scopes: string[] };
+
+const alice: Row = {
+  createdAt: "2026-01-01T00:00:00.000Z",
+  email: "alice@example.test",
+  emailVerified: true,
+  id: "user-alice",
+  name: "Alice",
+};
+
+/** One page of people and one page of assignments, as the two requests behind the table answer. */
+function respond({
+  users = [],
+  assignments = [],
+}: { users?: Row[]; assignments?: Assignment[] } = {}) {
+  mocks.query.mockImplementation((options: { kind?: string }) =>
+    options?.kind === "assignments"
+      ? { data: { items: assignments, total: assignments.length }, error: null, isPending: false }
+      : { data: { items: users, total: users.length }, error: null, isPending: false },
+  );
+}
+
+function renderUsers() {
+  return renderToStaticMarkup(<UsersTable />);
+}
+
+/** The one link to an assignment's page, with its content, so the test reads the link itself. */
+function assignmentLink(html: string, id: string): string {
+  const match = new RegExp(`<a[^>]*href="/admin/assignments/${id}"[^>]*>([\\s\\S]*?)</a>`).exec(
+    html,
+  );
+  return match?.[1] ?? "";
+}
 
 const lockedSkill: VisibleSkill = {
   slug: "expense-review",
@@ -64,19 +105,19 @@ function lockedCard(canGrant = false): string {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.tableQuery = { q: "", page: 1, sort: [] };
-  mocks.query.mockReturnValue(emptyPage);
+  respond();
 });
 
-describe("users table scopes column", () => {
-  it("names the column for direct scopes rather than scopes in general", () => {
-    const html = renderToStaticMarkup(<UsersTable />);
+describe("S17: the column names what it holds, not the person's whole access", () => {
+  it("names the source of the scopes beside the column name", () => {
+    const html = renderUsers();
 
-    expect(html).toContain('aria-label="Direct scopes"');
-    expect(html).toContain(">Direct scopes<");
+    expect(html).toContain('aria-label="Direct scopes (own email assignment)"');
+    expect(html).toContain(">Direct scopes (own email assignment)<");
   });
 
   it("says what direct means and what else grants access", () => {
-    const text = readableText(renderToStaticMarkup(<UsersTable />));
+    const text = readableText(renderUsers());
 
     expect(text).toContain(
       "Direct scopes are what this person's own email scope assignment grants. Group assignments grant scopes as well.",
@@ -84,17 +125,85 @@ describe("users table scopes column", () => {
   });
 
   it("does not point at an Effective access section", () => {
-    const text = readableText(renderToStaticMarkup(<UsersTable />));
+    const text = readableText(renderUsers());
 
     expect(text).not.toContain("Effective access");
   });
 
   it("names the section and the tab a support answer points at", () => {
-    const text = readableText(renderToStaticMarkup(<UsersTable />));
+    const text = readableText(renderUsers());
 
     expect(text).toContain(
       "The person's page lists the two together in its Access section, on the Scopes tab.",
     );
+  });
+});
+
+describe("S27: the row reaches the grant and the audit history behind it", () => {
+  it("opens the person's own assignment from the scopes cell", () => {
+    respond({
+      users: [alice],
+      assignments: [{ id: "assignment-alice", email: alice.email, scopes: ["expenses:read"] }],
+    });
+
+    const html = renderUsers();
+    const link = assignmentLink(html, "assignment-alice");
+
+    // The name is the link's own text, so a screen reader and a voice command both reach it.
+    expect(readableText(link)).toContain("Open the scope assignment for alice@example.test");
+    expect(readableText(link)).toContain("expenses:read");
+  });
+
+  it("carries the audit-history link the assignment page builds, filtered to the person", () => {
+    respond({
+      users: [alice],
+      assignments: [{ id: "assignment-alice", email: alice.email, scopes: ["expenses:read"] }],
+    });
+
+    const html = renderUsers();
+
+    expect(html).toContain('aria-label="Audit history for alice@example.test"');
+    expect(html).toContain('href="/admin/audit?actorEmail=alice%40example.test"');
+  });
+
+  it("offers no assignment link to a person who holds no scopes", () => {
+    respond({ users: [alice] });
+
+    const html = renderUsers();
+
+    expect(html).toContain("No direct scopes");
+    expect(html).not.toContain("Open the scope assignment for");
+  });
+});
+
+describe("S42: a weldall: key carries the meaning /admin/scopes prints", () => {
+  it.each(
+    SYSTEM_SCOPE_DEFINITIONS.map(
+      (definition) => [definition.key, definition.description] as [string, string],
+    ),
+  )("prints the meaning of %s as readable text beside the key", (key, description) => {
+    respond({
+      users: [alice],
+      assignments: [{ id: "assignment-alice", email: alice.email, scopes: [key] }],
+    });
+
+    // Every title attribute removed: a meaning that lived in a tooltip disappears with them.
+    const text = readableText(renderUsers().replace(/\btitle="[^"]*"/g, ""));
+
+    expect(text).toContain(key);
+    expect(text).toContain(description);
+  });
+
+  it("prints no meaning beside a key the registry does not define", () => {
+    respond({
+      users: [alice],
+      assignments: [{ id: "assignment-alice", email: alice.email, scopes: ["expenses:read"] }],
+    });
+
+    const text = readableText(renderUsers());
+
+    expect(text).toContain("expenses:read");
+    expect(text).not.toContain("View org-wide Weldall usage statistics.");
   });
 });
 
