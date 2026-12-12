@@ -278,7 +278,10 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   await expect(page.getByRole("option", { name: "weldall:administer" })).toBeVisible();
   await page.getByRole("option", { name: "expenses:read" }).click();
   await page.getByRole("button", { name: "Create resource" }).click();
-  await expect(page.getByRole("row").filter({ hasText: "reports" })).toBeVisible();
+  // The row's accessible name is the only thing that singles it out: "reports" as a substring
+  // also lands in the People Directory row, whose `people:report` scope reads "Create workforce
+  // reports.", so a hasText filter resolves to two rows and trips strict mode.
+  await expect(page.getByRole("row", { name: "Open Reports", exact: true })).toBeVisible();
 
   const expensesResourceRow = page
     .getByRole("row")
