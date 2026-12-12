@@ -91,10 +91,16 @@ export function AssignmentDetail({ assignmentId }: { assignmentId: string | null
 
   useEffect(() => {
     if (!assignmentQuery.data) return;
-    form.reset({
-      email: assignmentQuery.data.email,
-      scopeKeys: assignmentQuery.data.scopes,
-    });
+    // keepDefaultValues: the inline defaultValues literal below is a new object every render, and
+    // FormApi.update resets an untouched form to it whenever it stops matching, so a query that
+    // settles after this one would wipe the loaded address and block Save.
+    form.reset(
+      {
+        email: assignmentQuery.data.email,
+        scopeKeys: assignmentQuery.data.scopes,
+      },
+      { keepDefaultValues: true },
+    );
   }, [assignmentQuery.data, form]);
 
   const scopes = scopesQuery.data ?? [];
