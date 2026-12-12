@@ -15,6 +15,16 @@ export const developmentSeedMachineClientIds = [
   "dev-report-builder",
 ] as const;
 
+/**
+ * The audit-log filter that returns this machine's own rows. The log prints a machine row's subject as
+ * the client id, and the list's subject filter matches that column, so the link carries the client id
+ * rather than the record id the page address carries. Both the machine's own rows and its token rows
+ * name the client id, so one filter returns the whole history.
+ */
+export function machineAuditHref(machine: { clientId: string }): string {
+  return `/admin/audit?subject=${encodeURIComponent(machine.clientId)}`;
+}
+
 /** Audit-log clients the inventory does not hold, split into development seed and unknown. */
 export function reconcileMachineAudit(
   inventoryClientIds: Iterable<string>,

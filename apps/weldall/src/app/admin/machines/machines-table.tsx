@@ -12,6 +12,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { ManagementBadge } from "@/components/admin/management-badge";
+import { dateTimeAttribute, formatDateTime } from "@/lib/format-date";
 import type { MachineClientDto } from "@/server/machines/service";
 import { useTRPC } from "@/trpc/react";
 import { ColumnLegend, type ColumnLegendEntry } from "../connections/connections-table";
@@ -103,6 +104,43 @@ export function MachinesTable({
         minSize: 120,
         maxSize: 220,
         cell: ({ row }) => <MachineStatus machine={row.original} />,
+      },
+      {
+        accessorKey: "createdAt",
+        header: "Created",
+        size: 190,
+        minSize: 140,
+        maxSize: 260,
+        cell: ({ row }) => <MachineMoment empty="Not recorded" value={row.original.createdAt} />,
+      },
+      {
+        id: "createdBy",
+        header: "Created by",
+        size: 240,
+        minSize: 150,
+        maxSize: 360,
+        cell: ({ row }) => {
+          const createdBy = row.original.evidence?.createdBy;
+          return createdBy ? (
+            <OverflowFade title={createdBy}>
+              <span className="whitespace-nowrap">{createdBy}</span>
+            </OverflowFade>
+          ) : (
+            <Text color="secondary" type="supporting">
+              Not recorded
+            </Text>
+          );
+        },
+      },
+      {
+        id: "lastTokenIssuedAt",
+        header: "Last token issued",
+        size: 190,
+        minSize: 140,
+        maxSize: 260,
+        cell: ({ row }) => (
+          <MachineMoment empty="Never" value={row.original.evidence?.lastTokenIssuedAt} />
+        ),
       },
       {
         id: "keys",
@@ -340,6 +378,18 @@ const machineColumnLegend: readonly ColumnLegendEntry[] = [
     "Status",
     "says whether the machine can sign in: Missing means it holds no unrevoked key, and Disabled means an administrator switched it off.",
   ],
+  [
+    "Created",
+    "gives the instant the machine was registered, in the same format the audit log prints.",
+  ],
+  [
+    "Created by",
+    "names the administrator the creation event names, so a row says who to ask about the machine.",
+  ],
+  [
+    "Last token issued",
+    "gives the newest token the audit log issued for this machine; Never means it has not signed in since it was registered.",
+  ],
   ["Active keys", "counts the keys that can still sign a token, so a revoked key is not counted."],
   ["Resources", "names the resources the machine may request a token for."],
   [
@@ -347,6 +397,20 @@ const machineColumnLegend: readonly ColumnLegendEntry[] = [
     "names the scopes the machine may request, and each one has to be supported by one of its resources.",
   ],
 ];
+
+/**
+ * A timestamp in the one format the admin prints, or the word the column uses when the log holds
+ * none. The readable text and the `dateTime` attribute name the same instant.
+ */
+function MachineMoment({ value, empty }: { value: string | null | undefined; empty: string }) {
+  if (!value)
+    return (
+      <Text color="secondary" type="supporting">
+        {empty}
+      </Text>
+    );
+  return <time dateTime={dateTimeAttribute(value)}>{formatDateTime(value)}</time>;
+}
 
 /** A revoked key stays listed but grants nothing, so only an unrevoked key can authenticate. */
 function activeKeyCount(machine: MachineClientDto) {

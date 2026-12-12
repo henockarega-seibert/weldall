@@ -6,6 +6,7 @@ import type { MachineClientDto } from "../src/server/machines/service";
 
 const mocks = vi.hoisted(() => ({
   machine: undefined as MachineClientDto | undefined,
+  machines: [] as MachineClientDto[],
 }));
 
 vi.mock("next/navigation", () => ({
@@ -32,6 +33,8 @@ vi.mock("@tanstack/react-query", () => ({
         return { data: mocks.machine, error: null, isPending: !mocks.machine };
       case "machine-token-events":
         return { data: { items: [], total: 0 }, error: null };
+      case "machines":
+        return { data: mocks.machines, error: null };
       case "access-options":
         return { data: { resources: [], scopes: [] }, error: null, isPending: false };
       default:
@@ -68,6 +71,8 @@ import {
   MACHINE_LIFECYCLE_EVENT_TYPES,
   MachineDetail,
 } from "../src/app/admin/machines/machine-detail";
+import { machineAuditHref } from "../src/app/admin/machines/machine-audit";
+import { MachinesTable } from "../src/app/admin/machines/machines-table";
 import { auditEventCopy } from "../src/lib/audit-event-labels";
 
 // The seed runs on import, so the rows are read from the source that writes them.
@@ -100,7 +105,14 @@ function rowFor(eventType: string): string {
   return row;
 }
 
-function machineFixture(): MachineClientDto {
+const publicJwk = {
+  crv: "P-256",
+  kty: "EC",
+  x: "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU",
+  y: "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0",
+} as const;
+
+function machineFixture(overrides: Partial<MachineClientDto> = {}): MachineClientDto {
   return {
     id: "machine-1",
     clientId: "dev-expenses-reader",
@@ -111,8 +123,25 @@ function machineFixture(): MachineClientDto {
     createdAt: "2026-01-05T09:00:00.000Z",
     updatedAt: "2026-01-05T09:00:00.000Z",
     management: { type: "manual" },
-    keys: [],
+    keys: [
+      {
+        id: "key-1",
+        kid: "expenses-a-current",
+        publicJwk,
+        thumbprint: "JCEYCAgICQoLCg0ODxAREhMUFRYXGBkaGxwdHh8",
+        revokedAt: null,
+        createdAt: "2026-01-05T09:00:00.000Z",
+      },
+    ],
     access: { resourceIds: [], resources: [], scopeIds: [], scopeKeys: [] },
+    // The two events name different administrators, so a page that prints the creator on a key row
+    // fails the test below.
+    evidence: {
+      createdBy: "jane.adams@example.com",
+      lastTokenIssuedAt: "2026-02-03T11:00:00.000Z",
+      registeredBy: { "key-1": "sam.rivera@example.com" },
+    },
+    ...overrides,
   };
 }
 
@@ -134,6 +163,7 @@ function renderDetail(): string {
 
 beforeEach(() => {
   mocks.machine = undefined;
+  mocks.machines = [];
 });
 
 describe("seeded machine audit trail", () => {
@@ -195,10 +225,73 @@ describe("machine page audit section", () => {
       expect(rendered, `the page must name ${eventType}`).toContain(
         auditEventCopy(eventType).label,
       );
-    expect(html).toContain('href="/admin/audit?subject=machine-1"');
+    // The log prints a machine row's subject as the client id, so the link carries that value; the
+    // record id filters on a subject no row prints and returns nothing.
+    expect(machineAuditHref(machineFixture())).toBe("/admin/audit?subject=dev-expenses-reader");
+    expect(html).toContain(`href="${machineAuditHref(machineFixture())}"`);
+    expect(html).not.toContain("/admin/audit?subject=machine-1");
+  });
+
+  it("names token issuance and refusal, so the link's token rows have a label", () => {
+    const rendered = text(renderDetail());
+
+    expect(rendered).toContain(auditEventCopy("machine_token.issued").label);
+    expect(rendered).toContain(auditEventCopy("machine_token.denied").label);
+    expect(rendered).toContain(auditEventCopy("machine_token.denied").description);
   });
 
   it("says nothing about a log on the registration form, which has no machine yet", () => {
     expect(renderToStaticMarkup(<MachineDetail machineId={null} />)).not.toContain("/admin/audit");
+  });
+});
+
+describe("machine page evidence", () => {
+  it("names the creator and the registrar the audit events name, beside their timestamps", () => {
+    const html = renderDetail();
+    const created = html.split(">Created</dt>")[1]?.split("</dd>")[0] ?? "";
+    const keyRow = html.split("expenses-a-current")[1]?.split("</tr>")[0] ?? "";
+
+    // The creation event names the administrator, and the record carries the instant.
+    expect(created).toContain('dateTime="2026-01-05T09:00:00.000Z"');
+    expect(created).toContain("by jane.adams@example.com");
+    // The key row names the administrator its own registration event names, not the machine's creator.
+    expect(keyRow).toContain('dateTime="2026-01-05T09:00:00.000Z"');
+    expect(keyRow).toContain("by sam.rivera@example.com");
+    expect(keyRow).not.toContain("by jane.adams@example.com");
+  });
+
+  it("says the log holds no creation event rather than naming a creator", () => {
+    mocks.machine = machineFixture({ evidence: undefined });
+
+    const html = renderToStaticMarkup(<MachineDetail machineId="machine-1" />);
+
+    expect(html).toContain("The audit log holds no creation event");
+    expect(html).not.toContain("by jane.adams@example.com");
+  });
+});
+
+describe("machine list evidence", () => {
+  it("prints created, created by and the last token the list query carries", () => {
+    mocks.machines = [machineFixture()];
+
+    const html = renderToStaticMarkup(<MachinesTable />);
+
+    // The three headers are named by their own labels, not by the legend's definitions.
+    expect(html).toContain('aria-label="Created"');
+    expect(html).toContain('aria-label="Created by"');
+    expect(html).toContain('aria-label="Last token issued"');
+    // The instant in the log's format, the administrator beside it, and the newest token issued.
+    expect(html).toContain("Jan 5, 2026, 9:00:00 AM UTC");
+    expect(html).toContain("jane.adams@example.com");
+    expect(html).toContain("Feb 3, 2026, 11:00:00 AM UTC");
+  });
+
+  it("says Never and Not recorded rather than leaving the cells empty", () => {
+    mocks.machines = [machineFixture({ evidence: undefined })];
+
+    const html = renderToStaticMarkup(<MachinesTable />);
+
+    expect(html).toContain(">Never<");
+    expect(html).toContain(">Not recorded<");
   });
 });
