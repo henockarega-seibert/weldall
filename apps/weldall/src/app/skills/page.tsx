@@ -139,8 +139,12 @@ export default async function SkillsPage() {
         />
       </DirectoryHeader>
       <main className="skill-directory-main">
-        {/* The first screen a signed-in person sees, so one sentence says what the product is and
-            what the list below is for. */}
+        {/* The first screen a signed-in person sees, so the product names the outcome before the
+            list, and the plumbing sentence follows it rather than opening the page. */}
+        <p className="mb-6 mt-0 max-w-prose text-sm leading-relaxed">
+          Your team runs prepared agent tasks against company systems; Weldall decides who may use
+          which ones and records what was used.
+        </p>
         <p className="mb-6 mt-0 max-w-prose text-sm leading-relaxed">
           Weldall is the access layer between your agents and your company&apos;s APIs: it publishes
           the skills those agents can use and decides which scopes each person, group and machine
@@ -153,8 +157,8 @@ export default async function SkillsPage() {
             <div aria-labelledby={SKILLS_TITLE_ID} role="region">
               <h1 id={SKILLS_TITLE_ID}>Skills</h1>
               <p>
-                This directory lists the agent skills this Weldall installation publishes, with a
-                lock on the ones your scopes do not unlock yet.
+                This directory lists the agent skills this deployment publishes, with a lock on the
+                ones your scopes do not unlock yet.
               </p>
             </div>
             <SkillDirectorySearch />
