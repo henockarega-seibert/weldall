@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
     audit: { items: [] as unknown[], total: 0 },
     users: { items: [] as unknown[], total: 0 },
     scopes: { items: [] as unknown[], total: 0 },
+    assignments: { items: [] as unknown[], total: 0 },
+    skills: { items: [] as unknown[], total: 0 },
+    connections: [] as unknown[],
   },
   /** The URL state every table reads. Each table takes the keys it uses and ignores the rest. */
   query: {
@@ -23,6 +26,10 @@ const mocks = vi.hoisted(() => ({
     q: "",
     page: 1,
     sort: [] as { id: string; desc: boolean }[],
+    search: "",
+    status: "",
+    connector: "",
+    access: "",
   },
 }));
 
@@ -32,10 +39,13 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: (options: { queryKey?: unknown[] }) => {
     const key = JSON.stringify(options.queryKey ?? []);
     const page = (data: unknown) => ({ data, error: null, isPending: false });
+    if (key.includes('"sources"')) return page([]);
     if (key.includes('"audit"')) return page(mocks.rows.audit);
     if (key.includes('"users"')) return page(mocks.rows.users);
     if (key.includes('"scopes"')) return page(mocks.rows.scopes);
-    if (key.includes('"assignments"')) return page({ items: [], total: 0 });
+    if (key.includes('"assignments"')) return page(mocks.rows.assignments);
+    if (key.includes('"skills"')) return page(mocks.rows.skills);
+    if (key.includes('"connections"')) return page(mocks.rows.connections);
     return page(null);
   },
   useMutation: () => ({ error: null, isPending: false, mutate: vi.fn(), reset: vi.fn() }),
@@ -50,6 +60,11 @@ vi.mock("@/trpc/react", () => {
         auditEvents: { list: { queryOptions: () => queryOptions(["audit"]) } },
         users: { list: { queryOptions: () => queryOptions(["users"]) } },
         assignments: { list: { queryOptions: () => queryOptions(["assignments"]) } },
+        skills: {
+          list: { queryOptions: () => queryOptions(["skills"]) },
+          sources: { queryOptions: () => queryOptions(["skills", "sources"]) },
+        },
+        managed: { connections: { queryOptions: () => queryOptions(["connections"]) } },
         scopes: {
           list: { queryOptions: () => queryOptions(["scopes"]) },
           options: { queryOptions: () => queryOptions(["scopes", "options"]) },
@@ -85,8 +100,11 @@ vi.mock("../src/app/_components/use-operation-toast", () => ({
 }));
 
 import { formatTimestamp, timestampDateTime } from "../src/app/_components/format-timestamp";
+import { AssignmentsTable } from "../src/app/admin/assignments/assignments-table";
 import { AuditEventsTable } from "../src/app/admin/audit/audit-events-table";
+import { ConnectionsTable } from "../src/app/admin/connections/connections-table";
 import ScopesPage from "../src/app/admin/scopes/page";
+import { SkillsTable } from "../src/app/admin/skills/skills-table";
 import { UsersTable } from "../src/app/admin/users/users-table";
 
 const auditEvent = (occurredAt = INSTANT) => ({
@@ -128,6 +146,63 @@ const scope = {
   version: 1,
 };
 
+const assignment = (updatedAt = INSTANT) => ({
+  createdAt: INSTANT,
+  email: "sam@example.com",
+  id: "assignment-1",
+  management: { type: "manual" },
+  scopes: ["expenses:read"],
+  updatedAt,
+  version: 1,
+});
+
+const skill = (updatedAt = INSTANT) => ({
+  content: "# Expense helper",
+  createdAt: INSTANT,
+  disabled: false,
+  id: "skill-1",
+  management: { type: "manual" },
+  overridden: false,
+  readOnly: false,
+  requiredScopes: [],
+  scopeWarnings: [],
+  slug: "expense-helper",
+  source: { type: "manual" },
+  title: "Expense helper",
+  updatedAt,
+  version: 1,
+  visibility: "DEFAULT",
+});
+
+const connection = (lastUsedAt: string | null = INSTANT) => ({
+  accessMode: "OWNER_ONLY",
+  accountId: "provider-account",
+  accountName: "account@example.com",
+  capabilities: ["http"],
+  connectorEnabled: true,
+  connectorId: "connector-1",
+  connectorKey: "workspace",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  enabled: true,
+  grantedScopes: ["identity"],
+  hasCredential: true,
+  id: "connection-1",
+  key: null,
+  lastUsedAt,
+  name: "Work calendar",
+  owner: { email: "alice@example.com", name: "Alice" },
+  ownerId: "owner-1",
+  readiness: "READY",
+  requestCount: 1,
+  revocationError: null,
+  scopeLabels: { identity: "Identify your account" },
+  selectedScopes: ["identity"],
+  status: "READY",
+  updatedAt: "2026-01-02T00:00:00.000Z",
+  useScopes: [],
+  version: 1,
+});
+
 /** Text as a reader sees it: tags removed, whitespace collapsed. */
 const readableText = (html: string) =>
   html
@@ -151,6 +226,9 @@ beforeEach(() => {
   mocks.rows.audit = { items: [], total: 0 };
   mocks.rows.users = { items: [], total: 0 };
   mocks.rows.scopes = { items: [], total: 0 };
+  mocks.rows.assignments = { items: [], total: 0 };
+  mocks.rows.skills = { items: [], total: 0 };
+  mocks.rows.connections = [];
   mocks.query = { ...mocks.query, q: "", page: 1, sort: [] };
 });
 
@@ -236,6 +314,40 @@ describe("the users filter's name", () => {
 
     expect(html).toContain(">Find users<");
     expect(html).not.toContain("Find users:");
+  });
+});
+
+describe("the skills, assignments and connections tables' timestamps", () => {
+  it("prints the same instant, in the canonical shape, on all three surfaces", () => {
+    mocks.rows.skills = { items: [skill()], total: 1 };
+    mocks.rows.assignments = { items: [assignment()], total: 1 };
+    mocks.rows.connections = [connection()];
+
+    const surfaces = [
+      renderToStaticMarkup(<SkillsTable />),
+      renderToStaticMarkup(<AssignmentsTable />),
+      renderToStaticMarkup(<ConnectionsTable />),
+    ];
+
+    for (const html of surfaces) {
+      expect(html).toContain(`dateTime="${INSTANT}"`);
+      // The whole canonical text, so the row prints the date, the seconds and the zone.
+      expect(html).toContain(`>${formatTimestamp(INSTANT)}<`);
+      expect(printedTimes(html)).toHaveLength(1);
+    }
+  });
+
+  it("takes the format from lib/format-date, not a second formatter", () => {
+    for (const path of [
+      "admin/skills/skills-table.tsx",
+      "admin/assignments/assignments-table.tsx",
+      "admin/connections/connections-table.tsx",
+    ]) {
+      const source = appSource(path);
+
+      expect(source, path).not.toContain("Intl.DateTimeFormat");
+      expect(source, path).toContain('from "@/lib/format-date"');
+    }
   });
 });
 

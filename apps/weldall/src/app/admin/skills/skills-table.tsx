@@ -21,6 +21,7 @@ import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import type { SkillDto } from "@/server/admin/service";
 import { useTRPC } from "@/trpc/react";
 import { ManagementBadge } from "@/components/admin/management-badge";
+import { dateTimeAttribute, formatDateTime } from "@/lib/format-date";
 import { ColumnLegend, type ColumnLegendEntry } from "../connections/connections-table";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
@@ -38,10 +39,6 @@ const sortingParser = createSortingParser(new Set(["title", "updatedAt"]), [
   { id: "title", desc: false },
 ]);
 const emptySkills: SkillDto[] = [];
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 type ResourceSkillSource = Extract<SkillDto["source"], { type: "resource" }>;
 const catalogStatuses: Record<
   ResourceSkillSource["catalogState"],
@@ -266,11 +263,14 @@ export function SkillsTable() {
         size: 230,
         minSize: 210,
         maxSize: 360,
-        cell: ({ getValue }) => (
-          <time className="whitespace-nowrap">
-            {dateFormatter.format(new Date(getValue<string>()))}
-          </time>
-        ),
+        cell: ({ getValue }) => {
+          const updatedAt = getValue<string>();
+          return (
+            <time className="whitespace-nowrap" dateTime={dateTimeAttribute(updatedAt)}>
+              {formatDateTime(updatedAt)}
+            </time>
+          );
+        },
       },
     ],
     [],
