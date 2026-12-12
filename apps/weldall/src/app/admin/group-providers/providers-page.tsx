@@ -26,6 +26,7 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import type { GroupProviderDto } from "@/server/group-providers/service";
+import { dateTimeAttribute, formatDateTime } from "@/lib/format-date";
 import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
@@ -38,10 +39,6 @@ import {
 } from "../resizable-table";
 import { tableResultCountText } from "../table-count";
 
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 const emptyGroupProviders: GroupProviderDto[] = [];
 
 export function GroupProvidersPage() {
@@ -142,8 +139,8 @@ export function GroupProvidersPage() {
         minSize: 210,
         maxSize: 360,
         cell: ({ getValue }) => (
-          <time className="whitespace-nowrap">
-            {dateFormatter.format(new Date(getValue<string>()))}
+          <time className="whitespace-nowrap" dateTime={dateTimeAttribute(getValue<string>())}>
+            {formatDateTime(getValue<string>())}
           </time>
         ),
       },
