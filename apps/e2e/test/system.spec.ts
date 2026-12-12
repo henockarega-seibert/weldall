@@ -300,6 +300,11 @@ test("runs login, skill discovery, a DPoP request, and logout end to end", async
   for (const scope of ["expenses:create", "expenses:delete", "expenses:read", "expenses:write"]) {
     await page.getByRole("checkbox", { name: new RegExp(`^Grant ${scope}`) }).check();
   }
+  // Save only submits a hydrated form: the disabled address field is what the save carries, and a
+  // later query re-render that resets the form to its blank defaults empties it while the picker
+  // keeps its ticks, so the click would be swallowed by the address validator. Assert the hydration
+  // the save depends on here, at the moment it matters, instead of a 30s URL timeout.
+  await expect(page.getByLabel("Email address")).toHaveValue("alice@example.com");
   await page.getByRole("button", { name: "Save assignment" }).click();
   await expect(page).toHaveURL("https://weldall.seibert.localdev/admin/assignments");
   await expect(
