@@ -21,6 +21,7 @@ import {
 } from "@tanstack/react-table";
 import { parseAsString, useQueryStates } from "nuqs";
 import { authClient } from "@/lib/auth-client";
+import { dateTimeAttribute, formatDateTime } from "@/lib/format-date";
 import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import {
@@ -74,10 +75,6 @@ const statusOptions = Object.keys(connectionStatuses).map((value) => ({
           status: value as ConnectionRow["status"],
         }).label,
 }));
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 type LegendEntry = readonly [{ label: string; variant: BadgeVariant }, string];
 
 export type ColumnLegendEntry = readonly [column: string, meaning: string];
@@ -349,8 +346,11 @@ export function ConnectionsTable() {
         maxSize: 280,
         cell: ({ row }) =>
           row.original.lastUsedAt ? (
-            <time className="whitespace-nowrap">
-              {dateFormatter.format(new Date(row.original.lastUsedAt))}
+            <time
+              className="whitespace-nowrap"
+              dateTime={dateTimeAttribute(row.original.lastUsedAt)}
+            >
+              {formatDateTime(row.original.lastUsedAt)}
             </time>
           ) : (
             <Text color="secondary">Never</Text>
