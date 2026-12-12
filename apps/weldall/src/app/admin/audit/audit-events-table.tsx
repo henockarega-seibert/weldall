@@ -24,6 +24,7 @@ import {
 } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { TimeInput, type ISOTimeString } from "@astryxdesign/core/TimeInput";
 import { useQuery } from "@tanstack/react-query";
 import {
   flexRender,
@@ -83,6 +84,11 @@ const ACTOR_TYPE_LABELS: Record<string, string> = {
 /** One sentence, printed once above the rows, that defines the acronym their labels lead with. */
 const ID_JAG_DEFINITION =
   "An ID-JAG is the short-lived signed grant Weldall gives a desktop client so it can obtain access to one downstream service, and one row means one client received one.";
+/** The same definition, in the legend entry a reader reads before the rows instead of beside them. */
+const idJagSubjectLegend: ColumnLegendEntry = [
+  "Subject",
+  `names the object the event is about. ${ID_JAG_DEFINITION}`,
+];
 /** What "routine" stands for, in the codes a reader can match against the server source. */
 const ROUTINE_TOKEN_DEFINITION =
   "Routine token rows are id_jag.issued, one per desktop client grant, and machine_token.issued, one per CLI token.";
@@ -101,6 +107,9 @@ type AuditListFilters = {
 const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/;
 /** A stored instant, the shape every timestamp field in the metadata carries. */
 const isoInstantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+/** The whole day each end of a range covers when the URL names a day and no hour. */
+const DAY_START = "00:00" as ISOTimeString;
+const DAY_END = "23:59" as ISOTimeString;
 // A cuid or a uuid names nothing a reader can recognise, so the cell prints neither. The server's
 // label rule skips the same shapes, and a client cannot import it.
 const opaqueSubjectId =
@@ -160,6 +169,8 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
     ? (outcome as (typeof outcomes)[number])
     : undefined;
   const dateRange = toDateRange(from, to);
+  const startTime = rangeTime(from, DAY_START);
+  const endTime = rangeTime(to, DAY_END);
   const showRoutine = routine === "all";
   const subject = subjectQuery.trim();
   const hasFilters = Boolean(
@@ -184,8 +195,8 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
   const baseFilters: AuditListFilters = {
     ...(dateRange
       ? {
-          from: `${dateRange.start}T00:00:00.000Z`,
-          to: `${dateRange.end}T23:59:59.999Z`,
+          from: rangeInstant(dateRange.start, startTime, DAY_START),
+          to: rangeInstant(dateRange.end, endTime, DAY_END),
         }
       : {}),
     ...(selectedEventType ? { eventType: selectedEventType } : {}),
@@ -251,6 +262,10 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
         : auditResultCountText(auditQuery.data?.total ?? 0, hasFilters);
   const exportHref = auditExportHref(listFilters, subject, sortingToAuditSort(sorting));
   const hasIdJagRows = visibleEvents.some((event) => event.eventType.startsWith("id_jag."));
+  // The acronym is defined where the Subject column is explained, and only when a row uses it.
+  const legendEntries = hasIdJagRows
+    ? auditColumnLegend.map((entry) => (entry[0] === "Subject" ? idJagSubjectLegend : entry))
+    : auditColumnLegend;
   // The pager sits above the rows as well as below them, so its count and page controls are
   // reachable before 200 rows. The two landmarks take different names because they are two.
   const pagerLabel = userId ? "User audit event pages" : "Audit event pages";
@@ -421,8 +436,8 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           label="Occurred"
           onChange={(range) =>
             void setTableQuery({
-              from: range?.start ?? null,
-              to: range?.end ?? null,
+              from: range ? rangeParam(range.start, startTime, DAY_START) : null,
+              to: range ? rangeParam(range.end, endTime, DAY_END) : null,
               page: 1,
             })
           }
@@ -430,6 +445,35 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           presets={auditPeriodPresets()}
           value={dateRange}
           width={300}
+        />
+        {/* An hour narrows the range the control above sets; the day it falls on comes from it. */}
+        <TimeInput
+          disabledMessage="Pick a date range first."
+          hourFormat="24h"
+          isDisabled={!dateRange}
+          label="From time"
+          onChange={(value) =>
+            void setTableQuery({
+              from: dateRange ? rangeParam(dateRange.start, value ?? DAY_START, DAY_START) : null,
+              page: 1,
+            })
+          }
+          value={startTime}
+          width={120}
+        />
+        <TimeInput
+          disabledMessage="Pick a date range first."
+          hourFormat="24h"
+          isDisabled={!dateRange}
+          label="To time"
+          onChange={(value) =>
+            void setTableQuery({
+              to: dateRange ? rangeParam(dateRange.end, value ?? DAY_END, DAY_END) : null,
+              page: 1,
+            })
+          }
+          value={endTime}
+          width={120}
         />
         <Selector
           hasClear
@@ -522,11 +566,6 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           description={auditQuery.error.message}
         />
       ) : null}
-      {hasIdJagRows ? (
-        <Text color="secondary" type="supporting">
-          {ID_JAG_DEFINITION}
-        </Text>
-      ) : null}
       {hasFixtureRows ? (
         <div
           aria-label="Audit row marker legend"
@@ -541,7 +580,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
           </Text>
         </div>
       ) : null}
-      <ColumnLegend entries={auditColumnLegend} />
+      <ColumnLegend entries={legendEntries} />
       <div>
         {totalPages > 1 ? (
           <div className="admin-table-footer">{pager(`${pagerLabel} above the rows`)}</div>
@@ -568,7 +607,7 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
                   </Text>
                   {dateRange ? (
                     <Text color="secondary" type="supporting">
-                      {auditPeriodText(dateRange)}
+                      {auditPeriodText(dateRange, startTime, endTime)}
                     </Text>
                   ) : null}
                 </div>
@@ -732,10 +771,37 @@ export function AuditEventsTable({ userId }: { userId?: string } = {}) {
   );
 }
 
+/**
+ * The day one end of the range covers. The URL carries either the day alone or the instant a time
+ * field turned it into, so both read the same way.
+ */
+function rangeDay(value: string): string | null {
+  const day = value.slice(0, 10);
+  return isoDatePattern.test(day) && (day === value || isoInstantPattern.test(value)) ? day : null;
+}
+
+/** The hour one end covers, or the whole day when the URL names only a day. */
+function rangeTime(value: string, wholeDay: ISOTimeString): ISOTimeString {
+  // Both shapes are already checked: a slice of the matched instant, or the constant.
+  return (isoInstantPattern.test(value) ? value.slice(11, 16) : wholeDay) as ISOTimeString;
+}
+
+/** The first or last instant one end covers, with the whole day spelled out. */
+function rangeInstant(day: string, time: ISOTimeString, wholeDay: ISOTimeString): string {
+  return time === wholeDay
+    ? `${day}T${wholeDay === DAY_START ? "00:00:00.000" : "23:59:59.999"}Z`
+    : `${day}T${time}:00.000Z`;
+}
+
+/** What the URL holds for one end: the day alone when it covers the whole day, else the instant. */
+function rangeParam(day: string, time: ISOTimeString, wholeDay: ISOTimeString): string {
+  return time === wholeDay ? day : rangeInstant(day, time, wholeDay);
+}
+
 function toDateRange(from: string, to: string): DateRange | null {
-  return isoDatePattern.test(from) && isoDatePattern.test(to)
-    ? ({ start: from, end: to } as DateRange)
-    : null;
+  const start = rangeDay(from);
+  const end = rangeDay(to);
+  return start && end ? ({ start, end } as DateRange) : null;
 }
 
 /** The outcome options, each carrying what selecting it would leave on screen. */
@@ -764,10 +830,16 @@ export function auditPeriodPresets(today: Date = new Date()): DateRangePreset[] 
 
 /**
  * The resolved range in the page's one zone, so both ends and the inclusion of the last day are on
- * screen beside the row count they filter.
+ * screen beside the row count they filter. An hour the reader set replaces the whole-day edge.
  */
-function auditPeriodText(range: DateRange): string {
-  return `Period: ${range.start} 00:00 UTC to ${range.end} 23:59 UTC, both days included.`;
+function auditPeriodText(
+  range: DateRange,
+  startTime: ISOTimeString,
+  endTime: ISOTimeString,
+): string {
+  return startTime === DAY_START && endTime === DAY_END
+    ? `Period: ${range.start} 00:00 UTC to ${range.end} 23:59 UTC, both days included.`
+    : `Period: ${range.start} ${startTime} UTC to ${range.end} ${endTime} UTC, both ends included.`;
 }
 
 /** A day boundary in UTC, the only zone the range and the Occurred column share. */
@@ -831,13 +903,12 @@ function auditExportHref(filters: AuditListFilters, subject: string, sort: strin
 }
 
 /**
- * The filtered log the overview links to for the same event: its type plus the object it names, or
- * the actor when it names none. A row read here opens what the same row opens on the overview.
- * shortcut: the overview keeps its own copy in src/app/admin/page.tsx; the test renders both and
- * compares the href, so fold them into one module the next time that page is edited.
+ * The log filtered to the subject this row prints, so the link opens the rows the cell names. The
+ * event type is left out: it narrows the log to one kind of event and hides the rest of the
+ * subject's history. A row that names no object falls back to the actor it names.
  */
 function auditSubjectHref(event: AuditRow): string {
-  const params = new URLSearchParams({ eventType: event.eventType });
+  const params = new URLSearchParams();
   if (event.subjectLabel) params.set("subject", event.subjectLabel);
   else if (event.actorEmail) params.set("email", event.actorEmail);
   return `/admin/audit?${params.toString()}`;
@@ -858,8 +929,9 @@ function auditObjectHref(event: AuditRow): string | null {
  * CLI or login-provider row is labelled with its kind, so the id is what tells two of them apart.
  * A row whose label already is the id prints it once, and an opaque id is never printed.
  *
- * A key id prints only on a key row. A token row's metadata carries the key that signed it, which
- * is not the credential the row is about and need not have existed when the event happened.
+ * A token row prints the key that signed it under its own label: the key is not the credential the
+ * row is about, so it is never called one, but without it a reader cannot tell which key signed.
+ * An ID-JAG row prints the resource it reached and the scopes it carried, which its label does not.
  */
 function auditSubjectDetails(
   event: AuditRow,
@@ -878,8 +950,17 @@ function auditSubjectDetails(
   ) {
     details.push([subjectIdLabel(metadata, subjectId), subjectId]);
   }
-  const keyId = event.subjectType === "machine_key" ? textId(metadata.kid) : null;
-  if (keyId) details.push(["Key", keyId]);
+  const keyId = textId(metadata.kid);
+  if (keyId && event.subjectType === "machine_key") details.push(["Key", keyId]);
+  if (keyId && event.eventType.startsWith("machine_token.")) {
+    details.push(["Signing key", keyId]);
+  }
+  if (event.eventType.startsWith("id_jag.")) {
+    const resource = textId(metadata.resource);
+    if (resource) details.push(["Resource", resource]);
+    const scopes = Array.isArray(metadata.grantedScopes) ? metadata.grantedScopes : [];
+    if (scopes.length) details.push(["Scopes", scopes.map(String).join(", ")]);
+  }
   return details;
 }
 

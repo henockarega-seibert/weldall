@@ -148,17 +148,19 @@ describe("audit subject key line", () => {
     expect(cell).toContain(`<code>${machineKid}</code>`);
   });
 
-  it("prints no key line on a token row, whose credential is the token", () => {
+  it("prints the key that signed a token under its own label, not as the credential", () => {
     const cell = subjectCell(rowHtml(renderTable([tokenRow()]), 0));
 
-    expect(visibleText(cell)).not.toContain("Key");
-    expect(cell).not.toContain(`<code>${machineKid}</code>`);
+    // The token is the credential the row is about; the key only signed it, and says so.
+    expect(visibleText(cell)).toContain(`Signing key ${machineKid}`);
+    expect(cell).toContain(`<code>${machineKid}</code>`);
     expect(visibleText(cell)).toContain("Token dev-usage-dev-expenses-reader-0");
   });
 
-  it("prints no key line on a token row stamped before the key existed", () => {
+  it("prints the signing key a token row records, even where the key row was written later", () => {
     // The seed writes token rows for clients that have no machine and no key, two days before the
-    // seeded key was created. A key that did not exist cannot be the row's credential.
+    // seeded key was created. What the key row's absence means is the coverage list's claim; the
+    // cell prints the key the row records and does not decide whether the key existed.
     const cell = subjectCell(
       rowHtml(
         renderTable([
@@ -181,7 +183,7 @@ describe("audit subject key line", () => {
       ),
     );
 
-    expect(visibleText(cell)).not.toContain("Key");
+    expect(visibleText(cell)).toContain(`Signing key ${machineKid}`);
     expect(visibleText(cell)).toContain("Token dev-usage-dev-invoice-sync-0");
   });
 
@@ -211,6 +213,36 @@ describe("audit subject key line", () => {
     expect(cell).not.toContain("<code>weldall-e2e</code>");
     expect(visibleText(cell)).toContain("Token dev-usage-expenses-0");
   });
+
+  it("names the resource an ID-JAG row reached and the scopes it carried", () => {
+    const cell = subjectCell(
+      rowHtml(
+        renderTable([
+          auditEvent({
+            eventType: "id_jag.issued",
+            subjectType: "id_jag",
+            subjectId: "dev-usage-expenses-0",
+            subjectLabel: "weldall-cli-at-expenses",
+            metadata: {
+              audience: "https://expenses.seibert.localdev",
+              resource: audience,
+              targetClientId: "weldall-cli-at-expenses",
+              requestedScopes: ["expenses:read"],
+              grantedScopes: ["expenses:read", "expenses:write"],
+              jti: "dev-usage-expenses-0",
+              kid: "weldall-e2e",
+            },
+          }),
+        ]),
+        0,
+      ),
+    );
+
+    // The label names the client that received the grant; the resource it reached is not on it.
+    expect(visibleText(cell)).toContain(`Resource ${audience}`);
+    expect(visibleText(cell)).toContain("Scopes expenses:read, expenses:write");
+    expect(visibleText(cell)).toContain("Token dev-usage-expenses-0");
+  });
 });
 
 describe("audit subject labels", () => {
@@ -221,13 +253,15 @@ describe("audit subject labels", () => {
 
     // The object is the link the cell leads with, and every value under it carries its own label.
     expect(visibleText(tokenCell)).toContain(
-      "Object dev-expenses-reader Token dev-usage-dev-expenses-reader-0",
+      "Object dev-expenses-reader Token dev-usage-dev-expenses-reader-0 Signing key dev-m2m-e2e",
     );
     expect(visibleText(keyCell)).toContain(`Object dev-expenses-reader Key ${machineKid}`);
     // No value is printed bare, so a token id cannot be read as the key beside it.
     for (const cell of [tokenCell, keyCell]) {
       const values = [...cell.matchAll(/<code>/g)].length;
-      const labelled = [...cell.matchAll(/(?:Token|Key|Resource|Object ID) <code>/g)].length;
+      const labelled = [
+        ...cell.matchAll(/(?:Token|Signing key|Key|Resource|Scopes|Object ID) <code>/g),
+      ].length;
       expect(labelled).toBe(values);
     }
   });
@@ -243,7 +277,8 @@ describe("audit subject labels", () => {
     expect(visibleText(cell)).toContain(
       `Object dev-report-builder Token dev-usage-dev-expenses-reader-0 Resource ${audience}`,
     );
-    expect(visibleText(cell)).not.toContain("Key");
+    // The key signed the token; it is not the resource the row is about.
+    expect(visibleText(cell)).toContain(`Signing key ${machineKid}`);
   });
 
   it("labels the stored object's own id when the label only names its kind", () => {

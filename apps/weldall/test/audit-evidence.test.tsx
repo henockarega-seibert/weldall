@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   groupProviders: vi.fn(),
   groupAssignments: vi.fn(),
   scopeAssignments: vi.fn(),
+  findMany: vi.fn(),
+  count: vi.fn(),
 }));
 
 // The label, the filter rule and the file are what this slice adds, so the real module stays and
@@ -43,7 +45,7 @@ vi.mock("../src/server/auth/auth", () => ({
 vi.mock("@weldall/db", () => ({
   Prisma: {},
   db: {
-    auditEvent: { create: vi.fn() },
+    auditEvent: { create: vi.fn(), findMany: mocks.findMany, count: mocks.count },
     emailScopeAssignment: { findMany: mocks.scopeAssignments },
     groupProvider: { findMany: mocks.groupProviders },
     groupScopeAssignment: { findMany: mocks.groupAssignments },
@@ -70,6 +72,7 @@ vi.mock("../src/app/_components/use-operation-toast", () => ({
 }));
 
 import { AuditEventsTable } from "../src/app/admin/audit/audit-events-table";
+import AuditPage from "../src/app/admin/audit/page";
 import { GET as downloadAuditCsv } from "../src/app/admin/audit/export/route";
 import AdminIndex from "../src/app/admin/page";
 import {
@@ -124,7 +127,11 @@ function renderTable() {
 }
 
 function visibleText(html: string) {
-  return [...html.matchAll(/>([^<>]+)</g)].map((match) => match[1]).join(" ");
+  return [...html.matchAll(/>([^<>]+)</g)]
+    .map((match) => match[1])
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** The subject is the last column, so its cell is the last one in the last row of the table. */
@@ -151,6 +158,8 @@ beforeEach(() => {
   mocks.groupProviders.mockReset().mockResolvedValue([]);
   mocks.groupAssignments.mockReset().mockResolvedValue([]);
   mocks.scopeAssignments.mockReset().mockResolvedValue([]);
+  mocks.findMany.mockReset().mockResolvedValue([]);
+  mocks.count.mockReset().mockResolvedValue(0);
 });
 
 describe("audit row subject", () => {
@@ -261,19 +270,24 @@ describe("audit row subject", () => {
 });
 
 describe("audit row subject link", () => {
-  it("opens the same filtered log the overview links to for that event", async () => {
-    mocks.listAuditEvents.mockResolvedValue({ items: [auditEvent()], total: 1 });
+  it("opens the log filtered to the subject the cell names, not to one event type", () => {
+    const cell = subjectCell(renderTable());
 
-    const tableHtml = renderTable();
+    // The cell names one object; its link opens that object's whole history, so the filter it
+    // carries is the name the cell prints and nothing narrower.
+    expect(cell).toContain('href="/admin/audit?subject=downstream-resource-expenses"');
+    expect(cell).not.toContain("eventType=");
+    expect(cell).toMatch(
+      /<a[^>]+href="\/admin\/audit\?subject=downstream-resource-expenses"[^>]*>[\s\S]*?downstream-resource-expenses[\s\S]*?<\/a>/,
+    );
+  });
+
+  it("keeps the overview's own link to the same object's events", async () => {
     const overviewHtml = renderToStaticMarkup(await AdminIndex());
-    const href =
-      'href="/admin/audit?eventType=resource_scopes.replaced&amp;subject=downstream-resource-expenses"';
 
-    // Both surfaces write the same URL, character for character, and the cell text is the link.
-    expect(subjectCell(tableHtml)).toContain(href);
-    expect(overviewHtml).toContain(href);
-    expect(subjectCell(tableHtml)).toMatch(
-      /<a[^>]+href="\/admin\/audit\?eventType=resource_scopes\.replaced&amp;subject=downstream-resource-expenses"[^>]*>[\s\S]*?downstream-resource-expenses[\s\S]*?<\/a>/,
+    // The overview shows one event of one type, so its link names that type as well.
+    expect(overviewHtml).toContain(
+      'href="/admin/audit?eventType=resource_scopes.replaced&amp;subject=downstream-resource-expenses"',
     );
   });
 
@@ -304,9 +318,7 @@ describe("audit row subject link", () => {
 
     // Two active keys of one client read alike without it, so the id the payload holds is printed.
     expect(cell).toContain(`<code>${kid}</code>`);
-    expect(cell).toContain(
-      'href="/admin/audit?eventType=machine_key.registered&amp;subject=weldall-cli"',
-    );
+    expect(cell).toContain('href="/admin/audit?subject=weldall-cli"');
   });
 
   it("prints no key id on a row whose payload carries none", () => {
@@ -337,9 +349,7 @@ describe("audit row subject link", () => {
 
     expect(cell).toContain('href="/admin/assignments?q=alice%40example.com"');
     // The subject still opens the log filtered to the same person.
-    expect(cell).toContain(
-      'href="/admin/audit?eventType=user_scopes.replaced&amp;subject=alice%40example.com"',
-    );
+    expect(cell).toContain('href="/admin/audit?subject=alice%40example.com"');
   });
 
   it("leaves a row that names no person without an assignment link", () => {
@@ -541,5 +551,136 @@ describe("audit export", () => {
       'href="/admin/audit/export?sort=occurredAt.desc&amp;eventType=skill.created&amp;subject=expense-helper"',
     );
     expect(visibleText(html)).toContain("Save CSV");
+  });
+});
+
+describe("audit period hour", () => {
+  it("reads an hour from the URL and prints it beside the rows", () => {
+    mocks.useQueryStates.mockReturnValue([
+      { ...noQueryState, from: "2026-12-01T21:00:00.000Z", to: "2026-12-09T23:00:00.000Z" },
+      vi.fn(),
+    ]);
+
+    const html = renderTable();
+
+    // The URL names an instant, so the page prints the hour it holds rather than the whole day.
+    expect(visibleText(html)).toContain(
+      "Period: 2026-12-01 21:00 UTC to 2026-12-09 23:00 UTC, both ends included.",
+    );
+    // Both controls show the hour the URL carries, and the download keeps it.
+    expect(html).toContain('value="21:00"');
+    expect(html).toContain('value="23:00"');
+    expect(html).toContain("from=2026-12-01T21%3A00%3A00.000Z");
+    expect(html).toContain("to=2026-12-09T23%3A00%3A00.000Z");
+  });
+
+  it("keeps the whole-day sentence when the URL names only days", () => {
+    mocks.useQueryStates.mockReturnValue([
+      { ...noQueryState, from: "2026-12-01", to: "2026-12-09" },
+      vi.fn(),
+    ]);
+
+    const html = renderTable();
+
+    // A day and a day's whole day are the same period, so the sentence a reader already knows stays.
+    expect(visibleText(html)).toContain(
+      "Period: 2026-12-01 00:00 UTC to 2026-12-09 23:59 UTC, both days included.",
+    );
+    expect(html).toContain('value="00:00"');
+    expect(html).toContain('value="23:59"');
+  });
+});
+
+describe("audit ID-JAG definition", () => {
+  it("defines the acronym in the legend entry that explains the subject column", () => {
+    const definition =
+      "An ID-JAG is the short-lived signed grant Weldall gives a desktop client so it can obtain access to one downstream service, and one row means one client received one.";
+    mocks.useQuery.mockReturnValue({
+      data: {
+        items: [auditEvent({ eventType: "id_jag.issued", subjectType: "id_jag" })],
+        total: 1,
+      },
+      error: null,
+      isPending: false,
+    });
+
+    const html = renderTable();
+
+    // One sentence, printed once, where the column it belongs to is explained.
+    expect(html.split(definition)).toHaveLength(2);
+    expect(visibleText(html)).toContain(
+      `Subject names the object the event is about. ${definition}`,
+    );
+  });
+
+  it("leaves the legend alone on a page with no ID-JAG row", () => {
+    const html = renderTable();
+
+    expect(html).not.toContain("An ID-JAG is the short-lived signed grant");
+    expect(visibleText(html)).toContain("Subject names the object the event is about.");
+  });
+});
+
+describe("audit coverage copy", () => {
+  it("points at the event type list the page prints instead of at the server source", () => {
+    const html = renderToStaticMarkup(<AuditPage />);
+
+    expect(html).toContain('href="#audit-event-types"');
+    expect(html).toContain('id="audit-event-types"');
+    expect(visibleText(html)).toContain(
+      "so a row can be matched against the event type list below.",
+    );
+    expect(visibleText(html)).not.toContain("server source");
+  });
+});
+
+describe("audit subject filter", () => {
+  /** The module the route calls, with the table's own mock of the read left aside. */
+  async function realListAuditEvents() {
+    const { listAuditEvents } = await vi.importActual<typeof import("../src/server/audit/service")>(
+      "../src/server/audit/service",
+    );
+    return listAuditEvents;
+  }
+
+  async function subjectOr(subject: string): Promise<unknown[]> {
+    const listAuditEvents = await realListAuditEvents();
+    await listAuditEvents({ page: 1, pageSize: 20, sort: "occurredAt.desc", subject });
+    const where = mocks.findMany.mock.calls[0]?.[0]?.where as { AND: Array<{ OR: unknown[] }> };
+    return where.AND[0]?.OR ?? [];
+  }
+
+  it("searches every field a subject label is read from", async () => {
+    const or = await subjectOr("downstream-resource-expenses");
+
+    // The name on screen is stored in one of these fields, so the search reads them all and a
+    // search for the name a row prints finds that row.
+    for (const path of [
+      ["slug"],
+      ["after", "key"],
+      ["before", "key"],
+      ["normalizedEmail"],
+      ["providerKey"],
+      ["groupId"],
+      ["clientId"],
+      ["targetClientId"],
+      ["resource"],
+      ["audience"],
+      ["workspaceName"],
+      ["name"],
+      ["connectionKey"],
+      ["connectorKey"],
+      ["accountId"],
+    ]) {
+      expect(or, path.join(".")).toContainEqual({
+        metadata: { path, string_contains: "downstream-resource-expenses" },
+      });
+    }
+  });
+
+  it("finds a row by the noun its label prints when it names no object", async () => {
+    const or = await subjectOr("Login provider");
+
+    expect(or).toContainEqual({ subjectType: "login-provider" });
   });
 });

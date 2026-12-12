@@ -355,9 +355,13 @@ describe("audit subject naming", () => {
   it("names each filter after the column it filters", () => {
     const html = renderTable();
     const filterBar = html.slice(html.indexOf("admin-audit-filters"), html.indexOf("<table"));
+    // The two time controls narrow the Occurred column to an hour, so they carry their own names.
+    const timeLabels = ["From time", "To time"];
+    const columnFilters = filterLabels(filterBar).filter((label) => !timeLabels.includes(label));
 
     // The bar and the header order their controls differently, so only the words are compared.
-    expect(filterLabels(filterBar).sort()).toEqual(columnLabels(html).sort());
+    expect(columnFilters.sort()).toEqual(columnLabels(html).sort());
+    expect(filterLabels(filterBar)).toEqual(expect.arrayContaining(timeLabels));
   });
 
   it("keeps the URL parameter on the same word", () => {
