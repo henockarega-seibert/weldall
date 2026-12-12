@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { db, IAC_SCOPE_KEY } from "@weldall/db";
+import { ADMIN_SCOPE_KEY, db, IAC_SCOPE_KEY } from "@weldall/db";
 import { calculateJwkThumbprint } from "jose";
 import { generateEs256KeyPair } from "@weldall/sdk";
 import { parseDesiredState } from "../src/server/iac/contracts";
@@ -10,6 +10,8 @@ import { replaceGroupAssignment } from "../src/server/group-providers/service";
 
 const runId = randomUUID().replaceAll("-", "");
 const prefix = `cpaudit-${runId}`;
+const adminUserId = `${prefix}-admin`;
+const adminEmail = `${adminUserId}@example.com`;
 let runner: Omit<IacActor, "requestId">;
 let providerKey: string;
 let originalCli: { logoUrl: string; policy: unknown } | undefined;
@@ -32,6 +34,20 @@ beforeAll(async () => {
     },
   });
   runner = { clientId, keyId: "current", keyThumbprint: thumbprint };
+  // applyIac refuses a manifest that leaves no verified direct administrator, so the
+  // fixture seeds one the way a real installation has one.
+  const adminScope = await db.scope.findUniqueOrThrow({ where: { key: ADMIN_SCOPE_KEY } });
+  await db.user.create({
+    data: { id: adminUserId, name: "Policy audit admin", email: adminEmail, emailVerified: true },
+  });
+  await db.emailScopeAssignment.create({
+    data: {
+      normalizedEmail: adminEmail,
+      createdBy: prefix,
+      updatedBy: prefix,
+      grants: { create: { id: randomUUID(), scopeId: adminScope.id, createdBy: prefix } },
+    },
+  });
   const provider = await db.groupProvider.create({
     data: {
       key: `${prefix}-provider`,
@@ -70,6 +86,8 @@ afterAll(async () => {
     where: { client: { clientId: { startsWith: prefix } } },
   });
   await db.machineClient.deleteMany({ where: { clientId: { startsWith: prefix } } });
+  await db.emailScopeAssignment.deleteMany({ where: { normalizedEmail: adminEmail } });
+  await db.user.deleteMany({ where: { id: adminUserId } });
   await db.scope.deleteMany({ where: { key: { startsWith: prefix } } });
 });
 
