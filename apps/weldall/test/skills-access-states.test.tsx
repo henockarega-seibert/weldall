@@ -255,7 +255,13 @@ describe("the status line, the pager and the use count", () => {
       }),
     );
 
-    expect(card).toContain('aria-label="64 users retrieved this skill in the last 7 days"');
+    expect(card).toContain('aria-label="64 people retrieved this skill in the last 7 days"');
+    // One figure, one noun: the visible line, the accessible name and the tooltip agree, and
+    // the sentence appears exactly twice because the label is also the tooltip's text.
+    expect(card).toContain(">64 people · 7 days<");
+    expect(occurrences(card, "64 people retrieved this skill in the last 7 days")).toBe(2);
+    expect(card).not.toContain("64 users");
+    expect(card).not.toContain("64 uses");
   });
 
   it("keeps the withheld sentence true once a query has narrowed the total", () => {
@@ -266,9 +272,10 @@ describe("the status line, the pager and the use count", () => {
     const counts = { total: 3, available: 3, locked: 0 };
     const narrowed = readableText(renderDirectory(skills, { counts, searchParams: "?q=alpha" }));
 
-    // The withheld skill is outside the query's total, so "the total above" would be a lie.
+    // The withheld skill is outside the query's total, so "the total above" would be a lie; the
+    // narrowed sentence names the installation and its whole inventory instead.
     expect(narrowed).toContain(
-      "1 skill is withheld from this directory because it needs a connector this account cannot reach. The deployment publishes 3 in total.",
+      "1 skill is withheld from this directory because it needs a connector this account cannot reach. This Weldall installation publishes 3 in total.",
     );
 
     const unfiltered = readableText(renderDirectory(skills, { counts }));
