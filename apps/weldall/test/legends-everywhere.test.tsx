@@ -149,8 +149,8 @@ describe("S36: the users, resources and scopes tables carry the shared legend", 
     );
   });
 
-  it("gives every scopes column one legend entry", () => {
-    expectLegendCoversEveryColumn(renderToStaticMarkup(<ScopesPage />));
+  it("gives every scopes column one legend entry", async () => {
+    expectLegendCoversEveryColumn(renderToStaticMarkup(await ScopesPage()));
   });
 });
 

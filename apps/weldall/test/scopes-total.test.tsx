@@ -78,7 +78,7 @@ const scope = (key: string, assignmentCount: number) => ({
   version: 1,
 });
 
-const renderText = () => readableText(renderToStaticMarkup(<ScopesPage />));
+const renderText = async () => readableText(renderToStaticMarkup(await ScopesPage()));
 
 beforeEach(() => {
   mocks.scopes = { items: [], total: 0 };
@@ -86,48 +86,49 @@ beforeEach(() => {
 });
 
 describe("/admin/scopes totals", () => {
-  it("prints one total sentence, and it counts the whole set rather than the rows", () => {
+  it("prints one total sentence, and it counts the whole set rather than the rows", async () => {
     // Two rows on the page, thirty scopes in the set: the sentence must print the set's total.
     mocks.scopes = { items: [scope("expenses:read", 3), scope("crm:read", 0)], total: 30 };
 
-    const text = renderText();
+    const text = await renderText();
 
     expect(text.match(/\d[\d,]* scopes? in total/g)).toHaveLength(1);
     expect(text).toContain("30 scopes in total.");
     expect(text).not.toContain("2 scopes");
   });
 
-  it("keeps that one sentence when a search narrows the set", () => {
+  it("keeps that one sentence when a search narrows the set", async () => {
     mocks.query = { ...mocks.query, q: "expenses" };
     mocks.scopes = { items: [scope("expenses:read", 3)], total: 4 };
 
-    const text = renderText();
+    const text = await renderText();
 
     expect(text.match(/(?:in total|match these filters)/g)).toHaveLength(1);
     expect(text).toContain("4 scopes match these filters.");
   });
 });
 
-describe("/admin/scopes Assignments column", () => {
-  it("states that machine grants are excluded, in the sentence that describes the column", () => {
+describe("/admin/scopes Held by column", () => {
+  it("counts the machine grants as holders, in the sentence that describes the column", async () => {
     mocks.scopes = { items: [scope("expenses:read", 3)], total: 1 };
 
-    expect(renderText()).toMatch(
-      /The Assignments column counts email assignments and group assignments\. Machine clients hold scopes too, and their grants are not counted\. The number itself opens the email assignments that hold the scope\./,
+    expect(await renderText()).toMatch(
+      /The Held by column counts scope assignments, group assignments and machine clients\. A machine client holds scopes too, so its grant counts as one holder\. The number itself opens the list of holders\./,
     );
   });
 
-  it("prints the count the sentence describes, and opens the list the sentence names", () => {
+  it("prints the count the sentence describes, and opens the list the sentence names", async () => {
     mocks.scopes = { items: [scope("expenses:read", 3)], total: 1 };
 
-    const html = renderToStaticMarkup(<ScopesPage />);
+    const html = renderToStaticMarkup(await ScopesPage());
     const cellStart = html.lastIndexOf(
-      "<a ",
-      html.indexOf('aria-label="Show the assignments that hold expenses:read"'),
+      "<button ",
+      html.indexOf('aria-label="Show the 3 holders of expenses:read"'),
     );
-    const cell = html.slice(cellStart, html.indexOf("</a>", cellStart));
+    const cell = html.slice(cellStart, html.indexOf("</button>", cellStart));
 
-    expect(cell).toContain('href="/admin/assignments?scope=expenses:read"');
+    // The cell is the control that opens the holder list; the list itself carries the links.
+    expect(cell).toContain('type="button"');
     expect(cell).toContain(">3</span>");
   });
 });
