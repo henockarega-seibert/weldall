@@ -202,9 +202,9 @@ describe("audit subject cell", () => {
     const cell = subjectCell(rowHtml(html, 0));
 
     expect(cell).toContain(`href="/admin/machines/${storedMachineId}"`);
-    expect(cell).toContain(
-      'href="/admin/audit?eventType=machine_client.created&amp;subject=weldall-cli"',
-    );
+    // The cell links on the subject alone: the log filter narrows to the object, not to one event.
+    expect(cell).toContain('href="/admin/audit?subject=weldall-cli"');
+    expect(cell).not.toContain("eventType=");
     expect(cell).toContain("Events in the log");
   });
 

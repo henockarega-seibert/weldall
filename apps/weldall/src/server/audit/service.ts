@@ -526,6 +526,15 @@ export async function listAuditEvents(input: {
         { actorId: { contains: subject, mode: "insensitive" } },
         { clientId: { contains: subject, mode: "insensitive" } },
         { subjectId: { contains: subject, mode: "insensitive" } },
+        // The label the cell prints is read from one of these fields, so the filter reads them
+        // too: a search for the name on screen finds the row that shows it.
+        ...SUBJECT_LABEL_PATHS.map((path) => ({
+          metadata: { path, string_contains: subject },
+        })),
+        // A row labelled only with the noun for its subject type is found by that noun.
+        ...Object.entries(subjectTypeNames)
+          .filter(([, name]) => name.toLowerCase().includes(subject.toLowerCase()))
+          .map(([subjectType]) => ({ subjectType })),
       ],
     });
   }
@@ -637,6 +646,30 @@ export function auditSubjectMatches(
     value?.toLowerCase().includes(needle),
   );
 }
+
+/**
+ * Every metadata field a subject label is read from, so the filter can match what the row prints.
+ * A group assignment's label joins two of them, so a search for one half finds the row and the
+ * joined "provider/group" string does not.
+ * shortcut: a JSON filter cannot concatenate; fold this into a stored label column if one lands.
+ */
+export const SUBJECT_LABEL_PATHS: readonly string[][] = [
+  ["slug"],
+  ["after", "key"],
+  ["before", "key"],
+  ["normalizedEmail"],
+  ["providerKey"],
+  ["groupId"],
+  ["clientId"],
+  ["targetClientId"],
+  ["resource"],
+  ["audience"],
+  ["workspaceName"],
+  ["name"],
+  ["connectionKey"],
+  ["connectorKey"],
+  ["accountId"],
+];
 
 const subjectReaders: Record<string, (metadata: Record<string, unknown>) => string | null> = {
   skill: (metadata) => text(metadata.slug),

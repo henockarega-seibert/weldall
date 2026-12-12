@@ -244,10 +244,11 @@ export const AUDIT_UNRECORDED_GROUPS: readonly string[] = [
   "User lifecycle: creating or deleting a user writes no audit event.",
   "Consent grants: a user approving a client's scopes writes no audit event.",
   "Skill retrievals: a retrieval is counted in the skill retrieval record and writes no audit event.",
-  // The two clients seed.dev-users.ts writes token rows for without a MachineClient row, so the
-  // create, key-register and access-replace paths never run for them. machine-audit.ts says the
-  // same, and the machines page prints it beside the inventory.
-  "Machine lifecycle: the development seed writes machine token rows for dev-invoice-sync and dev-report-builder without a machine client row, so no creation, key-registration or access-grant event exists for them.",
+  // A client can appear in token rows before any MachineClient row exists, so the create,
+  // key-register and access-replace paths never run for it. machine-audit.ts names the seeded
+  // clients that are in this state and the machines page prints them beside the inventory; this
+  // list states the limit without naming a record, because it is the same limit for any client.
+  "Machine lifecycle: token rows can name a client with no machine client row, so no creation, key-registration or access-grant event exists for it.",
   "Connection credential rejection: a refused or expired credential has no event of its own, so the row reads only as a failed connector request or connection refresh.",
 ];
 

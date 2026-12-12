@@ -164,17 +164,24 @@ describe("seeded machine clients", () => {
     (clientId) => clientId !== registeredMachine.clientId,
   );
 
-  it("states on the audit page what the machines page states", () => {
+  it("states the machine limit without a seed record, and leaves the seeded clients to the machines page", () => {
     const auditText = visibleText(renderAuditPage()).replace(/\s+/g, " ");
     const machinesText = visibleText(
       renderToStaticMarkup(<MachinesTable auditClientIds={developmentSeedMachineClientIds} />),
     ).replace(/\s+/g, " ");
 
     expect(seededWithoutRow).toEqual(["dev-invoice-sync", "dev-report-builder"]);
+    // The machines page answers "which clients": it names every seed id the inventory does not hold.
     for (const clientId of seededWithoutRow) {
-      expect(auditText, clientId).toContain(clientId);
       expect(machinesText, clientId).toContain(clientId);
     }
+    // The audit page states the limit for any client and names no record, so no seed id leaks in.
+    for (const clientId of seededWithoutRow) {
+      expect(auditText, clientId).not.toContain(clientId);
+    }
+    expect(gap(unrecordedItems(renderAuditPage()), "Machine lifecycle")).toMatch(
+      /token rows can name a client with no machine client row/,
+    );
     // The same claim on both pages: a token row without a machine client row.
     expect(auditText).toMatch(/machine client row/);
     expect(machinesText).toMatch(/without a machine client row/);
