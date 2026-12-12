@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   isAdminEmail: vi.fn(),
   redirect: vi.fn(),
+  requireAdminUser: vi.fn(),
 }));
 
 // Two resources: the viewer holds one scope of the CRM resource and none of the expense service.
@@ -41,7 +42,10 @@ vi.mock("@/server/policy/resources", () => ({
 }));
 vi.mock("@/server/auth/auth", () => ({ auth: { api: { getSession: mocks.getSession } } }));
 vi.mock("@/server/branding", () => ({ getEffectiveCliLogoUrls: mocks.getLogoUrls }));
-vi.mock("@/server/admin/service", () => ({ isAdminEmail: mocks.isAdminEmail }));
+vi.mock("@/server/admin/service", () => ({
+  isAdminEmail: mocks.isAdminEmail,
+  requireAdminUser: mocks.requireAdminUser,
+}));
 vi.mock("@/server/statistics/access", () => ({
   canViewStatistics: mocks.canViewStatistics,
 }));
@@ -75,7 +79,7 @@ import {
   scopeSelectionSummary,
 } from "../src/app/admin/resources/resource-detail";
 import { ConnectorsNotice } from "../src/app/connectors/page";
-import ResourcesPage from "../src/app/resources/page";
+import ResourcesPage, { grantRecipientText } from "../src/app/resources/page";
 
 beforeEach(() => {
   mocks.canViewStatistics.mockReset().mockResolvedValue(false);
@@ -86,10 +90,17 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ user: { id: "user-viewer", email: "viewer@example.com" } });
   mocks.isAdminEmail.mockReset().mockResolvedValue(false);
+  // A reader who cannot grant: the guard the page asks refuses.
+  mocks.requireAdminUser.mockReset().mockRejectedValue(new Error("FORBIDDEN"));
   mocks.redirect.mockReset().mockImplementation(() => {
     throw new Error("redirect");
   });
 });
+
+/** The granter guard admits this reader, the way `/statistics` learns it can offer the grant. */
+function admitGranter() {
+  mocks.requireAdminUser.mockResolvedValue({ id: "user-viewer", email: "viewer@example.com" });
+}
 
 async function renderResourcesPage() {
   return renderToStaticMarkup(await ResourcesPage({ searchParams: Promise.resolve({}) }));
@@ -161,6 +172,60 @@ describe("the resources list says what access each reader has", () => {
     expect(html).not.toContain("An administrator holds every scope.");
     // Q1: the admin fact belongs in the marker, not in the availability rule.
     expect(html).not.toContain("or you administer Weldall");
+  });
+});
+
+describe("S20: the grant control names its recipient", () => {
+  it("names the signed-in reader as the one the grant goes to", async () => {
+    admitGranter();
+
+    const html = await renderResourcesPage();
+
+    // The finding: the line read as a grant to somebody else on a page about the reader's own access.
+    expect(accessCell(html, "crm")).toContain("Grant crm:write in scope assignments");
+    expect(accessCell(html, "crm")).toContain(
+      "These scopes go to your own access, viewer@example.com, and to no one else.",
+    );
+    // The recipient reads with the grant it belongs to, after the link and before the fraction.
+    const cell = accessCell(html, "crm");
+    expect(cell.indexOf("viewer@example.com")).toBeGreaterThan(
+      cell.indexOf("in scope assignments"),
+    );
+    expect(cell.indexOf("viewer@example.com")).toBeLessThan(
+      cell.indexOf("You hold 1 of 2 scopes"),
+    );
+  });
+
+  it("builds the recipient sentence from the address the grant actually reaches", async () => {
+    mocks.getSession.mockResolvedValue({ user: { id: "user-2", email: "dana@example.com" } });
+    admitGranter();
+
+    const html = await renderResourcesPage();
+
+    expect(accessCell(html, "expenses")).toContain("dana@example.com");
+    expect(html).not.toContain("viewer@example.com");
+    expect(grantRecipientText("dana@example.com")).toBe(
+      "These scopes go to your own access, dana@example.com, and to no one else.",
+    );
+  });
+
+  it("says nothing about a recipient where there is no grant to make", async () => {
+    const html = await renderResourcesPage();
+
+    // A reader who cannot grant gets the administrator sentence, not a recipient they cannot reach.
+    expect(accessCell(html, "crm")).not.toContain("viewer@example.com");
+    expect(html).not.toContain(grantRecipientText("viewer@example.com"));
+  });
+
+  it("names the recipient on the detail view of a locked resource too", async () => {
+    admitGranter();
+
+    const html = renderToStaticMarkup(
+      await ResourcesPage({ searchParams: Promise.resolve({ resource: "expenses" }) }),
+    );
+
+    expect(html).toContain("Grant expenses:read, expenses:submit in scope assignments");
+    expect(html).toContain("These scopes go to your own access, viewer@example.com");
   });
 });
 
