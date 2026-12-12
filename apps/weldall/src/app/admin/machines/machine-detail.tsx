@@ -26,18 +26,30 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ManagementBadge } from "@/components/admin/management-badge";
 import { auditEventCopy } from "@/lib/audit-event-labels";
+import { dateTimeAttribute, formatDateTime } from "@/lib/format-date";
 import type { MachineClientDto } from "@/server/machines/service";
 import { useTRPC } from "@/trpc/react";
-import { HerocrumbsActions, HerocrumbsTitle } from "../../_components/herocrumbs";
+import { HerocrumbsTitle } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
-
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
+import { machineAuditHref } from "./machine-audit";
 
 /** The audit page size, the newest token events the key table reads for its last-used column. */
 const TOKEN_EVENT_WINDOW = 200;
+
+/**
+ * What the key table's Access cell records: the machine's live grant, which the key does not carry.
+ * The cell prints beside the machine access editor, so the reader is told which of the two is the
+ * stored grant and what revoking a key leaves alone.
+ */
+export const MACHINE_KEY_ACCESS_NOTE =
+  "The machine's grant as it stands now: the machine holds it, not this key, so revoking the key leaves it unchanged.";
+
+/**
+ * How long the access grant lasts. Nothing on this page or in the policy layer bounds it, so the
+ * absence is stated rather than left to be inferred from a save button.
+ */
+export const MACHINE_ACCESS_LIFETIME =
+  "The grant has no end date, no review date and no policy ceiling: it stays as saved until an administrator saves a different selection.";
 
 /**
  * How a machine turns a registered key into a token, in one paragraph. The page lists keys and
@@ -62,11 +74,21 @@ export const MACHINE_LIFECYCLE_EVENT_TYPES = [
 ] as const;
 
 /**
+ * What the lifecycle section lists: the three steps above, then the token the machine was issued and
+ * the token the log refused. A machine that can sign in produces both, so the section names them.
+ */
+export const MACHINE_AUDIT_EVENT_TYPES = [
+  ...MACHINE_LIFECYCLE_EVENT_TYPES,
+  "machine_token.issued",
+  "machine_token.denied",
+] as const;
+
+/**
  * What the log holds about this machine and which subject each kind of row carries, so the filtered
  * link below is read as the machine's own rows rather than its whole history.
  */
 export const MACHINE_AUDIT_NOTE =
-  "Weldall records this machine's creation, every key registration and every access change as audit events. Creation and access changes are stored under the machine's id, and a key registration under the key's own id.";
+  "Weldall records this machine's creation, every key registration, every access change and every token it was issued or refused as audit events. The log prints a machine row's subject as the client id, and the link below filters on that, so the machine's own rows and its token rows come back together.";
 
 /**
  * The token endpoint on an issuer. `server/oauth/constants.ts` composes the same URL, but it reads
@@ -358,29 +380,6 @@ export function MachineDetail({
   return (
     <>
       <HerocrumbsTitle title={title} />
-      <HerocrumbsActions>
-        <Button href="/admin/machines" label="Cancel" variant="secondary" />
-        <machineForm.Subscribe
-          selector={(state) => [state.canSubmit, state.isDefaultValue] as const}
-        >
-          {([canSubmit, isDefaultValue]) => (
-            <Button
-              form={formId}
-              isDisabled={machineSaveIsDisabled({
-                accessOptionsFailed: Boolean(accessOptionsQuery.error),
-                accessOptionsPending: accessOptionsQuery.isPending,
-                canSubmit,
-                isDefaultValue,
-                isNew,
-              })}
-              isLoading={createMutation.isPending || updateMutation.isPending}
-              label={isNew ? "Register machine" : "Save machine"}
-              type="submit"
-              variant="primary"
-            />
-          )}
-        </machineForm.Subscribe>
-      </HerocrumbsActions>
 
       <div className="skill-detail-surface">
         <form
@@ -400,7 +399,7 @@ export function MachineDetail({
               {machine ? <ManagementBadge management={machine.management} /> : null}
               <Text color="secondary">
                 {machine
-                  ? `Version ${machine.version} · Updated ${dateFormatter.format(new Date(machine.updatedAt))}`
+                  ? `Version ${machine.version} · Updated ${formatDateTime(machine.updatedAt)}`
                   : "Register a machine client with its initial public key and allowed access."}
               </Text>
               <Text color="secondary">
@@ -416,17 +415,37 @@ export function MachineDetail({
               </Text>
               <dl className="m-0 grid gap-2">
                 {machine ? (
-                  <div>
-                    <dt className="font-semibold">Identifier</dt>
-                    <dd className="m-0">
-                      <code className="select-all font-mono">{machine.id}</code>
-                      <Text color="secondary" type="supporting">
-                        The last segment of this page&apos;s address: copy it to the end of
-                        /admin/machines/ to open this machine. The OAuth client ID below is what the
-                        machine sends to the token endpoint, not an address.
-                      </Text>
-                    </dd>
-                  </div>
+                  <>
+                    <div>
+                      <dt className="font-semibold">Identifier</dt>
+                      <dd className="m-0">
+                        <code className="select-all font-mono">{machine.id}</code>
+                        <Text color="secondary" type="supporting">
+                          The last segment of this page&apos;s address: copy it to the end of
+                          /admin/machines/ to open this machine. The OAuth client ID below is what
+                          the machine sends to the token endpoint, not an address.
+                        </Text>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="font-semibold">Created</dt>
+                      <dd className="m-0">
+                        <time dateTime={dateTimeAttribute(machine.createdAt)}>
+                          {formatDateTime(machine.createdAt)}
+                        </time>
+                        {machine.evidence?.createdBy ? (
+                          <Text color="secondary" type="supporting">
+                            {`by ${machine.evidence.createdBy}`}
+                          </Text>
+                        ) : (
+                          <Text color="secondary" type="supporting">
+                            The audit log holds no creation event for this machine, so it names no
+                            creator.
+                          </Text>
+                        )}
+                      </dd>
+                    </div>
+                  </>
                 ) : null}
                 <div>
                   <dt className="font-semibold">Issuer</dt>
@@ -611,6 +630,29 @@ export function MachineDetail({
               </section>
             </>
           ) : null}
+          <div className="flex justify-end gap-2">
+            <Button href="/admin/machines" label="Cancel" variant="secondary" />
+            <machineForm.Subscribe
+              selector={(state) => [state.canSubmit, state.isDefaultValue] as const}
+            >
+              {([canSubmit, isDefaultValue]) => (
+                <Button
+                  form={formId}
+                  isDisabled={machineSaveIsDisabled({
+                    accessOptionsFailed: Boolean(accessOptionsQuery.error),
+                    accessOptionsPending: accessOptionsQuery.isPending,
+                    canSubmit,
+                    isDefaultValue,
+                    isNew,
+                  })}
+                  isLoading={createMutation.isPending || updateMutation.isPending}
+                  label={isNew ? "Register machine" : "Save machine"}
+                  type="submit"
+                  variant="primary"
+                />
+              )}
+            </machineForm.Subscribe>
+          </div>
         </form>
 
         {!isNew && machine ? (
@@ -627,7 +669,27 @@ export function MachineDetail({
                 keys={machine.keys}
                 lastUsedByKid={lastUsedByKid}
                 onRevoke={setKeyToRevoke}
+                registeredBy={machine.evidence?.registeredBy}
               />
+              {machine.keys.length ? (
+                <div className="grid gap-1">
+                  <Text color="secondary" type="supporting">
+                    Each key&apos;s record id, which the audit log prints as the row&apos;s Object
+                    ID:
+                  </Text>
+                  <ul className="m-0 grid gap-1 pl-5">
+                    {machine.keys.map((key) => (
+                      <li key={key.id}>
+                        <Text type="supporting">
+                          <code className="text-xs">{key.kid}</code>
+                          {` is Object ID `}
+                          <code className="text-xs">{key.id}</code>
+                        </Text>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
               <Card padding={6}>
                 <form
                   className="admin-dialog-form"
@@ -708,6 +770,9 @@ export function MachineDetail({
               <Text color="secondary" type="supporting">
                 {machineAccessSummary(machine.access)}
               </Text>
+              <Text color="secondary" type="supporting">
+                {MACHINE_ACCESS_LIFETIME}
+              </Text>
               <AccessOptionsError query={accessOptionsQuery} />
               <Card padding={6}>
                 <form
@@ -787,7 +852,7 @@ export function MachineDetail({
               />
               <Card padding={6}>
                 <ul className="m-0 grid gap-2 pl-5">
-                  {MACHINE_LIFECYCLE_EVENT_TYPES.map((eventType) => (
+                  {MACHINE_AUDIT_EVENT_TYPES.map((eventType) => (
                     <li key={eventType}>
                       <Text>{auditEventCopy(eventType).label}</Text>
                       <Text color="secondary" type="supporting">
@@ -798,7 +863,7 @@ export function MachineDetail({
                 </ul>
                 <div className="flex justify-end">
                   <Button
-                    href={`/admin/audit?subject=${encodeURIComponent(machine.id)}`}
+                    href={machineAuditHref(machine)}
                     label="Open the machine's audit log"
                     variant="secondary"
                   />
@@ -897,7 +962,7 @@ function lastUsedByKeyId(
 /** The newest token a key signed, or Never when the audit log holds none for it. */
 function LastUsedValue({ occurredAt }: { occurredAt: string | undefined }) {
   return occurredAt ? (
-    <time dateTime={occurredAt}>{dateFormatter.format(new Date(occurredAt))}</time>
+    <time dateTime={dateTimeAttribute(occurredAt)}>{formatDateTime(occurredAt)}</time>
   ) : (
     <Text color="secondary" type="supporting">
       Never
@@ -911,12 +976,15 @@ function RegisteredKeysTable({
   isRevoking,
   lastUsedByKid,
   onRevoke,
+  registeredBy,
 }: {
   keys: MachineClientDto["keys"];
   access: MachineClientDto["access"];
   isRevoking: boolean;
   lastUsedByKid: Map<string, string>;
   onRevoke: (key: MachineClientDto["keys"][number]) => void;
+  // Key record id to the administrator the key's registration event names.
+  registeredBy?: Record<string, string> | undefined;
 }) {
   const resourceNames = access.resources.map(({ name }) => name);
   return (
@@ -957,18 +1025,23 @@ function RegisteredKeysTable({
                         variant={key.revokedAt ? "purple" : "success"}
                       />
                       {key.revokedAt ? (
-                        <time dateTime={key.revokedAt}>
+                        <time dateTime={dateTimeAttribute(key.revokedAt)}>
                           <Text color="secondary" type="supporting">
-                            {dateFormatter.format(new Date(key.revokedAt))}
+                            {formatDateTime(key.revokedAt)}
                           </Text>
                         </time>
                       ) : null}
                     </div>
                   </TableCell>
                   <TableCell>
-                    <time dateTime={key.createdAt}>
-                      {dateFormatter.format(new Date(key.createdAt))}
+                    <time dateTime={dateTimeAttribute(key.createdAt)}>
+                      {formatDateTime(key.createdAt)}
                     </time>
+                    {registeredBy?.[key.id] ? (
+                      <Text color="secondary" type="supporting">
+                        {`by ${registeredBy[key.id]}`}
+                      </Text>
+                    ) : null}
                   </TableCell>
                   <TableCell>
                     <LastUsedValue occurredAt={lastUsedByKid.get(key.kid)} />
@@ -980,6 +1053,9 @@ function RegisteredKeysTable({
                       </Text>
                       <Text color="secondary" type="supporting">
                         {`Scopes: ${access.scopeKeys.length ? access.scopeKeys.join(", ") : "none"}`}
+                      </Text>
+                      <Text color="secondary" type="supporting">
+                        {MACHINE_KEY_ACCESS_NOTE}
                       </Text>
                     </div>
                   </TableCell>

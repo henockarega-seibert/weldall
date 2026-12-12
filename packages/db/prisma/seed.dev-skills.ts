@@ -53,7 +53,8 @@ const domains: DevelopmentSkillDomain[] = [
       {
         key: "expense-review",
         title: "Review employee expenses",
-        purpose: "check expense submissions for completeness, policy fit, and unusual items",
+        purpose:
+          "audit a batch of employee expense submissions for completeness and policy fit, and flag the unusual ones for a human decision",
         tags: ["expenses", "review"],
       },
       {

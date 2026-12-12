@@ -1,7 +1,13 @@
+import { readFileSync } from "node:fs";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MachineDetail, machineSaveIsDisabled } from "../src/app/admin/machines/machine-detail";
+import {
+  MACHINE_ACCESS_LIFETIME,
+  MACHINE_KEY_ACCESS_NOTE,
+  MachineDetail,
+  machineSaveIsDisabled,
+} from "../src/app/admin/machines/machine-detail";
 import { MachinesTable } from "../src/app/admin/machines/machines-table";
 import type { MachineClientDto } from "../src/server/machines/service";
 
@@ -319,5 +325,97 @@ describe("the machine table's shared legend", () => {
 
     expect(legend).toContain(">Test data<");
     expect(visibleText(legend)).toContain("Rows carrying this marker are fixture machine clients");
+  });
+});
+
+describe("a machine page opened to read", () => {
+  it("prints the machine's facts before its action row", () => {
+    mocks.machine = machineFixture();
+
+    const html = renderDetail();
+    const actionRow = html.indexOf('data-button="Cancel:');
+
+    // The controls that change the machine used to render above everything the page was opened for.
+    expect(actionRow).toBeGreaterThan(-1);
+    for (const fact of ["Identifier</dt>", "Created</dt>", "Issuer</dt>", "Token endpoint</dt>"]) {
+      const at = html.indexOf(fact);
+      expect(at, fact).toBeGreaterThan(-1);
+      expect(at, `${fact} precedes the action row`).toBeLessThan(actionRow);
+    }
+    expect(html.indexOf('data-button="Save machine:')).toBeGreaterThan(actionRow);
+  });
+});
+
+describe("the key table's access cell", () => {
+  it("defines the cell where it appears and says what revoking the key leaves alone", () => {
+    mocks.machine = machineFixture();
+
+    const row = visibleText(
+      rowContaining(renderDetail(), "expenses-a-current").split("</tr>")[0] ?? "",
+    );
+
+    expect(row).toContain(MACHINE_KEY_ACCESS_NOTE.replaceAll("'", "&#x27;"));
+    expect(MACHINE_KEY_ACCESS_NOTE).toContain("the machine holds it, not this key");
+    expect(MACHINE_KEY_ACCESS_NOTE).toContain("revoking the key leaves it unchanged");
+  });
+});
+
+describe("the machine's access grant", () => {
+  it("states how long the grant lasts and what would end it", () => {
+    mocks.machine = machineFixture();
+
+    const section = renderDetail().split('id="machine-access-title"')[1] ?? "";
+
+    expect(section).toContain(MACHINE_ACCESS_LIFETIME);
+    expect(MACHINE_ACCESS_LIFETIME).toContain("no end date");
+    expect(MACHINE_ACCESS_LIFETIME).toContain("no review date");
+    expect(MACHINE_ACCESS_LIFETIME).toContain("no policy ceiling");
+    // The statement belongs with the stored grant, ahead of the editor that would change it.
+    expect(section.indexOf(MACHINE_ACCESS_LIFETIME)).toBeGreaterThan(
+      section.indexOf("Granted now:"),
+    );
+    expect(section.indexOf(MACHINE_ACCESS_LIFETIME)).toBeLessThan(section.indexOf(">Resources<"));
+  });
+});
+
+describe("the key's record id", () => {
+  it("prints the record id the audit log shows as the key row's subject", () => {
+    mocks.machine = machineFixture();
+
+    expect(visibleText(renderDetail())).toContain("expenses-a-current is Object ID key-1");
+  });
+
+  it("keeps the record id out of the key ID cell, which stays the kid alone", () => {
+    mocks.machine = machineFixture();
+
+    const row = rowContaining(renderDetail(), "expenses-a-current").split("</tr>")[0] ?? "";
+    const firstCell = row.split("<td")[1] ?? "";
+
+    // apps/e2e/test/contracts.spec.ts (audit-key-id) reads this cell's text as the kid and looks
+    // it up on /admin/audit, so a second line here breaks that test.
+    expect(visibleText(firstCell)).toBe("expenses-a-current");
+  });
+});
+
+describe("the machine page's timestamps", () => {
+  it("prints the stored instants in the admin's UTC format", () => {
+    mocks.machine = machineFixture();
+
+    const html = renderDetail();
+
+    expect(html).toContain("Jan 5, 2026, 9:00:00 AM UTC");
+    expect(html).not.toContain("9:00 AM");
+    for (const printed of html.match(/\d{1,2}:\d{2}:\d{2} [AP]M(?: [A-Za-z]{2,5})?/g) ?? [])
+      expect(printed).toMatch(/ UTC$/);
+  });
+
+  it("keeps a second date formatter out of the page", () => {
+    const source = readFileSync(
+      new URL("../src/app/admin/machines/machine-detail.tsx", import.meta.url),
+      "utf8",
+    );
+
+    expect(source).not.toContain("Intl.DateTimeFormat");
+    expect(source).toContain('from "@/lib/format-date"');
   });
 });

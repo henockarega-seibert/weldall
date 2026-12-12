@@ -15,6 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { ManagementBadge } from "@/components/admin/management-badge";
+import { dateTimeAttribute, formatDateTime } from "@/lib/format-date";
 import type { AssignmentDto } from "@/server/admin/service";
 import { useTRPC } from "@/trpc/react";
 import { FixtureBadge, isFixtureEmail } from "../fixture-badge";
@@ -36,10 +37,6 @@ const sortingParser = createSortingParser(new Set(["email", "updatedAt"]), [
   { id: "email", desc: false },
 ]);
 const emptyAssignments: AssignmentDto[] = [];
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 
 export function AssignmentsTable() {
   const router = useRouter();
@@ -113,7 +110,9 @@ export function AssignmentsTable() {
         maxSize: 520,
         cell: ({ row, getValue }) => (
           <div className="flex flex-nowrap items-center gap-3 whitespace-nowrap">
-            <time>{dateFormatter.format(new Date(getValue<string>()))}</time>
+            <time dateTime={dateTimeAttribute(getValue<string>())}>
+              {formatDateTime(getValue<string>())}
+            </time>
             <Link
               className="underline"
               href={assignmentAuditHref(row.original.email)}

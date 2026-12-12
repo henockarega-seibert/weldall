@@ -14,25 +14,36 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-query", () => ({
   useMutation: () => ({ error: null, isPending: false, mutate: vi.fn(), reset: vi.fn() }),
-  useQuery: (options: { kind?: string }) =>
+  useQuery: (options: { kind?: string }) => {
     // The assignments column reads its own request; no answer keeps it from printing a scope set
     // the fixture rows do not hold.
-    options.kind === "assignments"
-      ? { data: undefined, error: null, isPending: false }
-      : mocks.page,
+    if (options.kind === "assignments") return { data: undefined, error: null, isPending: false };
+    // The skills filter lists the resources that publish skills; no answer leaves only Manual.
+    if (options.kind === "sources") return { data: [], error: null, isPending: false };
+    return mocks.page;
+  },
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 vi.mock("@/trpc/react", () => ({
   useTRPC: () => ({
     admin: {
-      users: { list: { queryOptions: () => ({ kind: "users" }) } },
+      users: {
+        list: { queryOptions: () => ({ kind: "users" }) },
+        get: { queryOptions: () => ({ kind: "user" }) },
+      },
       assignments: { list: { queryOptions: () => ({ kind: "assignments" }) } },
       scopes: {
         list: { queryOptions: () => ({ kind: "scopes" }) },
+        options: { queryOptions: () => ({ kind: "scope-options" }) },
         create: { mutationOptions: () => ({}) },
         update: { mutationOptions: () => ({}) },
         delete: { mutationOptions: () => ({}) },
       },
+      skills: {
+        list: { queryOptions: () => ({ kind: "skills" }) },
+        sources: { queryOptions: () => ({ kind: "sources" }) },
+      },
+      resources: { list: { queryOptions: () => ({ kind: "resources" }) } },
     },
   }),
 }));
@@ -51,6 +62,7 @@ vi.mock("../src/app/_components/use-operation-toast", () => ({
   useOperationToast: () => ({ error: vi.fn(), success: vi.fn() }),
 }));
 vi.mock("../src/app/_components/directory-user-menu", () => ({ DirectoryUserMenu: () => null }));
+vi.mock("@/lib/auth-client", () => ({ authClient: { useSession: () => ({ data: null }) } }));
 vi.mock("../src/app/_components/directory-header", () => ({
   DirectoryHeader: ({ children }: { children?: ReactNode }) => <header>{children}</header>,
 }));
@@ -74,6 +86,8 @@ vi.mock("@/server/apps/service", () => ({ appsOffered: async () => false }));
 
 import ScopesPage from "../src/app/admin/scopes/page";
 import { UsersTable } from "../src/app/admin/users/users-table";
+import { SkillsTable } from "../src/app/admin/skills/skills-table";
+import { ResourcesTable } from "../src/app/admin/resources/resources-table";
 import ResourcesPage from "../src/app/resources/page";
 
 const resource = {
@@ -149,8 +163,28 @@ describe("S36: the users, resources and scopes tables carry the shared legend", 
     );
   });
 
-  it("gives every scopes column one legend entry", () => {
-    expectLegendCoversEveryColumn(renderToStaticMarkup(<ScopesPage />));
+  it("gives every scopes column one legend entry", async () => {
+    expectLegendCoversEveryColumn(renderToStaticMarkup(await ScopesPage()));
+  });
+});
+
+describe("S28+S69: the skills and admin resources tables carry the same legend", () => {
+  it("defines Source and Catalog status on the skills table", () => {
+    const html = renderToStaticMarkup(<SkillsTable />);
+
+    expectLegendCoversEveryColumn(html);
+    expect(legendTerms(html)).toEqual(
+      expect.arrayContaining(["Source", "Catalog status", "Required scopes"]),
+    );
+  });
+
+  it("defines the three discovery columns on the admin resources table", () => {
+    const html = renderToStaticMarkup(<ResourcesTable />);
+
+    expectLegendCoversEveryColumn(html);
+    expect(legendTerms(html)).toEqual(
+      expect.arrayContaining(["Skill discovery", "Agent discovery", "App discovery"]),
+    );
   });
 });
 

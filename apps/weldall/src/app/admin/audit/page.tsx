@@ -60,11 +60,14 @@ export default function AuditPage() {
           </h2>
           <Text color="secondary">
             {AUDIT_EVENT_TYPES.length} event types are recorded. Each row names the event in plain
-            language and keeps the raw code underneath it, so a row can be matched against the
-            server source.
+            language and keeps the raw code underneath it, so a row can be matched against the{" "}
+            <a className="underline" href="#audit-event-types">
+              event type list
+            </a>{" "}
+            below.
           </Text>
         </div>
-        <ul className="m-0 grid gap-1 pl-5">
+        <ul className="m-0 grid gap-1 pl-5" id="audit-event-types">
           {AUDIT_RECORDED_GROUPS.map((group) => (
             <li key={group}>
               <Text color="secondary">{auditGroupName(group)}</Text>

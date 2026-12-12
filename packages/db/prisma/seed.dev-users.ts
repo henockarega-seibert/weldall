@@ -44,77 +44,17 @@ export const DEVELOPMENT_USERS: readonly DevelopmentUser[] = [
 ];
 
 /**
- * Retriever ids without a `User` row. Their names live on the event only, which is how a
- * skill page reports people who retrieved a skill and later left the company.
+ * Everybody a skill can credit with a retrieval: the accounts this seed creates and nothing
+ * else. A retriever with no `User` row would make the directory's 7 day figure name more people
+ * than /admin/users lists.
  */
-const FORMER_DEVELOPMENT_USER_NAMES = [
-  "Nina Roberts",
-  "Ada Baker",
-  "Ben Okoro",
-  "Carla Viet",
-  "Derek Lam",
-  "Elin Sandberg",
-  "Farid Nazari",
-  "Gretl Braun",
-  "Hassan Yildiz",
-  "Ida Kowalski",
-  "Jonas Berg",
-  "Kavya Menon",
-  "Lars Holt",
-  "Mara Duarte",
-  "Nils Haugen",
-  "Olga Mirzoyan",
-  "Pablo Serrano",
-  "Quinn Fuller",
-  "Riya Bose",
-  "Stefan Popov",
-  "Tara Oyelaran",
-  "Ulf Lindqvist",
-  "Vera Ndiaye",
-  "Wen Zhao",
-  "Xavier Engel",
-  "Yara Haddad",
-  "Zack Abramov",
-  "Anke Drews",
-  "Bruno Costa",
-  "Cleo Marchand",
-  "Dario Voss",
-  "Esme Whitlock",
-  "Fumi Sato",
-  "Gabe Medina",
-  "Hana Novotna",
-  "Ines Rocha",
-  "Joris Peeters",
-  "Kai Estrup",
-  "Lena Brandt",
-  "Milo Graber",
-  "Nadia Selim",
-  "Oskar Wenzel",
-  "Petra Ivanova",
-  "Rafael Duarte",
-  "Sanna Koskinen",
-  "Tarek Aziz",
-  "Ursula Behr",
-  "Viktor Lund",
-  "Xia Chen",
-  "Yossi Klein",
-  "Arjun Rao",
-  "Marta Silva",
-] as const;
-
-const formerDevelopmentUsers: readonly Retriever[] = FORMER_DEVELOPMENT_USER_NAMES.map((name) => ({
-  id: `${USER_ID_PREFIX}former-${name.toLocaleLowerCase().replace(/[^a-z]+/gu, "-")}`,
-  name,
-}));
-
-/** Everybody a skill can credit with a retrieval: current accounts plus alumni. */
-const retrievers: readonly Retriever[] = [...DEVELOPMENT_USERS, ...formerDevelopmentUsers];
+const retrievers: readonly Retriever[] = DEVELOPMENT_USERS;
 
 /**
  * Distinct retrievers per skill, cycled over skill position: [unique retrievers inside the
- * 90 day window, how many of them are also inside the default 7 day window]. The second
- * number spans every retrieval tier, so all five colorful flames show in the directory's
- * default view and the first number keeps the 90 day window hotter.
+ * 90 day window, how many of them are also inside the default 7 day window]. The profiles ask for
+ * more people than a seeded directory has, so `developmentRetrievalPlan` caps them at the accounts
+ * that exist; the second number still spans the tiers the account count can reach.
  */
 const RETRIEVAL_PROFILES: readonly (readonly [total: number, recent: number])[] = [
   [0, 0],
@@ -139,12 +79,18 @@ const RETRIEVAL_PROFILES: readonly (readonly [total: number, recent: number])[] 
   [4, 2],
 ];
 
-for (const [total, recent] of RETRIEVAL_PROFILES) {
-  if (total > retrievers.length || recent > total) {
-    throw new Error(
-      `Development retrieval profile [${total}, ${recent}] needs more retrievers than the seed provides.`,
-    );
-  }
+/**
+ * What one seeded skill credits: distinct accounts only, never more than the seed creates. The
+ * directory prints the 7 day figure beside /admin/users' total, so a seeded count that outran the
+ * accounts would state a number the account list contradicts.
+ */
+export function developmentRetrievalPlan(skillIndex: number): {
+  retrieverCount: number;
+  recentCount: number;
+} {
+  const [total, recent] = RETRIEVAL_PROFILES[skillIndex % RETRIEVAL_PROFILES.length] ?? [0, 0];
+  const retrieverCount = Math.min(total, retrievers.length);
+  return { retrieverCount, recentCount: Math.min(recent, retrieverCount) };
 }
 
 /** Development users that exist today; prefixed users outside this list are removed again. */
@@ -183,9 +129,7 @@ export async function seedDevelopmentSkillRetrievals(db: PrismaClient): Promise<
 
   const events: Prisma.SkillRetrievalEventCreateManyInput[] = [];
   for (const [skillIndex, slug] of slugs.entries()) {
-    const [retrieverCount, recentCount] = RETRIEVAL_PROFILES[
-      skillIndex % RETRIEVAL_PROFILES.length
-    ] ?? [0, 0];
+    const { retrieverCount, recentCount } = developmentRetrievalPlan(skillIndex);
     for (const [position, retriever] of retrieversFor(skillIndex, retrieverCount)) {
       const occurrences = 1 + ((skillIndex * 2 + position) % 3);
       const daysAgo = retrievalDaysAgo(position, retrieverCount, recentCount);

@@ -353,7 +353,7 @@ describe("assignments scope filter", () => {
     expect(html).not.toContain("2 scope assignments in total.");
   });
 
-  it("links the holder count on /admin/scopes to the filtered list", () => {
+  it("opens the holder count on /admin/scopes from a control that names the holders", () => {
     mocks.useQueryStates.mockReturnValue([noScopeSearch, vi.fn()]);
     setResults({
       scopes: { data: { items: [statisticsScope], total: 1 }, isPending: false, error: null },
@@ -361,8 +361,10 @@ describe("assignments scope filter", () => {
 
     const html = renderToStaticMarkup(createElement(ScopesTable));
 
-    expect(html).toContain('href="/admin/assignments?scope=weldall:statistics"');
-    expect(html).toContain("Show the assignment that holds weldall:statistics");
+    // The count is a holder count now, so it opens the holder list instead of linking
+    // to the assignment list; that list is one of the links inside the opened dialog.
+    expect(html).toContain('aria-label="Show the 1 holder of weldall:statistics"');
+    expect(html).toContain('type="button"');
   });
 });
 

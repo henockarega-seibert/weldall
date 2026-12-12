@@ -124,6 +124,7 @@ function auditEvent(index: number): AuditEventDto {
 /** A login provider that can serve a sign-in: switched on, validated, with a secret and a production issuer. */
 function provider(overrides: Record<string, unknown> = {}) {
   return {
+    name: "Weldall identity",
     enabled: true,
     encryptedClientSecret: "sealed",
     validatedAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -134,7 +135,8 @@ function provider(overrides: Record<string, unknown> = {}) {
 }
 
 /** The local development identity provider the fixture seed installs. */
-const fixtureProvider = () => provider({ issuer: "https://identity.seibert.localdev" });
+const fixtureProvider = () =>
+  provider({ name: "Development fixture", issuer: "https://identity.seibert.localdev" });
 
 const enabledRows = (count: number) => Array.from({ length: count }, () => ({ enabled: true }));
 
@@ -301,6 +303,81 @@ describe("admin overview", () => {
     expect(html).toContain('aria-label="Login providers, Needs action, none configured"');
     expect(html).toContain('aria-label="Scope assignments, Needs action, none configured"');
     expect(html).not.toContain("0 configured");
+  });
+
+  it("derives the verdict from the chain, naming what is unconfigured and what is a fixture", async () => {
+    dbMocks.loginProviders.mockResolvedValue([fixtureProvider()]);
+    dbMocks.groupProviders.mockResolvedValue([]);
+    dbMocks.groupAssignments.mockResolvedValue([]);
+    dbMocks.scopeAssignments.mockResolvedValue(fixtureAddresses(3));
+
+    const html = await render();
+
+    // The S19 state: nothing needs action, but nothing is production data either, and the sentence
+    // names both instead of claiming the setup is finished above a chain of fixtures.
+    expect(html).toContain(
+      "No setup step is outstanding. Login providers: 1 fixture configured; Group providers: none configured; Group assignments: none configured; Scope assignments: 3 fixture addresses.",
+    );
+  });
+
+  it("names the fixture count the chain reads", async () => {
+    dbMocks.loginProviders.mockResolvedValue([fixtureProvider()]);
+
+    for (const [count, detail] of [
+      [1, "1 fixture address"],
+      [3, "3 fixture addresses"],
+    ] as const) {
+      dbMocks.scopeAssignments.mockResolvedValue(fixtureAddresses(count));
+
+      expect(await render()).toContain(`Scope assignments: ${detail}`);
+    }
+  });
+
+  it("does not claim no step is outstanding while a step needs action", async () => {
+    dbMocks.scopeAssignments.mockResolvedValue([]);
+
+    const html = await render();
+
+    expect(html).toContain("Setup is not finished: Scope assignments needs action.");
+    expect(html).not.toContain("No setup step is outstanding.");
+  });
+
+  it("names every step that needs action, so the verdict and the chain agree", async () => {
+    dbMocks.loginProviders.mockResolvedValue([]);
+    dbMocks.scopeAssignments.mockResolvedValue([]);
+
+    expect(await render()).toContain(
+      "Setup is not finished: Login providers and Scope assignments need action.",
+    );
+  });
+
+  it("cannot say setup is finished while a step could not be read", async () => {
+    dbMocks.loginProviders.mockRejectedValue(new Error("the database is unreachable"));
+
+    const html = await render();
+
+    expect(html).toContain(
+      "This overview cannot say whether setup is finished, because Login providers could not be read.",
+    );
+    expect(html).not.toContain("No setup step is outstanding.");
+  });
+
+  it("carries the production-provider warning onto the overview, naming the fixture", async () => {
+    dbMocks.loginProviders.mockResolvedValue([fixtureProvider()]);
+
+    const html = await render();
+
+    expect(html).toContain("This deployment signs in through a test provider");
+    expect(html).toContain(
+      "Development fixture (https://identity.seibert.localdev) is a development fixture, not a production identity provider. Replace it with your own provider before a production deployment.",
+    );
+  });
+
+  it("shows no provider warning when the deployment signs in through its own provider", async () => {
+    const html = await render();
+
+    expect(html).not.toContain("This deployment signs in through a test provider");
+    expect(html).not.toContain("not a production identity provider");
   });
 
   it("counts a login provider only while it can serve a sign-in", async () => {

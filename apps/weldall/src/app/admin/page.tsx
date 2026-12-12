@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Banner } from "@astryxdesign/core/Banner";
 import { Card } from "@astryxdesign/core/Card";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
@@ -43,11 +44,17 @@ function countLabel(key: keyof VolumeCounts, count: number): string {
   return key === "connections" && count >= CONNECTION_LIST_LIMIT ? `${count}+` : String(count);
 }
 
-/** What one access chain step can do, stated as the word and the detail the chain shows. */
-type ChainState = { state: string; detail: string; test: boolean };
+/**
+ * What one access chain step can do, stated as the word and the detail the chain shows, plus the
+ * fixture rows behind a test state so the page can name the provider it warns about.
+ */
+type ChainState = { state: string; detail: string; test: boolean; fixtures?: readonly string[] };
 
 /** A step whose own read failed says so, instead of taking the page and the other steps down. */
 const FAILED_STEP: ChainState = { state: "Failed", detail: "could not be read", test: false };
+
+/** A chain step paired with the state its own read returned, so one array feeds verdict and list. */
+type ChainEntry = { id: string; label: string; href: string; supplies: string; status: ChainState };
 
 /**
  * The audit log filters a row back to itself: its event type, plus the object it names or, for an
@@ -78,6 +85,7 @@ function auditEventFilterName(event: AuditEventRecord): string {
 async function readLoginProviders(): Promise<ChainState> {
   const rows = await db.loginProvider.findMany({
     select: {
+      name: true,
       enabled: true,
       encryptedClientSecret: true,
       validatedAt: true,
@@ -85,7 +93,7 @@ async function readLoginProviders(): Promise<ChainState> {
       allowedEmailDomains: true,
     },
   });
-  const fixtures = rows.filter(
+  const fixtureRows = rows.filter(
     (row) =>
       loginProviderStatus({
         enabled: row.enabled,
@@ -93,7 +101,8 @@ async function readLoginProviders(): Promise<ChainState> {
         issuer: row.issuer,
         allowedEmailDomains: row.allowedEmailDomains,
       }).state === "test",
-  ).length;
+  );
+  const fixtures = fixtureRows.length;
   // The same three conditions the sign-in route applies: without all of them a provider cannot
   // serve a sign-in, so a row that exists is not yet a row that works.
   const ready = rows.filter(
@@ -106,6 +115,8 @@ async function readLoginProviders(): Promise<ChainState> {
       state: "Test",
       detail: `${fixtures} ${fixtures === 1 ? "fixture" : "fixtures"} configured`,
       test: true,
+      // Named the way the login providers page names them, so both pages warn about the same row.
+      fixtures: fixtureRows.map((row) => (row.name ? `${row.name} (${row.issuer})` : row.issuer)),
     };
   if (rows.length > 0)
     return {
@@ -167,36 +178,77 @@ async function readScopeAssignments(): Promise<ChainState> {
 }
 
 const accessChain: Array<{
+  id: string;
   label: string;
   href: string;
   supplies: string;
   read: () => Promise<ChainState>;
 }> = [
   {
+    id: "login-providers",
     label: "Login providers",
     href: "/admin/login-providers",
     supplies: "who signs in",
     read: readLoginProviders,
   },
   {
+    id: "group-providers",
     label: "Group providers",
     href: "/admin/group-providers",
     supplies: "which groups exist",
     read: readGroupProviders,
   },
   {
+    id: "group-assignments",
     label: "Group assignments",
     href: "/admin/group-assignments",
     supplies: "which scopes a group holds",
     read: readGroupAssignments,
   },
   {
+    id: "scope-assignments",
     label: "Scope assignments",
     href: "/admin/assignments",
     supplies: "which scopes a person holds",
     read: readScopeAssignments,
   },
 ];
+
+/** Joins labels the way a sentence reads them: "a", "a and b", "a, b and c". */
+function nameList(names: readonly string[]): string {
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/**
+ * The verdict, computed from the same entries the list below prints. Written by hand it drifted
+ * once: it read "No setup step is outstanding." directly above steps reading "none configured"
+ * and "test data", so it now names every step the chain does not read as done.
+ */
+function readinessSentence(entries: readonly ChainEntry[]): string {
+  const failed = entries.filter((entry) => entry.status.state === "Failed");
+  const missing = entries.filter((entry) => entry.status.state === "Needs action");
+  // A step that is neither done nor failed is named with the detail the list prints for it.
+  const named = entries
+    .filter((entry) => entry.status.state === "Test" || entry.status.state === "Optional")
+    .map((entry) => `${entry.label}: ${entry.status.detail}`)
+    .join("; ");
+  const withNamed = (verdict: string) => (named ? `${verdict} ${named}.` : verdict);
+
+  if (failed.length > 0)
+    return withNamed(
+      `This overview cannot say whether setup is finished, because ${nameList(
+        failed.map((entry) => entry.label),
+      )} could not be read.`,
+    );
+  if (missing.length > 0)
+    return withNamed(
+      `Setup is not finished: ${nameList(missing.map((entry) => entry.label))} ${
+        missing.length === 1 ? "needs" : "need"
+      } action.`,
+    );
+  return withNamed("No setup step is outstanding.");
+}
 
 export default async function AdminIndex() {
   const [users, resources, machineClients, connections, audit] = await Promise.all([
@@ -213,22 +265,44 @@ export default async function AdminIndex() {
     connections: connections.length,
   };
   const chainStates = await Promise.allSettled(accessChain.map((step) => step.read()));
-  // A step is outstanding while it needs action. A step whose read failed cannot say either way, so
-  // the page does not claim the setup is done; an optional step and a test fixture are not left to do.
-  const setupOutstanding = chainStates.some(
-    (result) => result.status === "rejected" || result.value.state === "Needs action",
-  );
+  // One array feeds the verdict and the list under it, so the sentence cannot describe a chain the
+  // reader is not looking at.
+  const entries: ChainEntry[] = accessChain.map(({ id, label, href, supplies }, index) => {
+    const settled = chainStates[index];
+    return {
+      id,
+      label,
+      href,
+      supplies,
+      status: settled?.status === "fulfilled" ? settled.value : FAILED_STEP,
+    };
+  });
   const events = audit.items.slice(0, RECENT_EVENT_COUNT);
   const showsIdJag = events.some((event) => event.eventType.startsWith("id_jag."));
+  const fixtureProviders =
+    entries.find((entry) => entry.id === "login-providers")?.status.fixtures ?? [];
   return (
     <VStack gap={6} hAlign="stretch">
       <VStack gap={1} hAlign="stretch">
         <Heading level={1}>Overview</Heading>
-        <Text color="secondary">What this deployment holds and what changed recently.</Text>
-        {/* /setup sends a finished installation here, so this is where that address learns that it
-            has nothing left to configure. */}
-        {setupOutstanding ? null : <Text color="secondary">No setup step is outstanding.</Text>}
+        <Text color="secondary">
+          What this Weldall installation holds and what changed recently.
+        </Text>
+        {/* /setup sends a finished installation here, so this is where that address learns what the
+            chain still holds: a step that needs action, a fixture standing in for production data,
+            or an optional step nobody has taken. */}
+        <Text color="secondary">{readinessSentence(entries)}</Text>
       </VStack>
+      {fixtureProviders.length > 0 ? (
+        <Banner
+          container="card"
+          description={`${fixtureProviders.join(", ")} ${
+            fixtureProviders.length === 1 ? "is a development fixture" : "are development fixtures"
+          }, not a production identity provider. Replace it with your own provider before a production deployment.`}
+          status="warning"
+          title="This deployment signs in through a test provider"
+        />
+      ) : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {countLinks.map(({ key, label, href }) => {
           const count = countLabel(key, counts[key]);
@@ -248,7 +322,8 @@ export default async function AdminIndex() {
         <VStack gap={3} hAlign="stretch">
           <Heading level={2}>Access chain</Heading>
           <Text color="secondary">
-            Providers supply identities and groups, and the two assignment lists grant scopes.
+            Providers supply identities and groups. Group assignments grant scopes to a directory
+            group, and scope assignments grant them to a person.
           </Text>
           <Text color="secondary">
             A scope is a named permission, such as weldall:administer, that a person or a machine
@@ -256,17 +331,16 @@ export default async function AdminIndex() {
           </Text>
           <Text color="secondary">
             weldall:administer opens this whole administration area: resources, scopes, both
-            assignment lists, group providers and client policies, users and machine clients, login
-            providers, the skill registry, shared agents, apps, connectors, connections, the CLI
-            settings and the audit log. It does not open Statistics, which needs weldall:statistics.
+            assignment lists, group providers and client policies. It also opens users, machine
+            clients and login providers, the skill registry, shared agents and apps, connectors and
+            connections, the CLI settings and the audit log. It does not open Statistics, which needs
+            weldall:statistics; that scope opens <Link href="/statistics">Statistics</Link>.
           </Text>
           <ul className="flex flex-col gap-2">
-            {accessChain.map(({ label, href, supplies }, index) => {
-              const settled = chainStates[index];
-              const { state, detail, test } =
-                settled?.status === "fulfilled" ? settled.value : FAILED_STEP;
+            {entries.map(({ id, label, href, supplies, status }) => {
+              const { state, detail, test } = status;
               return (
-                <li key={href}>
+                <li key={id}>
                   <Link
                     href={href}
                     label={`${label}, ${state}, ${detail}${test ? `, ${FIXTURE_REASON}` : ""}`}
@@ -297,7 +371,11 @@ export default async function AdminIndex() {
       </Card>
       <Card padding={5}>
         <VStack gap={3} hAlign="stretch">
-          <Heading level={2}>Recent audit events</Heading>
+          <Heading level={2}>
+            <Link href="/admin/audit#audit-coverage-title" className="underline">
+              Recent audit events
+            </Link>
+          </Heading>
           <Text color="secondary">
             The newest five events, with no date limit. Each link opens the log filtered to that
             row's event type and the object or actor it names.
@@ -322,7 +400,7 @@ export default async function AdminIndex() {
                       <Text size="sm">{event.subjectLabel}</Text>
                     ) : null}
                     <Text color="secondary" size="sm">
-                      {event.actorEmail ?? event.actorId}
+                      by <span>{event.actorEmail ?? event.actorId}</span>
                     </Text>
                     <Text color="secondary" size="sm">
                       {event.outcome}

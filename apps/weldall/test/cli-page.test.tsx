@@ -135,12 +135,12 @@ describe("CLI page", () => {
     ).not.toContain("CLI appearance");
   });
 
-  it("links the one install guide address the rest of the product links", () => {
+  it("links the install page the public header links", () => {
     const html = renderToStaticMarkup(<CliPage />);
-    expect(html).toContain('href="/install.md"');
+    expect(html).toContain('href="/install"');
     expect(html).toContain("CLI install guide");
-    // The bare route is not a page in the capture; /install.md is the address /connectors uses.
-    expect(html).not.toContain('href="/install"');
+    // /install.md stays a route of its own; the admin page links the page a reader can read.
+    expect(html).not.toContain('href="/install.md"');
   });
 
   it("states the identity the CLI presents", () => {
@@ -157,8 +157,24 @@ describe("CLI page", () => {
     expect(html).toContain(WELDALL_CLIENT_ID);
   });
 
-  it("names the scope the CLI asks for", () => {
-    expect(renderToStaticMarkup(<CliPage />)).toContain("weldall:login");
+  it("names the scopes the CLI client requests", () => {
+    const text = renderToStaticMarkup(<CliPage />).replace(/<[^>]+>/g, "");
+    expect(text).toContain("The CLI client requests five scopes");
+    for (const scope of ["openid", "profile", "email", "offline_access", "weldall:scopes"])
+      expect(text).toContain(scope);
+    // The page claimed the login scope was held by every account; two of fifteen held it.
+    expect(text).not.toContain("weldall:login");
+    expect(text).not.toContain("every signed-in account holds");
+  });
+
+  it("does not contradict the command it prints", () => {
+    const text = renderToStaticMarkup(<CliPage />).replace(/<[^>]+>/g, "");
+    // The sentence sat above a command that carries the issuer, and denied typing an address.
+    expect(text).not.toContain("do not type an address by hand");
+    expect(text).toContain("paste the command as it stands");
+    // S36: the noun a reader already knows, not a bare word the page never defines.
+    expect(text).not.toContain("this deployment");
+    expect(text).toContain("this Weldall installation");
   });
 
   it("separates the CLI client, the downstream client and the machine client", () => {

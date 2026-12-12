@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@weldall/db";
+import { DEVELOPMENT_USERS, developmentRetrievalPlan } from "../../../packages/db/prisma/seed.dev-users";
 import { SkillDirectory } from "../src/app/_components/skill-directory";
 import { SkillsTable } from "../src/app/admin/skills/skills-table";
 import { listSkills } from "../src/server/admin/service";
@@ -276,5 +277,27 @@ describe("one skill count", () => {
     expect(statusSentences(directory)).toEqual([
       `1 of ${after.counts.total} skills shown, 1 available, 0 locked`,
     ]);
+  });
+});
+
+describe("the seeded usage count", () => {
+  // The seed writes the flame's number for every skill it creates, and /admin/users prints the
+  // account total beside it: a seeded count that outran the accounts would state a number the
+  // account list contradicts.
+  const plans = Array.from({ length: 200 }, (_, index) => developmentRetrievalPlan(index));
+  const accountTotal = DEVELOPMENT_USERS.length;
+
+  it("never credits more people than the seed's own accounts", () => {
+    expect(Math.max(...plans.map((plan) => plan.retrieverCount))).toBeLessThanOrEqual(accountTotal);
+    expect(Math.max(...plans.map((plan) => plan.recentCount))).toBeLessThanOrEqual(accountTotal);
+  });
+
+  it("never counts more people in the 7 day window than in the 90 day one", () => {
+    expect(plans.filter((plan) => plan.recentCount > plan.retrieverCount)).toEqual([]);
+  });
+
+  it("still credits the hottest skill to every account, so the flame has something to count", () => {
+    expect(Math.max(...plans.map((plan) => plan.recentCount))).toBe(accountTotal);
+    expect(new Set(plans.map((plan) => plan.recentCount)).size).toBeGreaterThan(3);
   });
 });

@@ -93,7 +93,7 @@ const scope = (key: string, assignmentCount: number) => ({
   version: 1,
 });
 
-const render = () => renderToStaticMarkup(<ScopesPage />);
+const render = async () => renderToStaticMarkup(await ScopesPage());
 
 beforeEach(() => {
   mocks.scopes = { items: [], total: 0 };
@@ -101,8 +101,8 @@ beforeEach(() => {
 });
 
 describe("the scope definition", () => {
-  it("is the first thing under the heading, before any column talk", () => {
-    const html = render();
+  it("is the first thing under the heading, before any column talk", async () => {
+    const html = await render();
     const headingEnd = html.indexOf("</h1>") + "</h1>".length;
     const afterHeading = html.slice(headingEnd);
     const firstParagraph = afterHeading.slice(
@@ -116,8 +116,8 @@ describe("the scope definition", () => {
     expect(readableText(firstParagraph)).toContain(DEFINITION);
   });
 
-  it("links the list that answers whether a person holds a scope", () => {
-    const html = render();
+  it("links the list that answers whether a person holds a scope", async () => {
+    const html = await render();
 
     expect(html).toContain('href="/scopes"');
     expect(readableText(html)).toContain("scopes directory");
@@ -125,10 +125,10 @@ describe("the scope definition", () => {
 });
 
 describe("the count the page prints", () => {
-  it("is one sentence, and it is the table's status line", () => {
+  it("is one sentence, and it is the table's status line", async () => {
     mocks.scopes = { items: [scope("expenses:read", 3), scope("crm:read", 0)], total: 2 };
 
-    const html = render();
+    const html = await render();
 
     // The status line is the only place the page counts anything.
     expect(statusSlot(html)).toBe("2 scopes in total.");
@@ -138,10 +138,10 @@ describe("the count the page prints", () => {
     expect(prose(html)).not.toMatch(/in total/iu);
   });
 
-  it("counts the rows the table shows when it shows them all", () => {
+  it("counts the rows the table shows when it shows them all", async () => {
     mocks.scopes = { items: [scope("expenses:read", 3), scope("crm:read", 0)], total: 2 };
 
-    const html = render();
+    const html = await render();
 
     expect(html.match(/<tr\b/gu) ?? []).toHaveLength(3);
     expect(statusSlot(html)).toBe("2 scopes in total.");
@@ -149,14 +149,14 @@ describe("the count the page prints", () => {
 });
 
 describe("the holder count", () => {
-  it("stands alone, with no denominator to read against a total", () => {
+  it("stands alone, with no denominator to read against a total", async () => {
     mocks.scopes = { items: [scope("expenses:read", 1)], total: 1 };
 
-    const html = render();
+    const html = await render();
     const text = readableText(html);
 
     // The sentence names its own holders: no "1 of 3", no reference to a count printed elsewhere.
-    expect(text).toContain("how many assignments hold each one");
+    expect(text).toContain("how many holders each one has");
     expect(prose(html)).not.toMatch(/\d+\s+of\s+\d+/u);
     expect(prose(html)).not.toMatch(/the count above|that total|of the total/iu);
   });

@@ -18,6 +18,7 @@ import { useTRPC } from "@/trpc/react";
 import { formatTimestamp, timestampDateTime } from "../../_components/format-timestamp";
 import { HerocrumbsActions } from "../../_components/herocrumbs";
 import { ColumnLegend, type ColumnLegendEntry } from "../connections/connections-table";
+import { assignmentAuditHref } from "../assignments/assignments-table";
 import {
   isInteractiveTableTarget,
   OverflowFade,
@@ -39,12 +40,29 @@ const emptyUsers: UserDto[] = [];
 const emailKey = (email: string) => email.trim().toLowerCase();
 const isTestAccount = (email: string) => emailKey(email).endsWith(`@${TEST_EMAIL_DOMAIN}`);
 
+/**
+ * What each `weldall:` scope key means, so a key printed here carries the sentence /admin/scopes
+ * prints for it. The registry lives in `@weldall/db`, which imports the database client and cannot
+ * cross into this client component; `users-table.test.tsx` holds this copy to that registry.
+ */
+const SYSTEM_SCOPE_MEANINGS: Readonly<Record<string, string>> = {
+  "weldall:administer": "Administer Weldall scopes and assignments.",
+  "weldall:iac": "Plan and apply Weldall infrastructure configuration.",
+  "weldall:login": "Authenticate and use the Weldall CLI with this server.",
+  "weldall:mcp": "Use shared Weldall MCP connections.",
+  "weldall:statistics": "View org-wide Weldall usage statistics.",
+  "weldall:subject-scopes-check": "Check user scopes supported by an allowed downstream resource.",
+};
+
+/** The scopes one person's own email assignment grants, and the assignment behind them. */
+type PersonAssignment = { id: string; scopes: string[] };
+
 const usersColumnLegend: readonly ColumnLegendEntry[] = [
   ["Name", "names the person as the login provider reports them."],
   ["Email", "names the address a scope assignment grants scopes to."],
   [
-    "Direct scopes",
-    "names what this person's own email scope assignment grants; the group assignments that add to it are listed on the person's page.",
+    "Direct scopes (own email assignment)",
+    "names what this person's own email scope assignment grants; the group assignments that add to it are listed on the person's page. A weldall: key carries the sentence /admin/scopes prints for it.",
   ],
   [
     "Identity",
@@ -52,7 +70,7 @@ const usersColumnLegend: readonly ColumnLegendEntry[] = [
   ],
   [
     "First signed in",
-    "names when the first successful sign-in happened, which is the only sign-in Weldall records.",
+    "names when the first successful sign-in happened, which is the only sign-in Weldall records. Its Audit history link opens the audit log filtered to this person's address.",
   ],
 ];
 
@@ -92,9 +110,13 @@ export function UsersTable() {
       queryKey: ["admin", "assignments", "unavailable"],
     },
   );
-  const scopesByEmail = useMemo(() => {
+  const assignmentByEmail = useMemo(() => {
     const items = assignmentsQuery.data?.items;
-    return items ? new Map(items.map((item) => [emailKey(item.email), item.scopes])) : null;
+    return items
+      ? new Map<string, PersonAssignment>(
+          items.map((item) => [emailKey(item.email), { id: item.id, scopes: item.scopes }]),
+        )
+      : null;
   }, [assignmentsQuery.data]);
   const scopesCoverEveryAssignment =
     (assignmentsQuery.data?.items.length ?? 0) >= (assignmentsQuery.data?.total ?? 0);
@@ -134,17 +156,18 @@ export function UsersTable() {
       },
       {
         id: "scopes",
-        header: "Direct scopes",
-        size: 320,
-        minSize: 200,
-        maxSize: 520,
+        header: "Direct scopes (own email assignment)",
+        size: 360,
+        minSize: 240,
+        maxSize: 560,
         enableSorting: false,
         cell: ({ row }) => (
           <ScopesCell
+            assignment={assignmentByEmail?.get(emailKey(row.original.email))}
             coversEveryAssignment={scopesCoverEveryAssignment}
+            email={row.original.email}
             hasError={assignmentsQuery.isError}
-            scopes={scopesByEmail?.get(emailKey(row.original.email))}
-            scopesLoaded={scopesByEmail !== null}
+            scopesLoaded={assignmentByEmail !== null}
           />
         ),
       },
@@ -168,17 +191,28 @@ export function UsersTable() {
       {
         accessorKey: "createdAt",
         header: "First signed in",
-        size: 360,
-        minSize: 220,
-        maxSize: 460,
-        cell: ({ getValue }) => (
-          <time className="whitespace-nowrap" dateTime={timestampDateTime(getValue<string>())}>
-            {formatTimestamp(getValue<string>())}
-          </time>
+        size: 440,
+        minSize: 260,
+        maxSize: 560,
+        cell: ({ getValue, row }) => (
+          <div className="flex flex-nowrap items-center gap-3 whitespace-nowrap">
+            <time dateTime={timestampDateTime(getValue<string>())}>
+              {formatTimestamp(getValue<string>())}
+            </time>
+            <a
+              aria-label={`Audit history for ${row.original.email}`}
+              className="underline"
+              href={assignmentAuditHref(row.original.email)}
+            >
+              <Text color="secondary" type="supporting">
+                Audit history
+              </Text>
+            </a>
+          </div>
         ),
       },
     ],
-    [scopesByEmail, scopesCoverEveryAssignment],
+    [assignmentByEmail, scopesCoverEveryAssignment],
   );
   const table = useReactTable({
     data: users,
@@ -353,21 +387,23 @@ function UsersOnboarding() {
   );
 }
 
-/** The scopes a person holds, or why this row does not state them. */
+/** The scopes a person holds, each `weldall:` key with its meaning, or why the row states none. */
 function ScopesCell({
-  scopes,
+  assignment,
+  email,
   scopesLoaded,
   coversEveryAssignment,
   hasError,
 }: {
-  scopes: string[] | undefined;
+  assignment: PersonAssignment | undefined;
+  email: string;
   scopesLoaded: boolean;
   coversEveryAssignment: boolean;
   hasError: boolean;
 }) {
   if (hasError) return <Text color="secondary">Not available</Text>;
   if (!scopesLoaded) return null;
-  if (!scopes) {
+  if (!assignment) {
     return (
       <Text color="secondary">
         {coversEveryAssignment ? "No direct scopes" : "See the person page"}
@@ -377,17 +413,31 @@ function ScopesCell({
   return (
     <div className="grid gap-1">
       <Text color="secondary" type="supporting">
-        {scopes.length === 1 ? "1 scope" : `${scopes.length} scopes`}
+        {assignment.scopes.length === 1 ? "1 scope" : `${assignment.scopes.length} scopes`}
       </Text>
-      <span className="flex flex-wrap gap-1">
-        {scopes.map((key) => (
-          <code className="text-sm" key={key}>
-            {key}
-          </code>
-        ))}
-      </span>
+      <a className="grid" href={assignmentHref(assignment.id)}>
+        {/* The link names its destination in its own text, so the keys stay in its name. */}
+        <span className="sr-only">Open the scope assignment for {email}</span>
+        <ul className="m-0 grid list-none gap-1 p-0">
+          {assignment.scopes.map((key) => (
+            <li className="grid" key={key}>
+              <code className="text-sm">{key}</code>
+              {SYSTEM_SCOPE_MEANINGS[key] ? (
+                <Text color="secondary" type="supporting">
+                  {SYSTEM_SCOPE_MEANINGS[key]}
+                </Text>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </a>
     </div>
   );
+}
+
+/** Where a person's own email assignment is edited, so the grant behind a scope is one click. */
+function assignmentHref(id: string) {
+  return `/admin/assignments/${encodeURIComponent(id)}`;
 }
 
 function sortingToUserSort(sorting: SortingState) {
