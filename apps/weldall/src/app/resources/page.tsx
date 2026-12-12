@@ -103,6 +103,15 @@ export function holdingsCountText(held: number, total: number): string {
   return `You hold ${held} of ${total} ${noun} this resource publishes.`;
 }
 
+/**
+ * S20: this page prints the reader's own access, so a grant line on it is a self-grant. The link
+ * names the scopes; this sentence names who receives them, so the pair cannot read as a grant to
+ * somebody else.
+ */
+export function grantRecipientText(email: string): string {
+  return `These scopes go to your own access, ${email}, and to no one else.`;
+}
+
 const cellClassName = "border-b border-[color:var(--color-border)] px-3 py-2 align-middle";
 
 /** The public list: names, descriptions and availability, never the internal address. */
@@ -252,7 +261,14 @@ export default async function ResourcesPage({
                         {/* Every scope the reader is missing, not only the whole resource: a
                             resource held in part still needs the rest of its scopes. */}
                         {canGrant && row.missingScopes.length > 0 ? (
-                          <GrantScopeLink scopes={row.missingScopes} />
+                          <>
+                            <GrantScopeLink scopes={row.missingScopes} />
+                            {/* On its own line under the link, so the recipient reads with the
+                                grant and not as another badge. */}
+                            <p className="m-0 w-full max-w-prose text-sm leading-relaxed">
+                              {grantRecipientText(session.user.email)}
+                            </p>
+                          </>
                         ) : null}
                       </div>
                       {/* The fraction qualifies the availability word above it, so a reader
@@ -297,7 +313,12 @@ export default async function ResourcesPage({
               </dl>
               {selected.available || selected.missingScopes.length === 0 ? null : canGrant ? (
                 // The reader can grant, so nothing is sent to an administrator they are themselves.
-                <GrantScopeLink scopes={selected.missingScopes} />
+                <>
+                  <GrantScopeLink scopes={selected.missingScopes} />
+                  <p className="m-0 max-w-prose text-sm leading-relaxed">
+                    {grantRecipientText(session.user.email)}
+                  </p>
+                </>
               ) : (
                 <p>{formatMissingScopes(selected.missingScopes)}</p>
               )}
