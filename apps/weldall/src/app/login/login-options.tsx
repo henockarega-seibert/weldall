@@ -8,6 +8,11 @@ import { buttonForeground } from "@/server/auth/oidc-config";
 import { loginErrorMessage } from "@/lib/login-error-messages";
 import { queueOperationSuccess } from "../_components/use-operation-toast";
 
+/** S39: the confirmation names the account, then states the one next step the landing page opens onto. */
+export function loginConfirmation(email: string): string {
+  return `Logged in as ${email}. Next, install the Weldall CLI.`;
+}
+
 export function LoginOptions({
   providers,
 }: {
@@ -23,7 +28,9 @@ export function LoginOptions({
       return;
     }
     if (session.isPending || !session.data) return;
-    if (!query.size) queueOperationSuccess("Logged in", "auth-login");
+    if (!query.size) {
+      queueOperationSuccess(loginConfirmation(session.data.user.email), "auth-login");
+    }
     window.location.replace(query.size ? `/api/auth/oauth2/authorize?${query}` : "/");
   }, [session.data, session.isPending]);
   const signIn = async (providerId: string) => {
