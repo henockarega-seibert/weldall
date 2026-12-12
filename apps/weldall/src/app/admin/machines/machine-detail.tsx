@@ -30,6 +30,7 @@ import type { MachineClientDto } from "@/server/machines/service";
 import { useTRPC } from "@/trpc/react";
 import { HerocrumbsActions, HerocrumbsTitle } from "../../_components/herocrumbs";
 import { useOperationToast } from "../../_components/use-operation-toast";
+import { machineAuditHref } from "./machine-audit";
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -62,11 +63,21 @@ export const MACHINE_LIFECYCLE_EVENT_TYPES = [
 ] as const;
 
 /**
+ * What the lifecycle section lists: the three steps above, then the token the machine was issued and
+ * the token the log refused. A machine that can sign in produces both, so the section names them.
+ */
+export const MACHINE_AUDIT_EVENT_TYPES = [
+  ...MACHINE_LIFECYCLE_EVENT_TYPES,
+  "machine_token.issued",
+  "machine_token.denied",
+] as const;
+
+/**
  * What the log holds about this machine and which subject each kind of row carries, so the filtered
  * link below is read as the machine's own rows rather than its whole history.
  */
 export const MACHINE_AUDIT_NOTE =
-  "Weldall records this machine's creation, every key registration and every access change as audit events. Creation and access changes are stored under the machine's id, and a key registration under the key's own id.";
+  "Weldall records this machine's creation, every key registration, every access change and every token it was issued or refused as audit events. The log prints a machine row's subject as the client id, and the link below filters on that, so the machine's own rows and its token rows come back together.";
 
 /**
  * The token endpoint on an issuer. `server/oauth/constants.ts` composes the same URL, but it reads
@@ -416,17 +427,37 @@ export function MachineDetail({
               </Text>
               <dl className="m-0 grid gap-2">
                 {machine ? (
-                  <div>
-                    <dt className="font-semibold">Identifier</dt>
-                    <dd className="m-0">
-                      <code className="select-all font-mono">{machine.id}</code>
-                      <Text color="secondary" type="supporting">
-                        The last segment of this page&apos;s address: copy it to the end of
-                        /admin/machines/ to open this machine. The OAuth client ID below is what the
-                        machine sends to the token endpoint, not an address.
-                      </Text>
-                    </dd>
-                  </div>
+                  <>
+                    <div>
+                      <dt className="font-semibold">Identifier</dt>
+                      <dd className="m-0">
+                        <code className="select-all font-mono">{machine.id}</code>
+                        <Text color="secondary" type="supporting">
+                          The last segment of this page&apos;s address: copy it to the end of
+                          /admin/machines/ to open this machine. The OAuth client ID below is what
+                          the machine sends to the token endpoint, not an address.
+                        </Text>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="font-semibold">Created</dt>
+                      <dd className="m-0">
+                        <time dateTime={machine.createdAt}>
+                          {dateFormatter.format(new Date(machine.createdAt))}
+                        </time>
+                        {machine.evidence?.createdBy ? (
+                          <Text color="secondary" type="supporting">
+                            {`by ${machine.evidence.createdBy}`}
+                          </Text>
+                        ) : (
+                          <Text color="secondary" type="supporting">
+                            The audit log holds no creation event for this machine, so it names no
+                            creator.
+                          </Text>
+                        )}
+                      </dd>
+                    </div>
+                  </>
                 ) : null}
                 <div>
                   <dt className="font-semibold">Issuer</dt>
@@ -627,6 +658,7 @@ export function MachineDetail({
                 keys={machine.keys}
                 lastUsedByKid={lastUsedByKid}
                 onRevoke={setKeyToRevoke}
+                registeredBy={machine.evidence?.registeredBy}
               />
               <Card padding={6}>
                 <form
@@ -787,7 +819,7 @@ export function MachineDetail({
               />
               <Card padding={6}>
                 <ul className="m-0 grid gap-2 pl-5">
-                  {MACHINE_LIFECYCLE_EVENT_TYPES.map((eventType) => (
+                  {MACHINE_AUDIT_EVENT_TYPES.map((eventType) => (
                     <li key={eventType}>
                       <Text>{auditEventCopy(eventType).label}</Text>
                       <Text color="secondary" type="supporting">
@@ -798,7 +830,7 @@ export function MachineDetail({
                 </ul>
                 <div className="flex justify-end">
                   <Button
-                    href={`/admin/audit?subject=${encodeURIComponent(machine.id)}`}
+                    href={machineAuditHref(machine)}
                     label="Open the machine's audit log"
                     variant="secondary"
                   />
@@ -911,12 +943,15 @@ function RegisteredKeysTable({
   isRevoking,
   lastUsedByKid,
   onRevoke,
+  registeredBy,
 }: {
   keys: MachineClientDto["keys"];
   access: MachineClientDto["access"];
   isRevoking: boolean;
   lastUsedByKid: Map<string, string>;
   onRevoke: (key: MachineClientDto["keys"][number]) => void;
+  // Key record id to the administrator the key's registration event names.
+  registeredBy?: Record<string, string> | undefined;
 }) {
   const resourceNames = access.resources.map(({ name }) => name);
   return (
@@ -969,6 +1004,11 @@ function RegisteredKeysTable({
                     <time dateTime={key.createdAt}>
                       {dateFormatter.format(new Date(key.createdAt))}
                     </time>
+                    {registeredBy?.[key.id] ? (
+                      <Text color="secondary" type="supporting">
+                        {`by ${registeredBy[key.id]}`}
+                      </Text>
+                    ) : null}
                   </TableCell>
                   <TableCell>
                     <LastUsedValue occurredAt={lastUsedByKid.get(key.kid)} />
