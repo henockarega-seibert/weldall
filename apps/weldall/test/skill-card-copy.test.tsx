@@ -30,11 +30,19 @@ function createSkill(overrides: Partial<VisibleSkill> & Pick<VisibleSkill, "slug
 }
 
 function renderDirectory(skills: VisibleSkill[], searchParams?: string) {
+  return renderDirectoryWithRetrievals(skills, {}, searchParams);
+}
+
+function renderDirectoryWithRetrievals(
+  skills: VisibleSkill[],
+  retrievalCounts: Record<string, number>,
+  searchParams?: string,
+) {
   return renderToStaticMarkup(
     createElement(
       NuqsTestingAdapter,
       searchParams ? { searchParams } : null,
-      createElement(SkillDirectory, { retrievalCounts: {}, skills }),
+      createElement(SkillDirectory, { retrievalCounts, skills }),
     ),
   );
 }
@@ -125,6 +133,29 @@ describe("skill card description", () => {
     );
 
     expect(cardDescription(card)).toBe("Turn incidents into steps");
+  });
+});
+
+describe("the flame's words", () => {
+  it("names the same people in the visible label and the accessible name", () => {
+    const card = firstCard(
+      renderDirectoryWithRetrievals([createSkill({ slug: "popular" })], { popular: 55 }),
+    );
+
+    // The visible label and the accessible name are read out of one sentence's words, so a reader
+    // who hears the card is told the same thing as a reader who sees it.
+    expect(card).toContain(">55 people · 7 days<");
+    expect(card).toContain('aria-label="55 people retrieved this skill in the last 7 days"');
+    expect(card).not.toContain("users retrieved");
+  });
+
+  it("keeps the noun singular for one person in both", () => {
+    const card = firstCard(
+      renderDirectoryWithRetrievals([createSkill({ slug: "quiet" })], { quiet: 1 }),
+    );
+
+    expect(card).toContain(">1 person · 7 days<");
+    expect(card).toContain('aria-label="1 person retrieved this skill in the last 7 days"');
   });
 });
 

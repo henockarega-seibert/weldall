@@ -30,7 +30,7 @@ import {
   sortSkillsForDirectory,
   type SkillDirectorySort,
 } from "./skill-directory-sorting";
-import { resolveSkillRetrievalTier, skillRetrievalTooltip } from "./skill-retrieval-flame";
+import { resolveSkillRetrievalTier } from "./skill-retrieval-flame";
 
 type DirectorySkill = VisibleSkill & {
   appearanceIconNode?: SkillAppearanceIconNode;
@@ -454,7 +454,7 @@ export function SkillDirectory({
                   ? "1 skill is withheld from this directory because it needs a connector this account cannot reach."
                   : `${withheldCount} skills are withheld from this directory because they need a connector this account cannot reach.`}{" "}
                 {isNarrowed
-                  ? `The deployment publishes ${totalCount} in total.`
+                  ? `This Weldall installation publishes ${totalCount} in total.`
                   : `The total above still counts ${withheldCount === 1 ? "it" : "them"}.`}
               </p>
             ) : null}
@@ -795,12 +795,12 @@ function SkillCardUsage({
 }) {
   const tier = resolveSkillRetrievalTier(count);
   const style = tier ? ({ "--skill-flame-icon": tier.icon } as CSSProperties) : undefined;
-  const tooltip = skillRetrievalTooltip(count, days);
+  const label = skillCardUsageLabel(count, days);
 
   return (
-    <Tooltip content={tooltip} hasHoverIndication={false}>
+    <Tooltip content={label} hasHoverIndication={false}>
       <span
-        aria-label={tooltip}
+        aria-label={label}
         className="skill-retrieval-flame"
         data-tier={tier?.key ?? "none"}
         role="img"
@@ -808,11 +808,21 @@ function SkillCardUsage({
       >
         <FlameIcon aria-hidden="true" />
         {/* People, not events: the flame counts the people who retrieved the skill, and the
-            visible noun says so the way the accessible name already did. */}
+            visible noun and the accessible name are the same sentence's words. */}
         <span>{`${count} ${count === 1 ? "person" : "people"} · ${days} ${days === 1 ? "day" : "days"}`}</span>
       </span>
     </Tooltip>
   );
+}
+
+/**
+ * The flame's accessible name. It names the same people the visible label does, so a reader who
+ * hears the card and a reader who sees it are told the same thing; skill-retrieval-flame.tsx says
+ * "users" and is shared with pages the card does not own.
+ */
+function skillCardUsageLabel(count: number, days: number): string {
+  const noun = count === 1 ? "person" : "people";
+  return `${count} ${noun} retrieved this skill in the last ${days} ${days === 1 ? "day" : "days"}`;
 }
 
 function FlameIcon(props: SVGProps<SVGSVGElement>) {
