@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   createPending: { current: false },
   deleteMutate: vi.fn(),
   form: { current: null as null | { handleSubmit: () => Promise<void> } },
+  machines: [] as Record<string, unknown>[],
   scopes: [] as Record<string, unknown>[],
   toastError: vi.fn(),
 }));
@@ -88,9 +89,19 @@ vi.mock("../src/app/_components/use-operation-toast", () => ({
 }));
 vi.mock("../src/app/_components/herocrumbs", () => ({
   HerocrumbsActions: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  HerocrumbsTitle: () => null,
+}));
+vi.mock("../src/server/machines/service", () => ({
+  listMachineClients: async () => mocks.machines,
 }));
 
-import { DeleteScopeDialog, ScopeDialog, ScopesTable } from "../src/app/admin/scopes/scopes-table";
+import ScopesPage from "../src/app/admin/scopes/page";
+import {
+  DeleteScopeDialog,
+  ScopeDialog,
+  ScopeHoldersDialog,
+  ScopesTable,
+} from "../src/app/admin/scopes/scopes-table";
 
 const systemScope = {
   assignmentCount: 1,
@@ -113,6 +124,13 @@ const appScope = {
   version: 7,
 };
 
+/** A machine client that holds expenses:read, as the page reads it from the machine list. */
+const expenseReader = {
+  access: { scopeKeys: ["expenses:read"] },
+  id: "machine-client-dev-expenses-reader",
+  name: "Development expenses reader",
+};
+
 beforeEach(() => {
   mocks.alertDialog.current = null;
   mocks.create.mockReset();
@@ -120,6 +138,7 @@ beforeEach(() => {
   mocks.createPending.current = false;
   mocks.deleteMutate.mockReset();
   mocks.form.current = null;
+  mocks.machines = [];
   mocks.scopes = [];
   mocks.toastError.mockReset();
 });
@@ -138,6 +157,103 @@ describe("scopes table", () => {
     const html = renderToStaticMarkup(<ScopesTable />);
     expect(html).toContain(">Delete expenses:read<");
     expect(html).not.toContain(">Delete weldall:administer<");
+  });
+});
+
+describe("holder count", () => {
+  it("adds the machine clients that hold the scope to the assignments that hold it", () => {
+    mocks.scopes = [{ ...appScope, assignmentCount: 1 }];
+    const html = renderToStaticMarkup(
+      <ScopesTable
+        machineHolders={{ "expenses:read": [{ id: expenseReader.id, name: expenseReader.name }] }}
+      />,
+    );
+    expect(html).toContain('aria-label="Show the 2 holders of expenses:read"');
+  });
+
+  it("opens the list from a focusable control, not a link that leads nowhere", () => {
+    mocks.scopes = [appScope];
+    const html = renderToStaticMarkup(<ScopesTable machineHolders={null} />);
+    const control = html.match(
+      /<button[^>]*aria-label="Show the 3 holders of expenses:read"[^>]*>/,
+    )?.[0];
+    expect(control).toBeDefined();
+    expect(control).toContain('type="button"');
+  });
+
+  it("counts the assignments alone when the machine read failed", () => {
+    mocks.scopes = [{ ...appScope, assignmentCount: 1 }];
+    const html = renderToStaticMarkup(<ScopesTable machineHolders={null} />);
+    expect(html).toContain('aria-label="Show the 1 holder of expenses:read"');
+  });
+});
+
+describe("holder list", () => {
+  it("names both kinds of holder: the assignments and the machine clients", () => {
+    const html = renderToStaticMarkup(
+      <ScopeHoldersDialog
+        machines={[{ id: expenseReader.id, name: expenseReader.name }]}
+        machinesUnreadable={false}
+        onClose={vi.fn()}
+        scope={{ ...appScope, assignmentCount: 1 }}
+      />,
+    );
+    expect(html).toContain("Holders of expenses:read");
+    // The two lists the sidebar names, and the machine client by name.
+    expect(html).toContain("Scope assignments and group assignments (1)");
+    expect(html).toContain("Machine clients (1)");
+    expect(html).toContain("Development expenses reader");
+    expect(html).toContain("/admin/machines/machine-client-dev-expenses-reader");
+    expect(html).toContain("/admin/assignments?scope=expenses:read");
+    expect(html).toContain("/admin/group-assignments");
+  });
+
+  it("says the machine side could not be read instead of printing zero", () => {
+    const html = renderToStaticMarkup(
+      <ScopeHoldersDialog machines={[]} machinesUnreadable onClose={vi.fn()} scope={appScope} />,
+    );
+    expect(html).toContain("Machine clients could not be read");
+  });
+
+  it("renders nothing while no scope is chosen", () => {
+    const html = renderToStaticMarkup(
+      <ScopeHoldersDialog
+        machines={[]}
+        machinesUnreadable={false}
+        onClose={vi.fn()}
+        scope={null}
+      />,
+    );
+    expect(html).toBe("");
+  });
+});
+
+describe("scopes page", () => {
+  it("reads one scope's count as people and machines", async () => {
+    mocks.machines = [expenseReader];
+    mocks.scopes = [{ ...appScope, assignmentCount: 1 }];
+    const html = renderToStaticMarkup(await ScopesPage());
+    expect(html).toContain('aria-label="Show the 2 holders of expenses:read"');
+  });
+
+  it("keeps the machine note as the explanation and one name per object", async () => {
+    mocks.scopes = [appScope];
+    const text = readableText(renderToStaticMarkup(await ScopesPage()));
+    // The two names the sidebar uses are split across links, so each fragment is read whole.
+    expect(text).toContain("The Held by column counts scope assignments");
+    expect(text).toContain("group assignments and machine clients.");
+    expect(text).toContain(
+      "A machine client holds scopes too, so its grant counts as one holder.",
+    );
+    expect(text).not.toContain("email assignments");
+  });
+
+  it("names the count's column the way its legend entry does", async () => {
+    mocks.scopes = [appScope];
+    const text = readableText(renderToStaticMarkup(await ScopesPage()));
+    // One name per object: the header, the legend entry and the prose all say Held by.
+    expect(text.match(/Held by/gu)?.length).toBeGreaterThanOrEqual(3);
+    expect(text).not.toContain("Assignments column");
   });
 });
 
@@ -235,4 +351,15 @@ function deferredCreate() {
     resolve = resolvePromise;
   });
   return { promise, resolve };
+}
+
+/** Text as a reader sees it: tags removed, whitespace collapsed. */
+function readableText(html: string) {
+  return html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
 }

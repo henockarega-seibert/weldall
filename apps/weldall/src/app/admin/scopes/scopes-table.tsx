@@ -52,6 +52,18 @@ const sortingParser = createSortingParser(new Set(["key", "updatedAt"]), [
 const emptyScopes: ScopeDto[] = [];
 
 /**
+ * One machine client that holds a scope. Only the name and the link target travel to the browser,
+ * so the key material a machine client also carries stays on the server.
+ */
+export interface ScopeMachineHolder {
+  id: string;
+  name: string;
+}
+
+/** The machine clients that hold each scope, keyed by scope key; null when they could not be read. */
+export type ScopeMachineHolders = Record<string, ScopeMachineHolder[]> | null;
+
+/**
  * A system scope's description ships with the server and cannot be edited here, so the one that
  * reads as jargon is glossed at render time.
  * shortcut: this gloss is keyed by scope key and silently wins over the stored text; update it
@@ -67,11 +79,12 @@ function scopeDescription(scope: ScopeDto): string {
   return gloss ?? scope.description;
 }
 
-export function ScopesTable() {
+export function ScopesTable({ machineHolders = null }: { machineHolders?: ScopeMachineHolders }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [editingScope, setEditingScope] = useState<ScopeDto | null | undefined>(undefined);
   const [deletingScope, setDeletingScope] = useState<ScopeDto | null>(null);
+  const [holdersScope, setHoldersScope] = useState<ScopeDto | null>(null);
   const [{ q, page, sort: sorting }, setTableQuery] = useQueryStates(
     {
       q: parseAsString.withDefault(""),
@@ -136,22 +149,21 @@ export function ScopesTable() {
         },
       },
       {
-        accessorKey: "assignmentCount",
-        header: "Assignments",
+        id: "holders",
+        header: "Held by",
         size: 160,
         minSize: 130,
         maxSize: 220,
         enableSorting: false,
-        cell: ({ row, getValue }) => {
-          const count = getValue<number>();
+        cell: ({ row }) => {
+          const total = holderCount(row.original, machineHolders);
           return (
-            <Link
-              className="tabular-nums"
-              href={assignmentScopeHref(row.original.key)}
-              label={`Show the ${count === 1 ? "assignment" : "assignments"} that hold${count === 1 ? "s" : ""} ${row.original.key}`}
+            <TableRowAction
+              label={`Show the ${total.toLocaleString()} ${total === 1 ? "holder" : "holders"} of ${row.original.key}`}
+              onActivate={() => setHoldersScope(row.original)}
             >
-              {count.toLocaleString()}
-            </Link>
+              <span className="tabular-nums">{total.toLocaleString()}</span>
+            </TableRowAction>
           );
         },
       },
@@ -189,7 +201,7 @@ export function ScopesTable() {
           ),
       },
     ],
-    [setDeletingScope],
+    [machineHolders, setDeletingScope],
   );
 
   // TanStack Table owns its internal row-model memoization.
@@ -365,7 +377,122 @@ export function ScopesTable() {
           await queryClient.invalidateQueries();
         }}
       />
+      <ScopeHoldersDialog
+        machines={holdersScope ? machineHoldersOf(holdersScope, machineHolders) : []}
+        machinesUnreadable={machineHolders === null}
+        onClose={() => setHoldersScope(null)}
+        scope={holdersScope}
+      />
     </>
+  );
+}
+
+/** The machine clients that hold one scope, or none when the machine read failed. */
+function machineHoldersOf(
+  scope: ScopeDto,
+  machineHolders: ScopeMachineHolders,
+): readonly ScopeMachineHolder[] {
+  return machineHolders?.[scope.key] ?? [];
+}
+
+/** The assignments that hold the scope plus the machine clients that hold it. */
+function holderCount(scope: ScopeDto, machineHolders: ScopeMachineHolders): number {
+  return scope.assignmentCount + machineHoldersOf(scope, machineHolders).length;
+}
+
+/**
+ * The list a scope's holder count opens: the assignments that hold it, both kinds, and the machine
+ * clients that hold it. The count and this list read the same two sources, so they cannot disagree.
+ */
+export function ScopeHoldersDialog({
+  scope,
+  machines,
+  machinesUnreadable,
+  onClose,
+}: {
+  scope: ScopeDto | null;
+  machines: readonly ScopeMachineHolder[];
+  machinesUnreadable: boolean;
+  onClose: () => void;
+}) {
+  if (!scope) return null;
+  const changeOpen = (open: boolean) => {
+    if (!open) onClose();
+  };
+  const assignments = scope.assignmentCount;
+  return (
+    <Dialog
+      isOpen
+      onOpenChange={changeOpen}
+      purpose="info"
+      width="min(560px, calc(100vw - 32px))"
+    >
+      <Layout
+        header={
+          <DialogHeader
+            hasDivider
+            onOpenChange={changeOpen}
+            subtitle="A scope is held by a scope assignment, a group assignment or a machine client."
+            title={`Holders of ${scope.key}`}
+          />
+        }
+        content={
+          <LayoutContent>
+            <div className="grid gap-4">
+              <div className="grid gap-1">
+                <Text weight="medium">
+                  Scope assignments and group assignments ({assignments.toLocaleString()})
+                </Text>
+                <Text color="secondary" size="sm">
+                  {assignments === 0
+                    ? "No assignment holds it."
+                    : "Both kinds of assignment count here, one per person or group."}
+                </Text>
+                <div className="flex gap-3">
+                  <Link href={assignmentScopeHref(scope.key)} className="underline">
+                    Scope assignments
+                  </Link>
+                  <Link href="/admin/group-assignments" className="underline">
+                    Group assignments
+                  </Link>
+                </div>
+              </div>
+              <div className="grid gap-1">
+                <Text weight="medium">
+                  {machinesUnreadable ? "Machine clients" : `Machine clients (${machines.length})`}
+                </Text>
+                {machinesUnreadable ? (
+                  <Text color="secondary" size="sm">
+                    Machine clients could not be read, so the count leaves them out.
+                  </Text>
+                ) : machines.length === 0 ? (
+                  <Text color="secondary" size="sm">
+                    No machine client holds it.
+                  </Text>
+                ) : (
+                  <div className="grid justify-items-start gap-1">
+                    {machines.map((machine) => (
+                      <Link
+                        key={machine.id}
+                        className="underline"
+                        href={`/admin/machines/${machine.id}`}
+                      >
+                        {machine.name}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </LayoutContent>
+        }
+        footer={
+          <LayoutFooter hasDivider>
+            <Button label="Close" onClick={onClose} variant="secondary" />
+          </LayoutFooter>
+        }
+      />
+    </Dialog>
   );
 }
 

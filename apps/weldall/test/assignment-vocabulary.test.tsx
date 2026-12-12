@@ -78,7 +78,7 @@ function withGroupAssignmentTotal(total: number) {
 }
 
 const renderAssignmentsPage = () => renderToStaticMarkup(<AssignmentsPage />);
-const renderScopesPage = () => renderToStaticMarkup(<ScopesPage />);
+const renderScopesPage = async () => renderToStaticMarkup(await ScopesPage());
 const renderGroupAssignmentsPage = () => renderToStaticMarkup(<GroupAssignmentsPage />);
 
 function retiredNounsIn(html: string): string[] {
@@ -108,10 +108,10 @@ describe("email assignments and group assignments are named apart", () => {
     expect(text).toContain("maps one directory group to scopes");
   });
 
-  it("prints the retired noun on none of the three admin pages", () => {
+  it("prints the retired noun on none of the three admin pages", async () => {
     for (const html of [
       renderAssignmentsPage(),
-      renderScopesPage(),
+      await renderScopesPage(),
       renderGroupAssignmentsPage(),
     ]) {
       expect(retiredNounsIn(html)).toEqual([]);
@@ -148,30 +148,31 @@ describe("in total counts the deployment, not the page", () => {
     expect(statusSlot(renderGroupAssignmentsPage())).toBe("0 group assignments in total.");
   });
 
-  it("keeps the reader's own holdings off the admin scope page", () => {
+  it("keeps the reader's own holdings off the admin scope page", async () => {
     // The public /scopes sentence is the one that says what the reader holds; the admin page
     // lists every scope the deployment defines, so it must not borrow that claim.
-    const text = readableText(renderScopesPage());
+    const text = readableText(await renderScopesPage());
 
     expect(text.toLowerCase()).not.toContain("you hold");
   });
 });
 
-describe("the scopes page names which grants its Assignments column counts", () => {
-  it("says the column adds up email assignments and group assignments", () => {
-    expect(readableText(renderScopesPage())).toContain(
-      "The Assignments column counts email assignments and group assignments.",
+describe("the scopes page names which grants its Held by column counts", () => {
+  it("says the column adds up scope assignments, group assignments and machine clients", async () => {
+    const text = readableText(await renderScopesPage());
+
+    expect(text).toContain("The Held by column counts scope assignments");
+    expect(text).toContain("group assignments and machine clients.");
+  });
+
+  it("says the machine grants count as holders", async () => {
+    expect(readableText(await renderScopesPage())).toContain(
+      "A machine client holds scopes too, so its grant counts as one holder.",
     );
   });
 
-  it("says which grants the column leaves out", () => {
-    expect(readableText(renderScopesPage())).toContain(
-      "Machine clients hold scopes too, and their grants are not counted.",
-    );
-  });
-
-  it("names the page Scopes, matching the nav label that opened it", () => {
-    const html = renderScopesPage();
+  it("names the page Scopes, matching the nav label that opened it", async () => {
+    const html = await renderScopesPage();
 
     expect(adminRouteTitle("/admin/scopes")).toBe("Scopes");
     expect(scopesMetadata.title).toBe("Scopes");

@@ -240,27 +240,26 @@ describe("the users filter's name", () => {
 });
 
 describe("/admin/scopes", () => {
-  it("prints one total sentence, and the total is the table's", () => {
+  it("prints one total sentence, and the total is the table's", async () => {
     mocks.rows.scopes = { items: [scope], total: 30 };
 
-    const text = readableText(renderToStaticMarkup(<ScopesPage />));
+    const text = readableText(renderToStaticMarkup(await ScopesPage()));
 
     expect(text.match(/in total/gi)).toHaveLength(1);
     expect(text).toContain("30 scopes in total.");
   });
 
-  it("names both kinds the Assignments count holds and links both lists", () => {
+  it("names both kinds the Held by count holds and links both lists", async () => {
     mocks.rows.scopes = { items: [scope], total: 30 };
 
-    const html = renderToStaticMarkup(<ScopesPage />);
+    const html = renderToStaticMarkup(await ScopesPage());
     const text = readableText(html);
 
-    expect(text).toContain(
-      "The Assignments column counts email assignments and group assignments.",
-    );
+    expect(text).toContain("The Held by column counts scope assignments");
+    expect(text).toContain("group assignments and machine clients.");
     expect(html).toContain('href="/admin/assignments"');
     expect(html).toContain('href="/admin/group-assignments"');
     // The scope page states the column's kinds once; the table prints no second explanation.
-    expect(text.match(/Machine clients hold scopes too/g)).toHaveLength(1);
+    expect(text.match(/A machine client holds scopes too/g)).toHaveLength(1);
   });
 });
